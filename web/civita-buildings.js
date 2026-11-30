@@ -48,8 +48,9 @@ export function wallFoot(v,heightAt){
  let low=v.base_y-1.2;
  v.ring.forEach((a,i)=>{
   const b=v.ring[(i+1)%v.ring.length],len=Math.hypot(b[0]-a[0],b[1]-a[1]),[ox,oz]=v.walls[i];
-  for(let t=0;t<=len;t+=1)for(const d of [0,.6,1.2]){
-   const f=len?t/len:0,g=heightAt(a[0]+(b[0]-a[0])*f+ox*d,a[1]+(b[1]-a[1])*f+oz*d);
+  // Include the terminal vertex with THIS edge's outward normal, not just the next edge's normal.
+  for(let step=0;step<=Math.ceil(len);step++)for(const d of [0,.6,1.2]){
+   const f=len?Math.min(step,len)/len:0,g=heightAt(a[0]+(b[0]-a[0])*f+ox*d,a[1]+(b[1]-a[1])*f+oz*d);
    if(Number.isFinite(g)&&g-.6<low)low=g-.6;
   }
  });
@@ -144,7 +145,10 @@ export function planOpenings(v,heightAt){
     if(cover!=null&&top<cover+.5)continue;
     if(f===0&&bay===doorBay){out.push({kind:'door',x,z,y:ground,yaw,arched:random()<.45});continue;}
     if(random()<(f===0?.5:.26))continue;
-    out.push({kind:'window',x,z,y:sill,yaw,w,h:wh,shutter:random()<.1,closed:random()<.5,small,lit:random()<.28});
+    const candidate={kind:'window',x,z,y:sill,yaw,w,h:wh,shutter:random()<.1,closed:random()<.5,small,lit:random()<.28};
+    // A neighbouring surveyed eave can conceal the lower half of a decorative opening.
+    // Keep the whole frame (including its 12cm sill) above that conservative coverage estimate.
+    if(cover==null||sill-.12>=cover)out.push(candidate);
    }
   }
  }

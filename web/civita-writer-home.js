@@ -8,7 +8,7 @@
  * Local frame in both builders: upper floor at y=0, ground floor at y=-3.2, room centre at the origin, street at +z.
  * The writer, the furniture and the room's click targets are never created or changed here.
  */
-import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor085-v1';
+import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor087-v1';
 export const WRITER_HOME_VOLUME_SUFFIX='6750-253';
 export const WRITER_HOME_PLAN=Object.freeze({
  source:'https://www.civitainstitute.org/496/lo-studio.html',
@@ -218,7 +218,7 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  const footX=4.45,footY=ground(footX,z+.5),steps=Math.ceil((0-footY)/.19),rise=-footY/steps,run=(footX-lx1)/steps,sd=STAIR_DEPTH;
  const wedge=new THREE.Shape();wedge.moveTo(lx1,deep);wedge.lineTo(footX,deep);wedge.lineTo(footX,footY);wedge.lineTo(lx1,0);wedge.closePath();
  b.extrude(wedge,sd,K.tufa,z,'profferlo-masonry');
- for(let i=0;i<steps;i++){const x=footX-(i+.5)*run,y=footY+(i+1)*rise;b.box(run+.04,.07,sd+.06,K.peperino,x,y-.03,z+sd/2,'profferlo-tread');b.stone(run,rise,sd,x,y-.07-rise/2,z+sd/2,'profferlo-riser');}
+ for(let i=0;i<steps;i++){const x=footX-(i+.5)*run,y=footY+(i+1)*rise;b.box(run+.04,.07,sd+.06,K.peperino,x,y-.035,z+sd/2,'profferlo-tread');b.stone(run,rise,sd,x,y-.07-rise/2,z+sd/2,'profferlo-riser');}
  const wall=new THREE.Shape(),ph=.92;wall.moveTo(lx1,0);wall.lineTo(footX,footY);wall.lineTo(footX,footY+ph);wall.lineTo(lx1,ph);wall.closePath();
  b.extrude(wall,.2,K.tufa,z+sd-.2,'profferlo-parapet');
  const len=Math.hypot(footX-lx1,footY),coping=b.box(len,.08,.3,K.peperino,(footX+lx1)/2,footY/2+ph+.04,z+sd-.1,'profferlo-coping');coping.rotation.z=Math.atan2(footY,footX-lx1);
@@ -245,7 +245,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  const K=writerHomeMaterials(THREE),g=new THREE.Group();g.name='civita-writer-home-section';parent.add(g);
  g.userData.plan=WRITER_HOME_PLAN;
  const b=maker(THREE,g,K),y0=-storey,H=storey,targets=[];
- const floor=(w,d,mat,x,z,y=y0)=>{const f=new THREE.Mesh(new THREE.PlaneGeometry(w,d),mat);f.rotation.x=-Math.PI/2;f.position.set(x,y+.012,z);f.receiveShadow=true;g.add(f);return f;};
+ const floor=(w,d,mat,x,z,y=y0,name='')=>{const f=new THREE.Mesh(new THREE.PlaneGeometry(w,d),mat);f.rotation.x=-Math.PI/2;f.position.set(x,y+.012,z);f.receiveShadow=true;f.name=name;g.add(f);return f;};
  // Footing in the rock; the lane falls away in front, so it shows there as a plinth.
  b.stone(6.8,FOOTING_DEPTH,6.8,0,y0-.02-FOOTING_DEPTH/2,0,'house-footing');
  b.box(7,.18,.26,K.peperino,0,y0-.09,3.42,'footing-course-front');
@@ -269,7 +269,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  const roofTiles=floor(6.4,6.4,K.cotto,0,0,H+.08);roofTiles.rotation.x=Math.PI/2;roofTiles.name='upper-ceiling-tiles';
  for(let i=0;i<7;i++)b.box(.15,.2,6.1,K.chestnut,-2.7+i*.9,H-.03,0,'upper-ceiling-rafter');
  for(let i=0;i<3;i++)b.box(6.04,.26,.26,K.chestnut,0,H-.2,-2.2+i*2.2,'upper-ceiling-beam');
- floor(5.9,6,K.flags,0,0);
+ floor(5.9,6,K.flags,0,0,y0,'ground-stone-floor');
  // Ground floor: bare stone below, limewash worn thin; rooms open into each other through stone arches.
  b.stone(.1,H-.3,6,-2.95,y0+(H-.3)/2,0,'ground-wall-left');b.stone(.1,H-.3,6,2.95,y0+(H-.3)/2,0,'ground-wall-right');
  b.stone(5.9,H-.3,.1,0,y0+(H-.3)/2,-2.95,'ground-wall-rock');
@@ -277,7 +277,8 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  const cross=(x,z0,z1,az,aw,name)=>{const w=new THREE.Group();w.position.set(x,0,(z0+z1)/2);w.rotation.y=Math.PI/2;g.add(w);const m=maker(THREE,w,K);const half=(z1-z0)/2;archedWall(THREE,m,K.limed,{x0:-half,x1:half,y0,y1:top,ax:-(az-(z0+z1)/2),aw,ah:2.3,z:0,depth:.26,name});voussoirs(THREE,w,K,{cx:-(az-(z0+z1)/2),cy:y0+2.3-aw/2,r:aw/2,band:.2,z:.13,depth:.03,count:9,name:name+'-voussoir'});};
  cross(.05,-2.9,3,.8,1.2,'partition-living-kitchen');
  cross(1.9,-2.9,3,1.95,.9,'partition-kitchen-bath');
- floor(1.8,5.8,K.cotto,1,.05);
+ // Cotto sits over the stone subfloor, rather than fighting a coplanar surface.
+ floor(1.8,5.8,K.cotto,1,.05,y0+.012,'kitchen-cotto-floor');
  // Cellar cut in the rock behind the living room.
  archedWall(THREE,b,K.tufa,{x0:-2.9,x1:-.08,y0,y1:top,ax:-1.5,aw:1.45,ah:2.15,z:-1.35,depth:.32,name:'cantina-arch'});
  voussoirs(THREE,g,K,{cx:-1.5,cy:y0+2.15-.725,r:.725,band:.26,z:-1.19,depth:.04,count:11,name:'cantina-voussoir'});
@@ -327,7 +328,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  const kitchenHit=b.box(1.6,1.3,.8,new THREE.MeshBasicMaterial({visible:false}),cx,y0+1.3,-2.5,'kitchen-target');kitchenHit.castShadow=false;
  targets.push([kitchenHit,'p-planner','آشپزخانه: برنامهٔ روز']);
  // Half bath at the street end of the right-hand band.
- floor(1,2.2,K.tileWall,2.45,1.9);
+ floor(1,2.2,K.tileWall,2.45,1.9,y0+.012,'ground-bath-tile-floor');
  b.box(.02,1.2,2.2,K.tileWall,2.89,y0+.6,1.9,'bath-tiles');
  b.cyl(.2,.16,.4,K.ceramic,2.55,y0+.2,1.48,'wc-bowl');b.box(.4,.42,.16,K.ceramic,2.75,y0+.56,1.48,'wc-tank');
  b.cyl(.2,.08,.14,K.ceramic,2.62,y0+.78,2.45,'basin');b.cyl(.05,.08,.72,K.ceramic,2.62,y0+.36,2.45,'basin-pedestal');

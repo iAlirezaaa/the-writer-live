@@ -25,6 +25,21 @@ const section=buildWriterHomeSection(THREE,parent),facade=buildWriterFacade(THRE
 const names=new Set();section.group.traverse(o=>names.add(o.name));facade.group.traverse(o=>names.add(o.name));chimney.traverse(o=>names.add(o.name));
 for(const part of ['fireplace-mantel','kitchen-counter','wc-bowl','cantina-barrel','upper-shower-tray','profferlo-tread','landing-arch','landing-voussoir','vine-leaves','chimney-stack','civita-writer-front-door'])assert.ok(names.has(part),'missing '+part);
 assert.equal(section.targets.length,3);
+// Real finishes must not occupy the same plane as their stone substrate.
+const stoneFloor=section.group.getObjectByName('ground-stone-floor');
+for(const name of ['kitchen-cotto-floor','ground-bath-tile-floor']){
+ const finish=section.group.getObjectByName(name);
+ assert.ok(stoneFloor&&finish,name+' and its substrate exist');
+ assert.ok(Math.abs(finish.position.y-stoneFloor.position.y-.012)<1e-8,name+' has 12mm thickness above stone');
+}
+const treads=facade.group.children.filter(o=>o.name==='profferlo-tread');
+const risers=facade.group.children.filter(o=>o.name==='profferlo-riser');
+assert.ok(treads.length>0&&treads.length===risers.length,'each exterior stair tread has a masonry riser');
+for(let i=0;i<treads.length;i++){
+ const t=treads[i],r=risers[i];t.geometry.computeBoundingBox();r.geometry.computeBoundingBox();
+ assert.ok(Math.abs(t.position.y+t.geometry.boundingBox.min.y-r.position.y-r.geometry.boundingBox.max.y)<1e-6,'stair tread rests directly on riser '+i);
+}
+
 // The arch contour must retain both jambs all the way to its foot, while the opening stays empty.
 function checkArch(name,mesh,openingX){
  assert.ok(mesh?.geometry,name+' geometry is present');

@@ -12,7 +12,7 @@ import {bridgeEdges} from './civita-details.js?v=mayor084-v3';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor084-v4';
-import {buildCivitaBuildings} from './civita-buildings.js?v=mayor085-v1';
+import {buildCivitaBuildings} from './civita-buildings.js?v=mayor087-v1';
 import {buildCivitaDetails} from './civita-details.js?v=mayor084-v3';
 
 export function buildCivitaTown({THREE,scene,streetY=-3}){
