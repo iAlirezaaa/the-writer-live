@@ -1,0 +1,49 @@
+/* MAYOR-089: unit/terrain regressions for interpretive furniture support and chimney roof contact. */
+import assert from 'node:assert/strict';
+import {planCafeTerrace} from '../web/civita-street-furnishing.js';
+import {chimneyStackSpan,anchorWriterHome} from '../web/civita-writer-home.js';
+import {decodeDem,createHeightSampler} from '../web/civita-measured-terrain.js';
+import {readFileSync} from 'node:fs';
+export function checkFurnitureAndChimney(planCafeTerrace,chimneyStackSpan,assert){
+ const plane=(x,z)=>.08*x+.04*z;
+ const p=planCafeTerrace(0,0,plane);
+ assert.ok(p);assert.equal(p.tables.length,2);assert.equal(p.chairs.length,4);assert.equal(p.chairLegs.length,16);
+ assert.equal(p.seats.length,2);
+ for(const l of [...p.tableLegs,...p.chairLegs]){
+  assert.ok(l.sy>0);assert.ok(Math.abs(l.y-l.sy/2-(plane(l.x,l.z)-.015))<1e-9);
+ }
+ for(let i=0;i<p.chairs.length;i++)for(const l of p.chairLegs.slice(i*4,i*4+4))
+  assert.ok(Math.abs(l.y+l.sy/2-(p.chairs[i].y-.025))<1e-9);
+ for(let i=0;i<p.tables.length;i++)assert.ok(Math.abs(p.tableLegs[i].y+p.tableLegs[i].sy/2-(p.tables[i].y-.02))<1e-9);
+ for(const s of p.seats)assert.ok(p.chairs.some(c=>s.x===c.x&&s.z===c.z&&s.y===c.y+.025&&s.yaw===c.yaw));
+ assert.equal(planCafeTerrace(0,0,()=>NaN),null);
+ assert.equal(planCafeTerrace(0,0,(x)=>x),null);
+ assert.equal(planCafeTerrace(0,0,()=>0,(x,z)=>x>.9),null);
+ const roof=(x,z)=>3+2*(x+2.3)+3*(z+.2);
+ const span=chimneyStackSpan(3,roof);
+ for(const x of [-2.67,-2.3,-1.93])for(const z of [-.63,-.2,.23]){
+  assert.ok(span.base<=roof(x,z)-.7+1e-9);
+  assert.ok(span.top>=roof(x,z)+.95-1e-9);
+ }
+ assert.equal(chimneyStackSpan(3).base,1.9);
+ assert.equal(chimneyStackSpan(3).top,4.25);
+}
+checkFurnitureAndChimney(planCafeTerrace,chimneyStackSpan,assert);
+const file=n=>new URL('../web/data/'+n,import.meta.url);
+const data=JSON.parse(readFileSync(file('civita-dbt.json'),'utf8'));
+const buffer=g=>{const b=readFileSync(file(g.file));return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);};
+const heightAt=createHeightSampler(decodeDem(buffer(data.dem.inner),data.dem.inner,data.dem.encoding),decodeDem(buffer(data.dem.outer),data.dem.outer,data.dem.encoding));
+const home=anchorWriterHome(data,heightAt),span=chimneyStackSpan(home.chimneyY,home.roofAt);
+for(const x of [-2.67,-2.3,-1.93])for(const z of [-.63,-.2,.23]){
+ const h=home.roofAt(x,z);assert.ok(Number.isFinite(h));assert.ok(span.base<=h-.7+1e-9);assert.ok(span.top>=h+.95-1e-9);
+}
+let actual=0;
+for(const place of data.places.filter(p=>/Bar |Osteria|Arco del Gusto|Wine bar|Trattoria|Cantina|forno di Agnese|bottega/i.test(p.name))){
+ for(let r=0;r<=9;r+=.8)for(let a=0;a<12;a++){
+  const layout=planCafeTerrace(place.x+Math.cos(a*.5236)*r,place.z+Math.sin(a*.5236)*r,heightAt);
+  if(!layout)continue;actual++;
+  for(const l of [...layout.chairLegs,...layout.tableLegs])assert.ok(Math.abs(l.y-l.sy/2-(heightAt(l.x,l.z)-.015))<1e-8);
+ }
+}
+assert.ok(actual>0,'real terrain produces supported terrace candidates');
+console.log('CIVITA-FURNISHING-CONTACT-OK',JSON.stringify({actual,chimney:span}));

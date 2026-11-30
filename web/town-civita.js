@@ -5,10 +5,10 @@
  */
 import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivita,CAMERA_TARGET_LIMITS} from './civita-geo.mjs';
 import {attachCivitaVectors} from './civita-osm-render.js';
-import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor083-v1';
-import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor088-v1';
-import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor088-v1';
-import {buildCivitaStreetFurnishing} from './civita-street-furnishing.js?v=mayor084-v3';
+import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor089-v1';
+import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor089-v1';
+import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor089-v1';
+import {buildCivitaStreetFurnishing} from './civita-street-furnishing.js?v=mayor089-v1';
 import {bridgeEdges} from './civita-details.js?v=mayor084-v3';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
@@ -78,7 +78,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    removePopulation();
    populationFurnishing=furnishing;
    const {data,heightAt}=measuredWorld;
-   const seats=furnishing.terraces.filter(t=>Number.isFinite(t.y)).flatMap((t,i)=>i%2?[]:[{x:t.x-.8,z:t.z+.55,y:t.y+.45,yaw:0},{x:t.x+.8,z:t.z-.35,y:t.y+.45,yaw:Math.PI}]);
+   const seats=furnishing.seats;
    if(walks){
      const adjusted=writerHome?routeAroundWriterStair(walks,writerHome,data.volumes,WRITER_STAIR_ENVELOPE):{network:walks,modifiedRoutes:0,shiftedRoutes:0};
      ambientPedestrians=createCivitaCrowd(THREE,status,adjusted.network,{maxPeople:84,heightAt,seated:seats,obstacles:furnishing.obstacles||[]});

@@ -5,6 +5,42 @@
 function rng(seed){let s=seed>>>0||1;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
 function pointIn(x,z,ring){let c=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
 
+/* MAYOR-089: an interpretive terrace must have real support on the local terrain.
+ * All seat positions are shared with the population; y is the top of the seat.
+ */
+export function planCafeTerrace(x,z,heightAt,blocked=()=>false){
+ const chairs=[],tables=[],chairLegs=[],tableLegs=[],samples=[];
+ const sample=(px,pz,m=.12)=>{
+  const h=heightAt(px,pz);
+  if(!Number.isFinite(h)||blocked(px,pz,m))return null;
+  samples.push(h);return h;
+ };
+ const center=sample(x,z,.22);if(center===null)return null;
+ for(const [dx,dz] of [[-.8,0],[.8,.2]]){
+  const tx=x+dx,tz=z+dz,g=sample(tx,tz,.36);if(g===null)return null;
+  for(const [ax,az] of [[.36,0],[-.36,0],[0,.36],[0,-.36]])if(sample(tx+ax,tz+az)===null)return null;
+  tables.push({x:tx,z:tz,ground:g});
+  for(const yaw of [0,Math.PI]){
+   const cx=tx+Math.sin(yaw)*.55+.02,cz=tz+Math.cos(yaw)*.55;
+   if(sample(cx,cz,.22)===null)return null;
+   const feet=[];
+   for(const a of [-.145,.145])for(const b of [-.145,.145]){
+    const px=cx+a,pz=cz+b,h=sample(px,pz,.055);
+    if(h===null)return null;feet.push({x:px,z:pz,ground:h});
+   }
+   chairs.push({x:cx,z:cz,yaw,feet});
+  }
+ }
+ const y=Math.max(...samples);
+ // Large cross-slope cannot support a coherent café layout without an authored platform.
+ if(y-Math.min(...samples)>.35)return null;
+ const leg=(x,z,ground,top)=>({x,z,y:(ground-.015+top)/2,sy:top-ground+.015});
+ for(const t of tables){t.y=y+.74;tableLegs.push(leg(t.x,t.z,t.ground,t.y-.02));}
+ for(const c of chairs){c.y=y+.45;for(const f of c.feet)chairLegs.push(leg(f.x,f.z,f.ground,c.y-.025));}
+ return {x,z,y,centerGround:center,tables,tableLegs,chairs,chairLegs,
+  seats:[chairs[0],chairs[3]].map(c=>({x:c.x,y:c.y+.025,z:c.z,yaw:c.yaw}))};
+}
+
 /* Instances of one mesh from {x,y,z,yaw,sx,sy,sz}. */
 function batch(THREE,geometry,material,items,name,{shadow=true,color=null}={}){
  const mesh=new THREE.InstancedMesh(geometry,material,Math.max(1,items.length));
@@ -74,30 +110,37 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  for(const place of data.places){
   if(!/Bar |Osteria|Arco del Gusto|Wine bar|Trattoria|Cantina|forno di Agnese|bottega/i.test(place.name))continue;
   if(place.x<-130||place.x>200)continue;
-  const spot=open(place.x,place.z,9);if(spot)terraces.push({name:place.name,x:spot[0],z:spot[1],y:heightAt(...spot)});
- }
- const parasols=[],parasolPoles=[],tables=[],tableLegs=[],chairs=[];
- terraces.forEach(t=>{
-  if(!Number.isFinite(t.y))return;
-  parasols.push({x:t.x,y:t.y+2.45,z:t.z});parasolPoles.push({x:t.x,y:t.y+1.2,z:t.z,sy:2.4});
-  for(const [dx,dz] of [[-.8,0],[.8,.2]]){
-   tables.push({x:t.x+dx,y:t.y+.74,z:t.z+dz});tableLegs.push({x:t.x+dx,y:t.y+.37,z:t.z+dz,sy:.74});
-   for(const a of [0,Math.PI]){chairs.push({x:t.x+dx+Math.sin(a)*.55+.02,y:t.y+.45,z:t.z+dz+Math.cos(a)*.55,yaw:a});}
+  // Try the same bounded vicinity as before, but require the entire furniture footprint to be supported.
+  let layout=null;
+  for(let r=0;r<=9&&!layout;r+=.8)for(let a=0;a<12&&!layout;a++){
+   const x=place.x+Math.cos(a*.5236)*r,z=place.z+Math.sin(a*.5236)*r;
+   if(terraces.some(t=>Math.hypot(t.x-x,t.z-z)<3.8))continue;
+   layout=planCafeTerrace(x,z,heightAt,blocked);
   }
+  if(layout)terraces.push({name:place.name,...layout});
+ }
+ const parasols=[],parasolPoles=[],tables=[],tableLegs=[],chairs=[],chairLegs=[];
+ terraces.forEach(t=>{
+  parasols.push({x:t.x,y:t.y+2.45,z:t.z});
+  const top=t.y+2.4,bottom=t.centerGround-.015;
+  parasolPoles.push({x:t.x,y:(top+bottom)/2,z:t.z,sy:top-bottom});
+  tables.push(...t.tables);tableLegs.push(...t.tableLegs);
+  chairs.push(...t.chairs);chairLegs.push(...t.chairLegs);
  });
  layer.add(batch(THREE,new THREE.ConeGeometry(1.7,.6,8,1,true),cream,parasols,'civita-parasols'),
   batch(THREE,new THREE.CylinderGeometry(.03,.03,1,6),iron,parasolPoles,'civita-parasol-poles'),
   batch(THREE,new THREE.CylinderGeometry(.36,.36,.04,14),wood,tables,'civita-cafe-tables'),
   batch(THREE,new THREE.CylinderGeometry(.04,.06,1,6),iron,tableLegs,'civita-cafe-table-legs'),
+  batch(THREE,new THREE.BoxGeometry(.045,1,.045),iron,chairLegs,'civita-cafe-chair-legs'),
   batch(THREE,new THREE.BoxGeometry(.38,.05,.38),wood,chairs,'civita-cafe-chair-seats'),
   batch(THREE,new THREE.BoxGeometry(.38,.42,.04),wood,chairs.map(c=>({...c,x:c.x+Math.sin(c.yaw)*.18,y:c.y+.22,z:c.z+Math.cos(c.yaw)*.18})),'civita-cafe-chair-backs'));
- counts.terraces=terraces.length;
+ counts.terraces=terraces.length;counts.cafeChairs=chairs.length;counts.cafeChairLegs=chairLegs.length;
 
  // The well named on the map.
  const wellPlace=data.places.find(p=>/pozzo/i.test(p.name));
  if(wellPlace){
   const spot=open(wellPlace.x,wellPlace.z,6);
-  if(spot){const g=heightAt(...spot),well=new THREE.Group();well.name='civita-well';well.position.set(spot[0],g,spot[1]);layer.add(well);
+  if(spot&&Number.isFinite(heightAt(...spot))){const g=heightAt(...spot),well=new THREE.Group();well.name='civita-well';well.position.set(spot[0],g,spot[1]);layer.add(well);
    const add=(geo,mat,x,y,z,rz=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.z=rz;m.castShadow=m.receiveShadow=true;well.add(m);return m;};
    add(new THREE.CylinderGeometry(.82,.9,.9,16,1,true),stone,0,.45,0);add(new THREE.TorusGeometry(.82,.09,8,20),darkStone,0,.92,0).rotation.x=Math.PI/2;
    add(new THREE.CircleGeometry(.76,16),new THREE.MeshStandardMaterial({color:0x101412,roughness:.3}),0,.42,0).rotation.x=-Math.PI/2;
@@ -162,5 +205,6 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  // What a walker has to step around.
  const obstacles=[...terraces.filter(t=>Number.isFinite(t.y)).map(t=>({x:t.x,z:t.z,r:1.9})),...bollards.map(b=>({x:b.x,z:b.z,r:.3})),...poles.map(b=>({x:b.x,z:b.z,r:.2}))];
  const well=layer.getObjectByName('civita-well');if(well)obstacles.push({x:well.position.x,z:well.position.z,r:1.1});
- return {layer,counts,terraces,obstacles};
+ const seats=terraces.flatMap((t,i)=>i%2?[]:t.seats);
+ return {layer,counts,terraces,obstacles,seats};
 }

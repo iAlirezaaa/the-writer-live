@@ -273,7 +273,7 @@ export function createCivitaCrowd(THREE,parent,rawNetwork,{maxPeople=110,heightA
   }
  }
  function erase(i){for(const key of ['torso','chest','hips','skirt','neck','head','hair','long','brim','crown','pack'])P[key].setMatrixAt(i,zero);for(const s of [0,1])for(const key of ['arm','fore','hand','thigh','shin','shoe'])P[key].setMatrixAt(i*2+s,zero);}
- seated.forEach((seat,n)=>{const i=people.length+n;pose(i,everyone[i],seat.x,seat.y-.9,seat.z,seat.yaw+Math.PI,{thighs:[-1.5,-1.5],knees:[1.5,1.5],arms:[-.55,-.55],elbows:[-.8,-.8]});});
+ seated.forEach((seat,n)=>{const i=people.length+n;pose(i,everyone[i],seat.x,seat.y-.82*everyone[i].scale,seat.z,seat.yaw+Math.PI,{thighs:[-1.5,-1.5],knees:[1.5,1.5],arms:[-.55,-.55],elbows:[-.8,-.8]});});
 
  let last=null,warmed=false,tick=0;
  function update(day=1,time=0){

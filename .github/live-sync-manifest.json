@@ -56,17 +56,20 @@
   "schema": 1,
   "script_version": 2,
   "city_geometry_sync": {
-    "private_source_commit": "e1454d82047b10e15804b0a8cf1e03895807d202",
+    "private_source_commit": "a6a255ad8bc18999622d9323e2d815ffaf573e55",
     "paths": [
-      "web/civita-writer-home.js",
+      "web/civita-street-furnishing.js",
       "web/civita-crowd.js",
+      "web/civita-pedestrians.js",
+      "web/civita-writer-home.js",
       "web/town-civita.js",
       "web/town.js",
       "web/world.js",
       "web/index.html",
       "tests/civita_walks_probe.mjs",
+      "tests/civita_furnishing_contact_probe.mjs",
       "index.html"
     ],
-    "verification": "MAYOR-088: 133,166 walking assertions in isolated JS harness, project Three.js and surveyed DBGT/DEM; 96 routes corrected, 379 retained. Browser review and new deployment pending."
+    "verification": "MAYOR-089: 22,594 isolated JavaScript assertions on furniture support and chimney roof span, including 1,249 candidate layouts sampled on existing licensed terrain. Browser and full Pages regression pending."
   }
 }

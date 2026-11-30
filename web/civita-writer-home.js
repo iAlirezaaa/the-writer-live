@@ -179,12 +179,21 @@ function leaves(THREE,g,list){
 }
 
 /* The chimney over the fireplace. It starts well inside the roof, so it is carried by it from every side. */
+export function chimneyStackSpan(chimneyY,roofAt=null){
+ if(!Number.isFinite(chimneyY))throw new TypeError('Invalid chimney roof height');
+ const samples=[chimneyY];
+ if(roofAt)for(const dx of [-.37,0,.37])for(const dz of [-.43,0,.43]){
+  const h=roofAt(CHIMNEY[0]+dx,CHIMNEY[1]+dz);if(Number.isFinite(h))samples.push(h);
+ }
+ // The roof is still interpretive. Embed the entire stack below its local slope.
+ return {base:Math.min(chimneyY-1.1,Math.min(...samples)-.70),top:Math.max(chimneyY+1.25,Math.max(...samples)+.95)};
+}
 export function buildWriterChimney(THREE,parent,{chimneyY,roofAt=null}){
  const K=writerHomeMaterials(THREE),g=new THREE.Group();g.name='civita-writer-chimney';parent.add(g);
- const b=maker(THREE,g,K),x=CHIMNEY[0],z=CHIMNEY[1],base=chimneyY-1.1,top=chimneyY+1.25;
+ const b=maker(THREE,g,K),x=CHIMNEY[0],z=CHIMNEY[1],{base,top}=chimneyStackSpan(chimneyY,roofAt);
  b.stone(.74,top-base,.86,x,(base+top)/2,z,'chimney-stack');
  b.box(.98,.09,1.1,K.peperino,x,top+.04,z,'chimney-cap');
- for(const s of [-1,1])b.box(.16,.26,.8,K.peperino,x+s*.26,top+.21,z,'chimney-pier');
+ for(const s of [-1,1])b.box(.16,.30,.8,K.peperino,x+s*.26,top+.23,z,'chimney-pier');
  const cap=b.box(1.02,.09,1.16,K.roofTile,x,top+.38,z,'chimney-tile');cap.rotation.z=.05;
  // The gable behind the opened rooms: closes the space under the roof, following its real slope.
  if(roofAt){const s=new THREE.Shape();s.moveTo(-3.4,STOREY-.1);for(let lx=-3.4;lx<=3.401;lx+=.2)s.lineTo(lx,roofAt(lx,-3.4)-.04);s.lineTo(3.4,STOREY-.1);s.closePath();b.extrude(s,.3,K.tufa,-3.5,'rear-gable');}

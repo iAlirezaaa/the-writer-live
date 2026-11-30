@@ -59,7 +59,7 @@ export function createCivitaPedestrians(THREE,parent,sourcePaths,{maxPeople=18,h
   locals.push({...p,route:r,at:((i*.381966)%1)*r.total,dir:i%2?1:-1,speed:.75+(i%5)*.12,pause:0,nextPause:6+(i%7)*5,side:((i%5)-2)*.45});
  }
  seated.forEach((seat,i)=>{
-  const p=person(maxPeople+i,null);p.root.position.set(seat.x,seat.y-.74,seat.z);p.root.rotation.y=seat.yaw+Math.PI;
+  const p=person(maxPeople+i,null);p.root.position.set(seat.x,seat.y-.70*p.root.scale.x,seat.z);p.root.rotation.y=seat.yaw+Math.PI;
   for(const l of p.legs)l.rotation.x=-1.35;for(const a of p.arms)a.rotation.x=-.75;
  });
  layer.userData.renderedVisualPedestrians=locals.length;layer.userData.seated=seated.length;

@@ -48,3 +48,6 @@ for(let k=0;k<3000;k++){t+=.1;crowd.update(1,t);if(k%10)continue;for(const p of 
 crowd.people.forEach((p,i)=>{if(Math.hypot(p.x-before[i][0],p.z-before[i][1])>1)moved++;});
 assert.ok(samples>5000);assert.equal(inWall,0,'nobody walks inside a building');assert.ok(onBridge>100&&inTown>1000);assert.ok(moved>30);
 console.log('CIVITA-WALKS-OK',JSON.stringify({routes:walks.routes.length,hubs:walks.hubs.length,checked,samples,onBridge,inTown,moved,offset:walks.osm_offset,gate:gate.length_m,oldCrossings,stairSamples,minStair,shiftedRoutes:adjusted.shiftedRoutes,modifiedRoutes:adjusted.modifiedRoutes}));
+
+// The Pages gate runs this independent contact regression as well.
+await import('./civita_furnishing_contact_probe.mjs');
