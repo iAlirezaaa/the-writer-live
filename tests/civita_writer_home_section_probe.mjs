@@ -25,6 +25,25 @@ const section=buildWriterHomeSection(THREE,parent),facade=buildWriterFacade(THRE
 const names=new Set();section.group.traverse(o=>names.add(o.name));facade.group.traverse(o=>names.add(o.name));chimney.traverse(o=>names.add(o.name));
 for(const part of ['fireplace-mantel','kitchen-counter','wc-bowl','cantina-barrel','upper-shower-tray','profferlo-tread','landing-arch','landing-voussoir','vine-leaves','chimney-stack','civita-writer-front-door'])assert.ok(names.has(part),'missing '+part);
 assert.equal(section.targets.length,3);
+// The arch contour must retain both jambs all the way to its foot, while the opening stays empty.
+function checkArch(name,mesh,openingX){
+ assert.ok(mesh?.geometry,name+' geometry is present');
+ const geometry=mesh.geometry;geometry.computeBoundingBox();
+ const {min,max}=geometry.boundingBox;
+ const localMesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+ localMesh.updateMatrixWorld(true);
+ const hit=(x,y)=>new THREE.Raycaster(new THREE.Vector3(x,y,max.z+1),new THREE.Vector3(0,0,-1)).intersectObject(localMesh,false).length>0;
+ const y=min.y+.08;
+ assert.ok(hit(min.x+.08,y),name+' left jamb reaches the footing');
+ assert.ok(!hit(openingX,y),name+' opening is clear');
+ assert.ok(hit(max.x-.08,y),name+' right jamb reaches the footing');
+ localMesh.material.dispose();
+}
+checkArch('landing arch',facade.group.getObjectByName('landing-arch'),-1.6);
+checkArch('cellar arch',section.group.getObjectByName('cantina-arch'),-1.5);
+checkArch('living/kitchen arch',section.group.getObjectByName('partition-living-kitchen'),-.75);
+checkArch('kitchen/bath arch',section.group.getObjectByName('partition-kitchen-bath'),-1.9);
+
 // Nothing hangs in the air: the footing reaches below the lowest ground around the house, and every building's walls reach the ground.
 let lowest=Infinity;for(let x=-3.4;x<=3.4;x+=.4)for(let z=-3.4;z<=6.2;z+=.4){const g=heightAt(...home.world(x,z));if(Number.isFinite(g))lowest=Math.min(lowest,g);}
 assert.ok(home.groundRelativeM-FOOTING_DEPTH<lowest-.5,'house footing goes into the ground');

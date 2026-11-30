@@ -133,10 +133,11 @@ function maker(THREE,group,K){
   extrude:(shape,depth,mat,z,name)=>{const m=new THREE.Mesh(tileUV(new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:18})),mat);m.position.z=z;m.name=name;m.castShadow=m.receiveShadow=true;group.add(m);return m;},
  };
 }
-const archPath=(s,cx,y0,w,h)=>{s.moveTo(cx-w/2,y0);s.lineTo(cx-w/2,y0+h-w/2);s.absarc(cx,y0+h-w/2,w/2,Math.PI,0,true);s.lineTo(cx+w/2,y0);};
+// Continue the outer wall contour to the opening instead of starting a new subpath.
+const archPath=(s,cx,y0,w,h,continueContour=false)=>{if(continueContour)s.lineTo(cx-w/2,y0);else s.moveTo(cx-w/2,y0);s.lineTo(cx-w/2,y0+h-w/2);s.absarc(cx,y0+h-w/2,w/2,Math.PI,0,true);s.lineTo(cx+w/2,y0);};
 /* A wall with a round-headed opening. */
 function archedWall(THREE,b,mat,{x0,x1,y0,y1,ax,aw,ah,z,depth=.24,name}){
- const s=new THREE.Shape();s.moveTo(x0,y0);archPath(s,ax,y0,aw,ah);s.lineTo(x1,y0);s.lineTo(x1,y1);s.lineTo(x0,y1);s.closePath();
+ const s=new THREE.Shape();s.moveTo(x0,y0);archPath(s,ax,y0,aw,ah,true);s.lineTo(x1,y0);s.lineTo(x1,y1);s.lineTo(x0,y1);s.closePath();
  return b.extrude(s,depth,mat,z-depth/2,name||'arched-wall');
 }
 /* Wedge stones round an arch, each slightly different, as on the gate and the old stairs. */

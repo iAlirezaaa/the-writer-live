@@ -54,5 +54,13 @@
     "web/reader-editorial.js": "792cbca6c3a3bafdaf6f84387879e734139a09454dc0a19f8e724fc683fcb309"
   },
   "schema": 1,
-  "script_version": 2
+  "script_version": 2,
+  "city_geometry_sync": {
+    "private_source_commit": "d20520a7b0b902e9eef6f46b551ed100addee85b",
+    "paths": [
+      "web/civita-writer-home.js",
+      "tests/civita_writer_home_section_probe.mjs"
+    ],
+    "verification": "Actual vendored Three.js with DBGT and DEM geometry regression; browser and deployment not yet verified."
+  }
 }
