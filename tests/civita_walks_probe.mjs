@@ -3,7 +3,8 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createCivitaCrowd,prepareNetwork} from '../web/civita-crowd.js';
+import {createCivitaCrowd,prepareNetwork,routeAroundWriterStair} from '../web/civita-crowd.js';
+import {anchorWriterHome,WRITER_STAIR_ENVELOPE} from '../web/civita-writer-home.js';
 import {decodeDem,createHeightSampler} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
@@ -23,11 +24,27 @@ const net=prepareNetwork(walks),far=net.index('Bridge far end'),head=net.index('
 for(const i of [far,head,porta,square,view])assert.ok(i>=0);
 assert.ok(net.route(far,head)?.deck,'bridge deck route');assert.ok(net.route(head,porta)&&net.route(porta,square)&&net.route(square,view));
 const through=net.route(porta,square);assert.ok(through.points.some(([x,z])=>inPassage(x,z)),'gate route uses the passage');
-const crowd=createCivitaCrowd(THREE,new THREE.Group(),walks,{maxPeople:110,heightAt,seated:[],seed:5});
+const home=anchorWriterHome(data,heightAt),env=WRITER_STAIR_ENVELOPE,cs=Math.cos(home.yawRadians),sn=Math.sin(home.yawRadians);
+const stairDistance=(x,z)=>{const lx=(x-home.x)*cs-(z-home.z)*sn,lz=(x-home.x)*sn+(z-home.z)*cs;return Math.hypot(Math.max(env.x0-lx,0,lx-env.x1),Math.max(env.z0-lz,0,lz-env.z1));};
+const adjusted=routeAroundWriterStair(walks,home,data.volumes,env);
+assert.ok(adjusted.shiftedRoutes>0,'baseline walking network needs stair correction');
+assert.equal(adjusted.network.hubs,walks.hubs,'surveyed hub identities retained');
+assert.equal(adjusted.network.routes.length,walks.routes.length,'all routes retained');
+let oldCrossings=0,stairSamples=0,minStair=Infinity;
+const scan=(r,fn)=>{for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.10));for(let j=0;j<=n;j++){const f=j/n;fn(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f);}}};
+for(let i=0;i<walks.routes.length;i++){
+ const before=walks.routes[i],after=adjusted.network.routes[i];if(before.deck){assert.equal(before,after,'measured bridge untouched');continue;}
+ if(before===after)continue;
+ scan(before,(x,z)=>{if(stairDistance(x,z)<1e-8)oldCrossings++;});
+ for(const p of after.points)assert.ok(!solid(p[0],p[1]),'adjusted point remains outside surveyed buildings');
+ scan(after,(x,z)=>{const d=stairDistance(x,z);if(d<3){stairSamples++;minStair=Math.min(minStair,d);assert.ok(d>=.35,'route clears exterior stair and landing');assert.ok(!solid(x,z),'adjusted nearby segment does not cut through a surveyed wall');}});
+}
+assert.ok(oldCrossings>0&&stairSamples>0,'real stair overlap reproduced');
+const crowd=createCivitaCrowd(THREE,new THREE.Group(),adjusted.network,{maxPeople:110,heightAt,seated:[],seed:5});
 assert.equal(crowd.count,110);
 crowd.update(1,0);
 let t=0,moved=0,inWall=0,samples=0,onBridge=0,inTown=0;const before=crowd.people.map(p=>[p.x,p.z]);
-for(let k=0;k<3000;k++){t+=.1;crowd.update(1,t);if(k%10)continue;for(const p of crowd.people){if(!p.visible||!p.moving)continue;samples++;assert.ok(Number.isFinite(p.x+p.y+p.z));if(p.x>-140&&solid(p.x,p.z))inWall++;if(p.x<-126)onBridge++;else inTown++;}}
+for(let k=0;k<3000;k++){t+=.1;crowd.update(1,t);if(k%10)continue;for(const p of crowd.people){if(!p.visible||!p.moving)continue;samples++;assert.ok(Number.isFinite(p.x+p.y+p.z));if(p.x>-140&&solid(p.x,p.z))inWall++;assert.ok(stairDistance(p.x,p.z)>=.25,'walker body clears added stair');if(p.x<-126)onBridge++;else inTown++;}}
 crowd.people.forEach((p,i)=>{if(Math.hypot(p.x-before[i][0],p.z-before[i][1])>1)moved++;});
 assert.ok(samples>5000);assert.equal(inWall,0,'nobody walks inside a building');assert.ok(onBridge>100&&inTown>1000);assert.ok(moved>30);
-console.log('CIVITA-WALKS-OK',JSON.stringify({routes:walks.routes.length,hubs:walks.hubs.length,checked,samples,onBridge,inTown,moved,offset:walks.osm_offset,gate:gate.length_m}));
+console.log('CIVITA-WALKS-OK',JSON.stringify({routes:walks.routes.length,hubs:walks.hubs.length,checked,samples,onBridge,inTown,moved,offset:walks.osm_offset,gate:gate.length_m,oldCrossings,stairSamples,minStair,shiftedRoutes:adjusted.shiftedRoutes,modifiedRoutes:adjusted.modifiedRoutes}));

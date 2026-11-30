@@ -19,6 +19,9 @@ export const WRITER_HOME_PLAN=Object.freeze({
  outside:['profferlo','pianerottolo su arco']
 });
 const STOREY=3.2,FACADE_Z=3.3,HINT=[82.4,-33.5],TILE=3.6,DOOR_W=1.12,DOOR_H=2.2,LANDING_DEPTH=1.5,STAIR_DEPTH=1,DOOR_LX=-1.6;
+const LANDING_X0=-3.05,LANDING_X1=-.15,STAIR_FOOT_X=4.45;
+// Conservative plan envelope of the interpretive exterior stair, slab and coping (not a surveyed Lo Studio footprint).
+export const WRITER_STAIR_ENVELOPE=Object.freeze({x0:LANDING_X0-.07,x1:STAIR_FOOT_X+.1,z0:FACADE_Z-.08,z1:FACADE_Z+LANDING_DEPTH+.1});
 const CHIMNEY=[-2.3,-.2],WINDOWS={upper:[1.05,.95],kitchen:[2.55,1.5]};
 export const FOOTING_DEPTH=4.2;
 
@@ -197,7 +200,7 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  const b=maker(THREE,g,K),z=FACADE_Z,y0=-storey,ground=(x,zz=z+1)=>{const h=groundAt?.(x,zz);return Number.isFinite(h)?h:y0-drop;};
  const deep=Math.min(ground(-3,z+1),ground(0,z+1),ground(3,z+1),ground(4.5,z+1),y0)-1.2;
  // Landing on an arch, at the upper floor. The ground door sits in the arch.
- const lx0=-3.05,lx1=-.15,lw=lx1-lx0,lc=(lx0+lx1)/2,ld=LANDING_DEPTH;
+ const lx0=LANDING_X0,lx1=LANDING_X1,lw=lx1-lx0,lc=(lx0+lx1)/2,ld=LANDING_DEPTH;
  const aw=1.9,archTop=-.62,ah=archTop-deep;
  archedWall(THREE,b,K.tufa,{x0:lx0,x1:lx1,y0:deep,y1:-.14,ax:lc,aw,ah,z:z+ld-.21,depth:.42,name:'landing-arch'});
  voussoirs(THREE,g,K,{cx:lc,cy:archTop-aw/2,r:aw/2,band:.46,z:z+ld+.0,depth:.06,name:'landing-voussoir'});
@@ -215,7 +218,7 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  const landAt=ground(doorX,z+1),gap=Math.max(0,y0-landAt),n=Math.ceil(gap/.19);
  for(let i=0;i<n;i++){const top=y0-i*(gap/n),bottom=deep;b.box(aw-.12,top-bottom,.25,K.peperino,doorX,(top+bottom)/2,z+.2+i*.24,'peperino-door-step');}
  // Stair against the wall, one straight flight from the lane to the landing.
- const footX=4.45,footY=ground(footX,z+.5),steps=Math.ceil((0-footY)/.19),rise=-footY/steps,run=(footX-lx1)/steps,sd=STAIR_DEPTH;
+ const footX=STAIR_FOOT_X,footY=ground(footX,z+.5),steps=Math.ceil((0-footY)/.19),rise=-footY/steps,run=(footX-lx1)/steps,sd=STAIR_DEPTH;
  const wedge=new THREE.Shape();wedge.moveTo(lx1,deep);wedge.lineTo(footX,deep);wedge.lineTo(footX,footY);wedge.lineTo(lx1,0);wedge.closePath();
  b.extrude(wedge,sd,K.tufa,z,'profferlo-masonry');
  for(let i=0;i<steps;i++){const x=footX-(i+.5)*run,y=footY+(i+1)*rise;b.box(run+.04,.07,sd+.06,K.peperino,x,y-.035,z+sd/2,'profferlo-tread');b.stone(run,rise,sd,x,y-.07-rise/2,z+sd/2,'profferlo-riser');}

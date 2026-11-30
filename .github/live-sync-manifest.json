@@ -56,18 +56,17 @@
   "schema": 1,
   "script_version": 2,
   "city_geometry_sync": {
-    "private_source_commit": "2dc6402d4f4760f0a5236d77728213f2d45a1608",
+    "private_source_commit": "e1454d82047b10e15804b0a8cf1e03895807d202",
     "paths": [
-      "web/civita-buildings.js",
       "web/civita-writer-home.js",
-      "tests/civita_buildings_probe.mjs",
-      "tests/civita_writer_home_section_probe.mjs",
+      "web/civita-crowd.js",
       "web/town-civita.js",
       "web/town.js",
       "web/world.js",
       "web/index.html",
+      "tests/civita_walks_probe.mjs",
       "index.html"
     ],
-    "verification": "Actual vendored Three.js, Lazio DBGT and DEM: 86,987 city + 75,519 home assertions passed in isolated JavaScript harness. Browser reference review and new Pages deploy not yet verified."
+    "verification": "MAYOR-088: 133,166 walking assertions in isolated JS harness, project Three.js and surveyed DBGT/DEM; 96 routes corrected, 379 retained. Browser review and new deployment pending."
   }
 }

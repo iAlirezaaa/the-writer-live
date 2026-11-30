@@ -30,6 +30,49 @@ export function sampleRoute(r,d){
  return {x:a[0]+(b[0]-a[0])*f,z:a[1]+(b[1]-a[1])*f,clear:a[2]+(b[2]-a[2])*f,y:a.length>3&&b.length>3?a[3]+(b[3]-a[3])*f:null,dx:(b[0]-a[0])/len,dz:(b[1]-a[1])/len};
 }
 
+/* MAYOR-088: keep the surveyed walking network out of the added, interpretive exterior stair.
+ * All calculations use the home's local frame. The existing survey routes and hubs stay immutable;
+ * only the small street-front section is adjusted, with conservative clearance for lateral wander.
+ */
+export function routeAroundWriterStair(network,home,volumes,envelope){
+ const cs=Math.cos(home.yawRadians),sn=Math.sin(home.yawRadians);
+ const local=(x,z)=>[(x-home.x)*cs-(z-home.z)*sn,(x-home.x)*sn+(z-home.z)*cs];
+ const world=(x,z)=>home.world(x,z);
+ const {x0,x1,z0,z1}=envelope,margin=.55,shoulder=.9,edge=.42;
+ const left=x0-edge-shoulder,right=x1+edge+shoulder,front=z1+2.1;
+ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+ const segmentDistance=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);};
+ const rings=volumes.map(v=>v.ring.map(p=>local(p[0],p[1]))).filter(r=>Math.max(...r.map(p=>p[0]))>=left-3&&Math.min(...r.map(p=>p[0]))<=right+3&&Math.max(...r.map(p=>p[1]))>=z0-3&&Math.min(...r.map(p=>p[1]))<=front+3);
+ const buildingDistance=(x,z)=>{let d=Infinity;for(const r of rings){let inside=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;d=Math.min(d,segmentDistance(x,z,a,b));}if(inside)return 0;}return d;};
+ const stairDistance=(x,z)=>Math.hypot(Math.max(x0-x,0,x-x1),Math.max(z0-z,0,z-z1));
+ const isNear=(x,z)=>x>=left&&x<=right&&z>=z0-.03&&z<=front;
+ let modifiedRoutes=0,shiftedRoutes=0,shiftedPoints=0;
+ const routes=network.routes.map(r=>{
+  if(r.deck||r.points.length<2)return r;
+  const loc=r.points.map(p=>local(p[0],p[1]));
+  const nearSegment=(a,b)=>Math.max(a[0],b[0])>=left&&Math.min(a[0],b[0])<=right&&Math.max(a[1],b[1])>=z0-.03&&Math.min(a[1],b[1])<=front;
+  if(!loc.slice(1).some((b,i)=>nearSegment(loc[i],b)))return r;
+  let shifted=false,touched=false;const points=[];
+  const push=(a,b,f)=>{const p=[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f];const [x,z]=local(p[0],p[1]);
+   if(!isNear(x,z)){points.push(p);return;}
+   const weight=clamp(Math.min((x-left)/shoulder,(right-x)/shoulder),0,1);
+   const zz=Math.max(z,z0+(z1+margin-z0)*weight);
+   const clear=Math.max(0,Math.min(p[2],stairDistance(x,zz)-.12,buildingDistance(x,zz)-.12));
+   if(zz-z>1e-7){shifted=true;shiftedPoints++;}
+   if(clear<p[2]-1e-7||zz-z>1e-7)touched=true;
+   points.push([...world(x,zz),clear]);
+  };
+  for(let i=1;i<r.points.length;i++){const a=r.points[i-1],b=r.points[i];const n=nearSegment(loc[i-1],loc[i])?Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.2)):1;for(let j=0;j<n;j++)push(a,b,j/n);}
+  push(r.points.at(-1),r.points.at(-1),0);
+  if(!touched)return r;
+  // No hubs are inside the edited footprint in the current measured network.
+  // Refuse to silently move a destination in a future network revision.
+  if(Math.hypot(points[0][0]-r.points[0][0],points[0][1]-r.points[0][1])>1e-6||Math.hypot(points.at(-1)[0]-r.points.at(-1)[0],points.at(-1)[1]-r.points.at(-1)[1])>1e-6)throw new Error('Writer stair overlaps a walking destination; regenerate surveyed route network');
+  modifiedRoutes++;if(shifted)shiftedRoutes++;return {...r,points};
+ });
+ return {network:{...network,routes},modifiedRoutes,shiftedRoutes,shiftedPoints};
+}
+
 export function createCivitaCrowd(THREE,parent,rawNetwork,{maxPeople=110,heightAt,seated=[],obstacles=[],seed=8401}={}){
  if(!THREE?.Group||!parent?.add||typeof heightAt!=='function')throw new TypeError('Invalid Civita crowd context');
  const net=prepareNetwork(rawNetwork),random=rng(seed);

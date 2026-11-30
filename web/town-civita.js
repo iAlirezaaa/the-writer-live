@@ -6,7 +6,8 @@
 import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivita,CAMERA_TARGET_LIMITS} from './civita-geo.mjs';
 import {attachCivitaVectors} from './civita-osm-render.js';
 import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor083-v1';
-import {createCivitaCrowd} from './civita-crowd.js?v=mayor084-v2';
+import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor088-v1';
+import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor088-v1';
 import {buildCivitaStreetFurnishing} from './civita-street-furnishing.js?v=mayor084-v3';
 import {bridgeEdges} from './civita-details.js?v=mayor084-v3';
 import {attachCivitaBridge} from './civita-bridge.js';
@@ -61,16 +62,27 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      }
    }
  };
- let furnishing=null,walks=null;
+ let furnishing=null,walks=null,populationFurnishing=null;
+ const removePopulation=()=>{
+   if(!ambientPedestrians)return;
+   status.remove(ambientPedestrians.group);
+   const geometries=new Set(),materials=new Set();
+   ambientPedestrians.group.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of (Array.isArray(o.material)?o.material:[o.material]))if(m)materials.add(m);if(o.isInstancedMesh)o.dispose();});
+   for(const g of geometries)g.dispose();for(const m of materials)m.dispose();
+   ambientPedestrians=null;
+ };
  // People walk the surveyed lanes and the bridge deck, and sit at the cafe tables.
  const populate=()=>{
-   if(ambientPedestrians?.selfGrounded||!measuredWorld||!furnishing)return;
+   if(!measuredWorld||!furnishing||populationFurnishing===furnishing&&ambientPedestrians)return;
    // The OSM snapshot can arrive first with its small fallback crowd; the survey replaces it.
-   if(ambientPedestrians){status.remove(ambientPedestrians.group);ambientPedestrians=null;}
+   removePopulation();
+   populationFurnishing=furnishing;
    const {data,heightAt}=measuredWorld;
    const seats=furnishing.terraces.filter(t=>Number.isFinite(t.y)).flatMap((t,i)=>i%2?[]:[{x:t.x-.8,z:t.z+.55,y:t.y+.45,yaw:0},{x:t.x+.8,z:t.z-.35,y:t.y+.45,yaw:Math.PI}]);
    if(walks){
-     ambientPedestrians=createCivitaCrowd(THREE,status,walks,{maxPeople:84,heightAt,seated:seats,obstacles:furnishing.obstacles||[]});
+     const adjusted=writerHome?routeAroundWriterStair(walks,writerHome,data.volumes,WRITER_STAIR_ENVELOPE):{network:walks,modifiedRoutes:0,shiftedRoutes:0};
+     ambientPedestrians=createCivitaCrowd(THREE,status,adjusted.network,{maxPeople:84,heightAt,seated:seats,obstacles:furnishing.obstacles||[]});
+     Object.assign(group.userData.cityBuild,{writerStairAdjustedRoutes:adjusted.modifiedRoutes,writerStairShiftedRoutes:adjusted.shiftedRoutes});
      group.userData.cityBuild.ambientPedestrianCount=ambientPedestrians.count;
      return;
    }
