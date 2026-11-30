@@ -41,6 +41,38 @@ export function planCafeTerrace(x,z,heightAt,blocked=()=>false){
   seats:[chairs[0],chairs[3]].map(c=>({x:c.x,y:c.y+.025,z:c.z,yaw:c.yaw}))};
 }
 
+/* MAYOR-090: reserve the exact walking centreline plus a pedestrian shoulder.
+ * A spatial index bounds work even when hundreds of routes share the same streets.
+ * Only interpretive street dressing is moved; route geometry and hubs are immutable.
+ */
+export function routeClearanceIndex(network){
+ const cell=4,buckets=new Map(),seen=new Set();
+ const key=(x,z)=>x+','+z;
+ for(const route of network?.routes||[])for(let i=1;i<route.points.length;i++){
+  const a=route.points[i-1],b=route.points[i];
+  if(![a[0],a[1],b[0],b[1]].every(Number.isFinite))continue;
+  const ka=key(a[0],a[1]),kb=key(b[0],b[1]),id=ka<kb?ka+'|'+kb:kb+'|'+ka;
+  if(seen.has(id))continue;seen.add(id);
+  for(let x=Math.floor(Math.min(a[0],b[0])/cell);x<=Math.floor(Math.max(a[0],b[0])/cell);x++)
+   for(let z=Math.floor(Math.min(a[1],b[1])/cell);z<=Math.floor(Math.max(a[1],b[1])/cell);z++){
+    const k=key(x,z);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push([a,b]);
+   }
+ }
+ return (x,z,r=.55)=>{
+  if(![x,z,r].every(Number.isFinite)||r<0)return false;
+  for(let i=Math.floor((x-r)/cell);i<=Math.floor((x+r)/cell);i++)
+   for(let j=Math.floor((z-r)/cell);j<=Math.floor((z+r)/cell);j++)
+    for(const [a,b] of buckets.get(key(i,j))||[]){
+     const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
+     if(Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<r-1e-9)return false;
+    }
+  return true;
+ };
+}
+export function terraceObstacles(layout){
+ return [{x:layout.x,z:layout.z,r:.08},...layout.tables.map(t=>({x:t.x,z:t.z,r:.36})),...layout.chairs.map(t=>({x:t.x,z:t.z,r:.38}))];
+}
+
 /* Instances of one mesh from {x,y,z,yaw,sx,sy,sz}. */
 function batch(THREE,geometry,material,items,name,{shadow=true,color=null}={}){
  const mesh=new THREE.InstancedMesh(geometry,material,Math.max(1,items.length));
@@ -50,7 +82,7 @@ function batch(THREE,geometry,material,items,name,{shadow=true,color=null}={}){
  mesh.frustumCulled=false;mesh.castShadow=shadow;mesh.receiveShadow=true;mesh.name=name;return mesh;
 }
 
-export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[],windows=[],passages=[]}={}){
+export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[],windows=[],passages=[],walkNetwork=null}={}){
  const layer=new THREE.Group();layer.name='civita-street-furnishing';
  layer.userData={interpretive:true,physicalCollider:false,namedPlacesSource:'OpenStreetMap ODbL'};
  const random=rng(7741);
@@ -65,6 +97,10 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  const terracotta=new THREE.MeshStandardMaterial({color:0xa25b3f,roughness:.9});
  const white=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
  const counts={};
+ const routeClear=routeClearanceIndex(walkNetwork),safe=(x,z,r)=>routeClear(x,z,r+.55);
+ const reserved=[];
+ const available=(x,z,r)=>safe(x,z,r)&&reserved.every(o=>Math.hypot(o.x-x,o.z-z)>=o.r+r+.08);
+ const reserve=(x,z,r)=>reserved.push({x,z,r});
 
  // Stone bollards around the piazza and along the main lane.
  const bollards=[];
@@ -75,7 +111,7 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
    const nx=-(b[1]-a[1])/len,nz=(b[0]-a[0])/len;
    while(run<len){
     const t=run/len,side=bollards.length%2?1:-1,x=a[0]+(b[0]-a[0])*t+nx*side*3.2,z=a[1]+(b[1]-a[1])*t+nz*side*3.2,g=heightAt(x,z);
-    if(Number.isFinite(g)&&x>-75&&x<170&&!blocked(x,z,.6))bollards.push({x,y:g+.5,z});
+    if(Number.isFinite(g)&&x>-75&&x<170&&!blocked(x,z,.6)&&available(x,z,.3)){bollards.push({x,y:g+.5,z});reserve(x,z,.3);}
     run+=7.5;
    }
    run-=len;
@@ -89,7 +125,8 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  const flagBase=[[-5,-6.5],[2,-3]],flagColors=[0x2f8f4e,0xc4322b,0xe7c94c,0x2f6ea8];
  const poles=[],flags=[];
  flagBase.forEach(([x,z],i)=>{
-  const spot=open(x,z,5);if(!spot)return;const g=heightAt(...spot);if(!Number.isFinite(g))return;
+  let spot=null;for(let r=0;r<=5&&!spot;r+=.8)for(let a=0;a<12&&!spot;a++){const px=x+Math.cos(a*.5236)*r,pz=z+Math.sin(a*.5236)*r;if(!blocked(px,pz,1.3)&&Number.isFinite(heightAt(px,pz))&&available(px,pz,.2))spot=[px,pz];}
+  if(!spot)return;const g=heightAt(...spot);reserve(...spot,.2);
   poles.push({x:spot[0],y:g+4.2,z:spot[1],sy:8.4});
   flags.push({x:spot[0]+.42,y:g+7.4,z:spot[1],yaw:.2,color:flagColors[i%4]});
  });
@@ -115,9 +152,10 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
   for(let r=0;r<=9&&!layout;r+=.8)for(let a=0;a<12&&!layout;a++){
    const x=place.x+Math.cos(a*.5236)*r,z=place.z+Math.sin(a*.5236)*r;
    if(terraces.some(t=>Math.hypot(t.x-x,t.z-z)<3.8))continue;
-   layout=planCafeTerrace(x,z,heightAt,blocked);
+   const candidate=planCafeTerrace(x,z,heightAt,blocked);
+   if(candidate&&terraceObstacles(candidate).every(o=>available(o.x,o.z,o.r)))layout=candidate;
   }
-  if(layout)terraces.push({name:place.name,...layout});
+  if(layout){terraces.push({name:place.name,...layout});reserved.push(...terraceObstacles(layout));}
  }
  const parasols=[],parasolPoles=[],tables=[],tableLegs=[],chairs=[],chairLegs=[];
  terraces.forEach(t=>{
@@ -139,8 +177,10 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  // The well named on the map.
  const wellPlace=data.places.find(p=>/pozzo/i.test(p.name));
  if(wellPlace){
-  const spot=open(wellPlace.x,wellPlace.z,6);
-  if(spot&&Number.isFinite(heightAt(...spot))){const g=heightAt(...spot),well=new THREE.Group();well.name='civita-well';well.position.set(spot[0],g,spot[1]);layer.add(well);
+  // Keep the named well even if the surveyed network and local candidate sites conflict.
+  let spot=null;for(let r=0;r<=6&&!spot;r+=.8)for(let a=0;a<12&&!spot;a++){const x=wellPlace.x+Math.cos(a*.5236)*r,z=wellPlace.z+Math.sin(a*.5236)*r;if(!blocked(x,z,1.3)&&Number.isFinite(heightAt(x,z))&&available(x,z,1.1))spot=[x,z];}
+  if(!spot)spot=open(wellPlace.x,wellPlace.z,6);
+  if(spot&&Number.isFinite(heightAt(...spot))){const g=heightAt(...spot),well=new THREE.Group();well.name='civita-well';well.position.set(spot[0],g,spot[1]);layer.add(well);reserve(...spot,1.1);counts.wellRouteConflict=!safe(...spot,1.1);
    const add=(geo,mat,x,y,z,rz=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.z=rz;m.castShadow=m.receiveShadow=true;well.add(m);return m;};
    add(new THREE.CylinderGeometry(.82,.9,.9,16,1,true),stone,0,.45,0);add(new THREE.TorusGeometry(.82,.09,8,20),darkStone,0,.92,0).rotation.x=Math.PI/2;
    add(new THREE.CircleGeometry(.76,16),new THREE.MeshStandardMaterial({color:0x101412,roughness:.3}),0,.42,0).rotation.x=-Math.PI/2;
@@ -149,7 +189,10 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  }
 
  // Stone stoops at some doors, and pots along them.
- const stoopDoors=doors.filter(d=>{const ox=d.x+Math.sin(d.yaw)*1.2,oz=d.z+Math.cos(d.yaw)*1.2;return random()<.32&&!blocked(ox,oz,.3);});
+ const stoopDoors=doors.filter(d=>{const ox=d.x+Math.sin(d.yaw)*1.2,oz=d.z+Math.cos(d.yaw)*1.2;if(!(random()<.32&&!blocked(ox,oz,.3)))return false;
+  const footprints=[0,1,2].map(i=>{const out=.5+i*.32;return {x:d.x+Math.sin(d.yaw)*out,z:d.z+Math.cos(d.yaw)*out,r:Math.hypot((1.5+i*.2)/2,.17)};});
+  if(!footprints.every(o=>available(o.x,o.z,o.r)))return false;reserved.push(...footprints);return true;
+ });
  const treads=[];
  stoopDoors.forEach(d=>{for(let i=0;i<3;i++){const out=.5+i*.32;treads.push({x:d.x+Math.sin(d.yaw)*out,y:d.y-.08-i*.13,z:d.z+Math.cos(d.yaw)*out,yaw:d.yaw,sx:1.5+i*.2,sy:.14,sz:.34});}});
  layer.add(batch(THREE,new THREE.BoxGeometry(1,1,1),darkStone,treads,'civita-door-stoops'));
@@ -203,8 +246,9 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
 
  parent.add(layer);
  // What a walker has to step around.
- const obstacles=[...terraces.filter(t=>Number.isFinite(t.y)).map(t=>({x:t.x,z:t.z,r:1.9})),...bollards.map(b=>({x:b.x,z:b.z,r:.3})),...poles.map(b=>({x:b.x,z:b.z,r:.2}))];
- const well=layer.getObjectByName('civita-well');if(well)obstacles.push({x:well.position.x,z:well.position.z,r:1.1});
+ const obstacles=reserved;
+ counts.routeClearanceChecked=Boolean(walkNetwork);
+ counts.routeConflictObjects=walkNetwork?obstacles.filter(o=>!safe(o.x,o.z,o.r)).length:null;
  const seats=terraces.flatMap((t,i)=>i%2?[]:t.seats);
  return {layer,counts,terraces,obstacles,seats};
 }

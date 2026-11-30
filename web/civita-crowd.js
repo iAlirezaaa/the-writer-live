@@ -73,6 +73,12 @@ export function routeAroundWriterStair(network,home,volumes,envelope){
  return {network:{...network,routes},modifiedRoutes,shiftedRoutes,shiftedPoints};
 }
 
+/* Conservative symmetric lateral limit around a route centreline; no wall detour is invented. */
+export function obstacleLateralRoom(x,z,room,obstacles){
+ for(const o of obstacles)room=Math.min(room,Math.max(0,Math.hypot(x-o.x,z-o.z)-o.r-.35));
+ return room;
+}
+
 export function createCivitaCrowd(THREE,parent,rawNetwork,{maxPeople=110,heightAt,seated=[],obstacles=[],seed=8401}={}){
  if(!THREE?.Group||!parent?.add||typeof heightAt!=='function')throw new TypeError('Invalid Civita crowd context');
  const net=prepareNetwork(rawNetwork),random=rng(seed);
@@ -169,7 +175,7 @@ export function createCivitaCrowd(THREE,parent,rawNetwork,{maxPeople=110,heightA
  function placeMember(m,dt){
   const party=m.party;
   if(!party.route){m.moving=false;if(party.indoors)m.visible=false;else if(party.members[0]!==m){const lead=party.members[0],turn=Math.atan2(lead.x-m.x,lead.z-m.z);m.yaw+=(((turn-m.yaw+Math.PI)%TAU+TAU)%TAU-Math.PI)*Math.min(1,dt*2);}return;}
-  const q=sampleRoute(party.route,party.at-m.back),room=Math.max(0,q.clear-.8);
+  const q=sampleRoute(party.route,party.at-m.back),room=obstacleLateralRoom(q.x,q.z,Math.max(0,q.clear-.8),obstacles);
   // Keep right, drift in open squares, step aside for whoever is coming.
   const wander=Math.sin(party.at*.09+party.wander)*Math.min(4.5,Math.max(0,room-.7))*party.reach;
   const keep=Math.min(.75,room)*.7;
@@ -211,7 +217,7 @@ export function createCivitaCrowd(THREE,parent,rawNetwork,{maxPeople=110,heightA
   // Everybody on a route needs a position before the first frame.
   for(const m of people){if(m.party.route){m.visible=true;const q=sampleRoute(m.party.route,m.party.at-m.back);m.lat=0;m.yaw=Math.atan2(q.dx,q.dz);}}
   for(let k=0;k<20;k++)for(const m of people)if(m.visible)placeMember(m,.1);
-  for(const m of people)if(m.party.dwell>0&&!m.party.indoors&&!m.party.route){const h=net.hubs[m.party.from],a=random()*TAU,r=Math.min(1.8,Math.max(.2,h.clearance-.6))*random();m.x=h.x+Math.cos(a)*r;m.z=h.z+Math.sin(a)*r;const g=heightAt(m.x,m.z);if(Number.isFinite(g))m.y=g;m.visible=true;}
+  for(const m of people)if(m.party.dwell>0&&!m.party.indoors&&!m.party.route){const h=net.hubs[m.party.from];let spot=null;for(let k=0;k<12&&!spot;k++){const a=random()*TAU,r=Math.min(1.8,Math.max(.2,h.clearance-.6))*random(),x=h.x+Math.cos(a)*r,z=h.z+Math.sin(a)*r;if(obstacles.every(o=>Math.hypot(x-o.x,z-o.z)>=o.r+.35)&&Number.isFinite(heightAt(x,z)))spot=[x,z];}if(!spot&&obstacles.every(o=>Math.hypot(h.x-o.x,h.z-o.z)>=o.r+.35)&&Number.isFinite(heightAt(h.x,h.z)))spot=[h.x,h.z];if(spot){[m.x,m.z]=spot;m.y=heightAt(...spot);m.visible=true;}else m.visible=false;}
  }
 
  // One instanced mesh per body part: a crowd costs a dozen draw calls, not a thousand.

@@ -74,3 +74,10 @@ for(const v of data.volumes){const foot=wallFoot(v,heightAt);v.ring.forEach(p=>{
 assert.equal(facade.entrance.userData.writerExterior,true);
 parent.traverse(o=>{const a=o.geometry?.attributes?.position?.array;if(a)for(const v of a)assert.ok(Number.isFinite(v),o.name);});
 console.log('CIVITA-WRITER-HOME-SECTION-OK',home.volumeId,home.facade.lengthM.toFixed(2));
+
+const counter=section.group.getObjectByName('kitchen-counter'),countertop=section.group.getObjectByName('kitchen-counter-top'),stove=section.group.getObjectByName('kitchen-stove');
+const bounds=o=>new THREE.Box3().setFromObject(o);
+assert.ok(bounds(counter).max.x<bounds(stove).min.x,'stone counter does not swallow stove');
+assert.ok(bounds(countertop).max.x<bounds(stove).min.x,'countertop leaves stove and burners exposed');
+const burners=section.group.children.filter(o=>o.name==='kitchen-burner');
+assert.equal(burners.length,4);for(const burner of burners)assert.ok(bounds(burner).min.x>bounds(stove).min.x&&bounds(burner).max.x<bounds(stove).max.x,'burner fits stove top');

@@ -322,8 +322,10 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  const rug=b.box(1.8,.015,2.3,K.cloth,-1.6,y0+.02,.95,'living-rug');rug.castShadow=false;
  // Kitchen: stone counter against the rock, stove, table, copper on a rail.
  const cx=.98;
- b.stone(1.7,.9,.6,cx,y0+.45,-2.55,'kitchen-counter');
- b.box(1.76,.07,.66,K.peperino,cx,y0+.93,-2.55,'kitchen-counter-top');
+ // Leave the stove bay open: previously the stone and its worktop filled the stove volume.
+ const counterLeft=cx-.85,counterRight=cx+.52-.28-.025,counterW=counterRight-counterLeft,counterX=(counterRight+counterLeft)/2;
+ b.stone(counterW,.9,.6,counterX,y0+.45,-2.55,'kitchen-counter');
+ b.box(counterW+.025,.07,.66,K.peperino,counterX-.0125,y0+.93,-2.55,'kitchen-counter-top');
  b.box(.5,.05,.38,K.ceramic,cx-.42,y0+.96,-2.55,'kitchen-sink');
  b.cyl(.02,.02,.26,K.copper,cx-.42,y0+1.1,-2.72,'kitchen-tap');
  b.box(.56,.9,.56,K.iron,cx+.52,y0+.46,-2.55,'kitchen-stove');

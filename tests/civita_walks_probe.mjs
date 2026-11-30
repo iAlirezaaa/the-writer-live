@@ -2,8 +2,10 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
+import {routeClearanceIndex,buildCivitaStreetFurnishing} from '../web/civita-street-furnishing.js';
+import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
-import {createCivitaCrowd,prepareNetwork,routeAroundWriterStair} from '../web/civita-crowd.js';
+import {createCivitaCrowd,prepareNetwork,routeAroundWriterStair,obstacleLateralRoom} from '../web/civita-crowd.js';
 import {anchorWriterHome,WRITER_STAIR_ENVELOPE} from '../web/civita-writer-home.js';
 import {decodeDem,createHeightSampler} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -51,3 +53,21 @@ console.log('CIVITA-WALKS-OK',JSON.stringify({routes:walks.routes.length,hubs:wa
 
 // The Pages gate runs this independent contact regression as well.
 await import('./civita_furnishing_contact_probe.mjs');
+
+const synthetic=routeClearanceIndex({routes:[{points:[[0,0,2],[8,8,2],[8,8,2]]}]});
+assert.equal(synthetic(4,4,.1),false);assert.equal(synthetic(4,5,.6),true);
+assert.equal(synthetic(8.3,8,.4),false);assert.equal(synthetic(-.2,0,.3),false);
+assert.ok(Math.abs(obstacleLateralRoom(0,0,3,[{x:2,z:0,r:.5}])-1.15)<1e-9);
+assert.equal(obstacleLateralRoom(0,0,3,[{x:.2,z:0,r:.5}]),0);
+const furnitureModel=buildCivitaBuildings(THREE,new THREE.Group(),data,heightAt,{home,passages:walks.passages||[]});
+const [odx,odz]=walks.osm_offset,aligned={...data,places:data.places.map(q=>({...q,x:q.x+odx,z:q.z+odz})),paths:data.paths.map(q=>({...q,points:q.points.map(v=>[v[0]+odx,v[1]+odz,...v.slice(2)])}))};
+const installed=buildCivitaStreetFurnishing(THREE,new THREE.Group(),aligned,heightAt,{doors:furnitureModel.doors,windows:furnitureModel.windows,passages:walks.passages||[],walkNetwork:adjusted.network});
+const routeClear=routeClearanceIndex(adjusted.network);
+const segments=adjusted.network.routes.flatMap(q=>q.points.slice(1).map((b,i)=>[q.points[i],b]));
+assert.ok(installed.terraces.length>0);assert.equal(installed.counts.well,true);
+assert.equal(installed.counts.routeConflictObjects,0,'installed furniture leaves 0.55m route shoulder');
+for(const o of installed.obstacles){
+ assert.ok(routeClear(o.x,o.z,o.r+.55),'object clears adjusted network');
+ assert.ok(!segments.some(([a,b])=>seg(o.x,o.z,a,b)<o.r+.55-1e-9),'independent brute-force segment check');
+}
+console.log('CIVITA-INSTALLED-FURNITURE-CLEARANCE-OK',JSON.stringify({obstacles:installed.obstacles.length,counts:installed.counts}));
