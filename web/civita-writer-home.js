@@ -443,7 +443,12 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  // Half bath at the street end of the right-hand band.
  floor(1,2.2,K.tileWall,2.45,1.9,y0+.012,'ground-bath-tile-floor');
  b.box(.02,1.2,2.2,K.tileWall,2.89,y0+.6,1.9,'bath-tiles');
- b.cyl(.2,.16,.4,K.ceramic,2.55,y0+.2,1.48,'wc-bowl');b.box(.4,.42,.16,K.ceramic,2.75,y0+.56,1.48,'wc-tank');
+ // Interpretive ceramic fixture: a continuous hollow bowl and foot, not a solid cylinder.
+ const wcProfile=[[0,0],[.12,0],[.12,.14],[.17,.22],[.205,.33],[.2,.4],[.16,.4],[.15,.34],[.115,.25],[.055,.19],[0,.19]];
+ const wc=new THREE.Mesh(new THREE.LatheGeometry(wcProfile.map(([r,y])=>new THREE.Vector2(r,y)),40),K.ceramic);
+ wc.name='wc-bowl';wc.position.set(2.55,y0+.02,1.48);wc.castShadow=wc.receiveShadow=true;g.add(wc);
+ b.box(.22,.42,.32,K.ceramic,2.77,y0+.59,1.48,'wc-tank');
+ b.box(.24,.025,.34,K.ceramic,2.77,y0+.801,1.48,'wc-tank-lid');
  // Closed solid cylinders hid the basin cavity. Build the ceramic wall and bottom as one lathed profile.
  const washbasin=(x,bottom,z,r,height,name)=>{
   const profile=[[0,0],[.08,0],[r*.83,height*.52],[r,height],[r-.055,height],[r-.08,height*.55],[.045,.035],[0,.035]];

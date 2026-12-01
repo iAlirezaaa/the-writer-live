@@ -127,8 +127,15 @@ assert.ok(supportedStrips>0);console.log('CIVITA-RIDGE-STRIP-SUPPORT-OK',support
  assert.ok(test.foot<=2.4+1e-9&&test.sourceFoot===8.8&&test.missing===0);
  const incomplete=renderedWallFoot(cornerFixture,()=>10,()=>NaN);
  assert.ok(incomplete.missing>0&&incomplete.samples===0&&incomplete.foot===incomplete.sourceFoot);
+ assert.equal(test.missingBounds,null);assert.equal(incomplete.missingCentre*3,incomplete.missing);
+ assert.ok(incomplete.missingBounds.every(Number.isFinite));
  const stats=model.layer.userData.foundationSupport;assert.ok(stats.volumes===model.counts.volumes&&stats.samples>10000);
  assert.ok(stats.lowered>0&&stats.maxLowering>0);
+ assert.equal(stats.incompleteVolumes.reduce((n,v)=>n+v.missing,0),stats.missing);
+ assert.equal(stats.incompleteVolumes.reduce((n,v)=>n+v.missingCentre,0),stats.missingCentre);
+ assert.equal(new Set(stats.incompleteVolumes.map(v=>v.id)).size,stats.incompleteVolumes.length);
+ for(const v of stats.incompleteVolumes){assert.ok(kept.some(k=>k.id===v.id));assert.ok(v.boundsXZ.every(Number.isFinite)&&v.boundsXZ[0]<=v.boundsXZ[2]&&v.boundsXZ[1]<=v.boundsXZ[3]);}
+ console.log('CIVITA-FOUNDATION-COVERAGE-OK',JSON.stringify({count:stats.incompleteVolumes.length,missing:stats.missing,missingCentre:stats.missingCentre,volumes:stats.incompleteVolumes}));
  let samples=0;
  for(const v of kept){
   const q=renderedWallFoot(v,heightAt,renderedSurface);
@@ -138,5 +145,5 @@ assert.ok(supportedStrips>0);console.log('CIVITA-RIDGE-STRIP-SUPPORT-OK',support
    for(let k=0;k<=n;k++){const f=k/n,y=renderedSurface(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f);if(Number.isFinite(y)){assert.ok(q.foot<=y-.6+1e-7);samples++;}}
   }
  }
- console.log('CIVITA-BUILDING-RENDERED-FOOT-OK',JSON.stringify({...stats,wallLineChecks:samples}));
+ console.log('CIVITA-BUILDING-RENDERED-FOOT-OK',JSON.stringify({...stats,incompleteVolumes:stats.incompleteVolumes.length,wallLineChecks:samples}));
 }

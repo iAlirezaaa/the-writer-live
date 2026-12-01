@@ -60,16 +60,19 @@ export function wallFoot(v,heightAt){
 // Source interpolation controls authored opening heights; rendered support is a separate lower bound.
 export function renderedWallFoot(v,heightAt,surfaceHeightAt=heightAt){
  const sourceFoot=wallFoot(v,heightAt);
- let foot=sourceFoot,samples=0,missing=0;
+ let foot=sourceFoot,samples=0,missing=0,missingCentre=0,missingBounds=null;
  v.ring.forEach((a,i)=>{
   const b=v.ring[(i+1)%v.ring.length],len=Math.hypot(b[0]-a[0],b[1]-a[1]),[ox,oz]=v.walls[i];
   const n=Math.max(1,Math.ceil(len/.5));
   for(let k=0;k<=n;k++)for(const d of [0,.6,1.2]){
-   const f=k/n,g=surfaceHeightAt(a[0]+(b[0]-a[0])*f+ox*d,a[1]+(b[1]-a[1])*f+oz*d);
-   if(Number.isFinite(g)){foot=Math.min(foot,g-.6);samples++;}else missing++;
+   const f=k/n,x=a[0]+(b[0]-a[0])*f+ox*d,z=a[1]+(b[1]-a[1])*f+oz*d,g=surfaceHeightAt(x,z);
+   if(Number.isFinite(g)){foot=Math.min(foot,g-.6);samples++;}else{
+    missing++;if(d===0)missingCentre++;
+    if(!missingBounds)missingBounds=[x,z,x,z];else{missingBounds[0]=Math.min(missingBounds[0],x);missingBounds[1]=Math.min(missingBounds[1],z);missingBounds[2]=Math.max(missingBounds[2],x);missingBounds[3]=Math.max(missingBounds[3],z);}
+   }
   }
  });
- return {foot,sourceFoot,samples,missing};
+ return {foot,sourceFoot,samples,missing,missingCentre,missingBounds};
 }
 
 function addWalls(batch,v,roof,floor=null){
@@ -378,11 +381,12 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const volumes=data.volumes.filter(v=>home?v.id!==home.volumeId:!overlapsSite(v,site));
  const homeVolume=home?data.volumes.find(v=>v.id===home.volumeId):null;
  const walls=new Batch(),roofs=new Batch(),trim=new Batch(),openings=[],extras={chimneys:[],caps:[],pipes:[]};
- const support={volumes:0,lowered:0,samples:0,missing:0,maxLowering:0};
+ const support={volumes:0,lowered:0,samples:0,missing:0,maxLowering:0,missingCentre:0,incompleteVolumes:[]};
  const supportVolume=v=>{
   const q=renderedWallFoot(v,heightAt,surfaceHeightAt);
   v.foot=q.foot;v.sourceFoot=q.sourceFoot;
-  support.volumes++;support.samples+=q.samples;support.missing+=q.missing;
+  support.volumes++;support.samples+=q.samples;support.missing+=q.missing;support.missingCentre+=q.missingCentre;
+  if(q.missing) support.incompleteVolumes.push({id:v.id,missing:q.missing,missingCentre:q.missingCentre,boundsXZ:q.missingBounds});
   if(q.sourceFoot-q.foot>1e-8)support.lowered++;
   support.maxLowering=Math.max(support.maxLowering,q.sourceFoot-q.foot);
  };

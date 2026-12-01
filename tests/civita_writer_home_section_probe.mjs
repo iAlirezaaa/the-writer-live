@@ -305,3 +305,15 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  }
  console.log('CIVITA-HOLLOW-WASHBASINS-OK',2);
 }
+
+// MAYOR-109: actual hollow WC geometry, supported foot and tank lid.
+{
+ const bowl=sec('wc-bowl'),tank=sec('wc-tank'),lid=sec('wc-tank-lid'),bb=bounds(bowl);
+ const hit=(x,z)=>new THREE.Raycaster(new THREE.Vector3(x,bb.max.y+.5,z),new THREE.Vector3(0,-1,0)).intersectObject(bowl,false)[0];
+ const centre=hit(bowl.position.x+.01,bowl.position.z),rim=hit(bowl.position.x-.18,bowl.position.z);
+ assert.ok(centre&&Math.abs(centre.point.y-(bb.min.y+.19))<1e-5,'WC cavity');
+ assert.ok(rim&&Math.abs(rim.point.y-bb.max.y)<1e-5,'WC rim');
+ assert.ok(contact(bowl,tank)&&contact(tank,lid),'WC fixture contacts');
+ assert.ok(Math.abs(bb.min.y-sec('ground-bath-tile-floor').position.y)<.005,'WC foot on tile');
+ console.log('CIVITA-HOLLOW-WC-OK');
+}
