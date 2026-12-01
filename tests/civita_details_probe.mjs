@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,doorPlanterSupport} from '../web/civita-details.js';
+import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,wallGroundNode,doorPlanterSupport} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -143,3 +143,21 @@ console.log('CIVITA-GATE-ARCH-AND-PIERS-OK',piers.length,gate.userData.pierGroun
  }
  console.log('CIVITA-DOOR-PLANTER-SURFACE-OK',pots.count,d.counts.plantersOmitted);
  }
+
+// MAYOR-107: retain source wall tops while extending support to the rendered surface.
+{
+ const a=wallGroundNode(0,0,0,.2,-1,(x,z)=>z<0?-2:1);
+ assert.ok(Math.abs(a.bottom+2.15)<1e-9);assert.equal(a.missing,0);
+ const b=wallGroundNode(0,0,0,.2,-1,(x,z)=>z<0?NaN:1);
+ assert.equal(b.bottom,-1);assert.equal(b.missing,1);
+ const mesh=d.layer.getObjectByName('civita-survey-walls'),stats=mesh.userData.support;
+ assert.ok(stats.nodes>stats.spans&&stats.spans>0&&stats.lowered>0);
+ const pos=mesh.geometry.attributes.position;let checked=0;
+ // First triangle of each vertical face has two bottom vertices; identify these from equal XZ of top/bottom across the quad.
+ for(let j=0;j<pos.count;j+=6){
+  if(Math.hypot(pos.getX(j+2)-pos.getX(j+1),pos.getZ(j+2)-pos.getZ(j+1))>1e-5||pos.getY(j+2)<=pos.getY(j+1))continue;
+  for(const k of [j,j+1]){const h=surfaceHeightAt(pos.getX(k),pos.getZ(k));if(Number.isFinite(h)){assert.ok(pos.getY(k)<=h+.002,'wall support above rendered surface');checked++;}}
+ }
+ assert.ok(checked>0);
+ console.log('CIVITA-WALL-RENDERED-SUPPORT-OK',JSON.stringify(stats),checked);
+}

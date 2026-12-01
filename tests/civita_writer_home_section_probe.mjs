@@ -281,3 +281,13 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.ok(contact(collar,sec('upper-shower-head'))&&contact(collar,sec('upper-shower-arm')));
  console.log('CIVITA-SHOWER-FLANGE-AND-COLLAR-OK');
 }
+
+// MAYOR-107: overlap nominal tangent timber and stone joints, not the protected furniture upstairs.
+{
+ const mantel=sec('fireplace-mantel'),hood=sec('fireplace-hood'),jambs=section.group.children.filter(o=>o.name==='fireplace-jamb');
+ assert.equal(jambs.length,2);for(const jamb of jambs){assert.ok(contact(jamb,mantel));assert.ok(bounds(jamb).max.y-bounds(mantel).min.y>.004);}
+ assert.ok(contact(hood,mantel)&&bounds(mantel).max.y-bounds(hood).min.y>.004);
+ const leg=sec('side-table-leg'),table=sec('side-table');assert.ok(contact(leg,table)&&bounds(leg).max.y-bounds(table).min.y>.004);
+ assert.ok(bounds(leg).min.y<=stoneFloor.position.y);
+ console.log('CIVITA-HEARTH-AND-TABLE-JOINTS-OK');
+}

@@ -44,26 +44,53 @@ export function wallOffset(prev,next,half){
  const ux=sx/l,uz=sz/l,dot=ux*b[0]+uz*b[1],scale=Math.min(2*half,half/Math.max(.001,dot));
  return [ux*scale,uz*scale];
 }
-function addWalls(strip,lines,heightAt,kind,width,bounds){
+// Retain the existing top profile; only the buried support is extended.
+export function wallGroundNode(x,z,ox,oz,base,surfaceHeightAt){
+ const samples=[-1,0,1].map(k=>surfaceHeightAt(x+k*ox,z+k*oz));
+ const finite=samples.filter(Number.isFinite);
+ return {bottom:finite.length?Math.min(base,...finite.map(y=>y-.15)):base,missing:3-finite.length};
+}
+function addWalls(strip,lines,heightAt,kind,width,bounds,surfaceHeightAt,stats){
+ const vector=(p,q)=>[q[0]-p[0],q[1]-p[1]];
+ const valid=(p,q)=>{if(!p||!q)return false;const l=Math.hypot(...vector(p,q)),P=wallProfile(p,heightAt,kind),Q=wallProfile(q,heightAt,kind);return l>=.05&&l<=60&&[P.top,P.bottom,Q.top,Q.bottom].every(Number.isFinite);};
  for(const line of lines){
   if(!line.some(p=>p[0]>bounds[0]&&p[0]<bounds[2]&&p[1]>bounds[1]&&p[1]<bounds[3]))continue;
+  let nodes=[];
+  const flush=()=>{
+   if(nodes.length<2){nodes=[];return;}
+   // One shared bottom at every joint, including original surveyed corners.
+   // Neighboring samples protect the interval between nodes, without moving wall tops.
+   const raw=nodes.map(n=>n.bottom);
+   nodes.forEach((n,i)=>{n.bottom=Math.min(raw[i],raw[i-1]??raw[i],raw[i+1]??raw[i]);if(n.bottom<n.base-1e-7)stats.lowered++;});
+   const p=(n,y,k)=>[n.x+n.ox*k,y,n.z+n.oz*k];
+   for(let j=0;j<nodes.length-1;j++){
+    const a=nodes[j],b=nodes[j+1];
+    const al=p(a,a.bottom,1),ar=p(a,a.bottom,-1),bl=p(b,b.bottom,1),br=p(b,b.bottom,-1);
+    const at=p(a,a.top,1),au=p(a,a.top,-1),bt=p(b,b.top,1),bu=p(b,b.top,-1);
+    strip.quad(al,bl,bt,at);strip.quad(br,ar,au,bu);strip.quad(at,bt,bu,au);
+    if(j===0)strip.quad(ar,al,at,au);
+    if(j===nodes.length-2)strip.quad(bl,br,bu,bt);
+    stats.spans++;
+   }
+   nodes=[];
+  };
   for(let i=0;i<line.length-1;i++){
-   const a=line[i],b=line[i+1],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
-   if(len<.05||len>60)continue;
-   const A=wallProfile(a,heightAt,kind),B=wallProfile(b,heightAt,kind);
-   if(![A.top,A.bottom,B.top,B.bottom].every(Number.isFinite))continue;
-   const vector=(p,q)=>[q[0]-p[0],q[1]-p[1]];
-   const valid=(p,q)=>{if(!p||!q)return false;const l=Math.hypot(...vector(p,q)),P=wallProfile(p,heightAt,kind),Q=wallProfile(q,heightAt,kind);return l>=.05&&l<=60&&[P.top,P.bottom,Q.top,Q.bottom].every(Number.isFinite);};
-   const prev=valid(line[i-1],a),next=valid(b,line[i+2]),v=vector(a,b);
+   const a=line[i],b=line[i+1];if(!valid(a,b)){flush();continue;}
+   const A=wallProfile(a,heightAt,kind),B=wallProfile(b,heightAt,kind),v=vector(a,b);
+   const prev=valid(line[i-1],a),next=valid(b,line[i+2]);
    const [ax,az]=wallOffset(prev?vector(line[i-1],a):null,v,width/2);
    const [bx,bz]=wallOffset(v,next?vector(b,line[i+2]):null,width/2);
-   const p=(q,x,z,y,s)=>[q[0]+x*s,y,q[1]+z*s];
-   const al=p(a,ax,az,A.bottom,1),ar=p(a,ax,az,A.bottom,-1),bl=p(b,bx,bz,B.bottom,1),br=p(b,bx,bz,B.bottom,-1);
-   const at=p(a,ax,az,A.top,1),au=p(a,ax,az,A.top,-1),bt=p(b,bx,bz,B.top,1),bu=p(b,bx,bz,B.top,-1);
-   strip.quad(al,bl,bt,at);strip.quad(br,ar,au,bu);strip.quad(at,bt,bu,au);
-   if(!prev)strip.quad(ar,al,at,au);
-   if(!next)strip.quad(bl,br,bu,bt);
+   const n=Math.ceil(Math.hypot(...v)/.5);
+   for(let j=nodes.length?1:0;j<=n;j++){
+    const t=j/n,x=a[0]+v[0]*t,z=a[1]+v[1]*t,ox=ax+(bx-ax)*t,oz=az+(bz-az)*t;
+    const top=A.top+(B.top-A.top)*t,base=A.bottom+(B.bottom-A.bottom)*t;
+    const support=wallGroundNode(x,z,ox,oz,base,surfaceHeightAt);
+    stats.nodes++;stats.missing+=support.missing;
+    nodes.push({x,z,ox,oz,top,base,bottom:support.bottom});
+   }
+   if(!next)flush();
   }
+  flush();
  }
 }
 
@@ -384,10 +411,11 @@ function buildStreetLife(THREE,layer,data,heightAt,doors,planterClear){
 
 export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages=[],wallMap=null,surfaceHeightAt=heightAt,planterClear=()=>true}={}){
  const layer=new THREE.Group();layer.name='civita-measured-details';
- const strip=new Strip(),bounds=[-520,-300,330,330];
- addWalls(strip,data.retaining_walls,heightAt,'retaining',.45,bounds);
- addWalls(strip,data.boundary_walls,heightAt,'boundary',.35,bounds);
+ const strip=new Strip(),bounds=[-520,-300,330,330],wallSupport={nodes:0,spans:0,lowered:0,missing:0};
+ addWalls(strip,data.retaining_walls,heightAt,'retaining',.45,bounds,surfaceHeightAt,wallSupport);
+ addWalls(strip,data.boundary_walls,heightAt,'boundary',.35,bounds,surfaceHeightAt,wallSupport);
  const walls=new THREE.Mesh(strip.geometry(THREE),new THREE.MeshStandardMaterial({color:wallMap?0xe6dccb:0x927c5c,map:wallMap,roughness:.97,side:THREE.DoubleSide}));
+ walls.userData.support=wallSupport;
  walls.name='civita-survey-walls';walls.castShadow=true;walls.receiveShadow=true;layer.add(walls);
  const trees=buildTrees(THREE,layer,data);
  const columns=buildBridge(THREE,layer,data,heightAt);

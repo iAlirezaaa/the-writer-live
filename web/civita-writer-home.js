@@ -387,11 +387,11 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  targets.push([cantinaHit,'p-care','سردابِ سنگی: بایگانی خانه']);
  // Living room: peperino fireplace under the chimney, chairs before it.
  const fz=CHIMNEY[1]+1.1,fx=-2.72;
- for(const s of [-1,1])b.box(.42,1.3,.22,K.peperino,fx,y0+.65,fz+s*.75,'fireplace-jamb');
+ for(const s of [-1,1])b.box(.42,1.31,.22,K.peperino,fx,y0+.655,fz+s*.75,'fireplace-jamb');
  b.box(.52,.22,1.86,K.peperino,fx-.02,y0+1.41,fz,'fireplace-mantel');
  b.box(.1,1.3,1.3,K.soot,fx-.16,y0+.65,fz,'fireplace-back');
  b.box(.5,.08,1.5,K.peperino,fx+.05,y0+.04,fz,'fireplace-hearth');
- b.limed(.44,1.32,1.44,fx-.05,y0+2.18,fz,'fireplace-hood');
+ b.limed(.44,1.33,1.44,fx-.05,y0+2.175,fz,'fireplace-hood');
  for(let i=0;i<3;i++){const log=b.cyl(.06,.07,.74,K.chestnut,fx+.02+(i%2)*.05,y0+.15+(i>1?.1:0),fz+(i-1)*.12,'fireplace-log',8);log.rotation.x=Math.PI/2;}
  const ember=b.box(.28,.05,.7,K.ember,fx+.02,y0+.1,fz,'fireplace-ember');ember.castShadow=false;
  const hearthHit=b.box(.5,1.6,1.7,new THREE.MeshBasicMaterial({visible:false}),fx,y0+.8,fz,'fireplace-target');hearthHit.castShadow=false;
@@ -401,7 +401,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
   c.box(.66,.14,.62,K.cloth,0,.36,0,'chair-seat');c.box(.66,.62,.12,K.cloth,0,.68,-.27,'chair-back');
   for(const s of [-1,1]){c.box(.1,.28,.62,K.chestnut,s*.34,.5,0,'chair-arm');for(const t of [-1,1])c.box(.06,.3,.06,K.chestnut,s*.28,.15,t*.24,'chair-leg');}
  }
- b.cyl(.3,.3,.05,K.chestnut,-.98,y0+.48,.9,'side-table');b.cyl(.04,.08,.45,K.chestnut,-.98,y0+.23,.9,'side-table-leg');
+ b.cyl(.3,.3,.05,K.chestnut,-.98,y0+.48,.9,'side-table');b.cyl(.04,.08,.46,K.chestnut,-.98,y0+.23,.9,'side-table-leg');
  const rug=b.box(1.8,.015,2.3,K.cloth,-1.6,y0+.02,.95,'living-rug');rug.castShadow=false;
  // Kitchen: stone counter against the rock, stove, table, copper on a rail.
  const cx=.98;
