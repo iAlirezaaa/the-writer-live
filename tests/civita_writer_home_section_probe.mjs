@@ -291,3 +291,17 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.ok(bounds(leg).min.y<=stoneFloor.position.y);
  console.log('CIVITA-HEARTH-AND-TABLE-JOINTS-OK');
 }
+
+ 
+// MAYOR-108: centre ray reaches recessed bowl floor rather than a solid top; rim supports tap.
+{
+ for(const [name,tapName,pedName,r] of [['basin','ground-basin-tap','basin-pedestal',.2],['upper-basin','upper-basin-tap','upper-basin-pedestal',.18]]){
+  const bowl=sec(name),tap=sec(tapName),ped=sec(pedName),box=bounds(bowl);
+  const hit=(x,z)=>new THREE.Raycaster(new THREE.Vector3(x,box.max.y+.5,z),new THREE.Vector3(0,-1,0)).intersectObject(bowl,false)[0];
+  const centre=hit(bowl.position.x+.01,bowl.position.z),rim=hit(tap.position.x,tap.position.z);
+  assert.ok(centre&&Math.abs(centre.point.y-(box.min.y+.035))<1e-5,name+' cavity bottom');
+  assert.ok(rim&&Math.abs(rim.point.y-box.max.y)<1e-5,name+' rim under tap');
+  assert.ok(contact(bowl,ped)&&contact(bowl,tap)&&contact(tap,sec(tapName+'-spout')));
+ }
+ console.log('CIVITA-HOLLOW-WASHBASINS-OK',2);
+}

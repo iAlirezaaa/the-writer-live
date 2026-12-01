@@ -8,7 +8,7 @@
  * Local frame in both builders: upper floor at y=0, ground floor at y=-3.2, room centre at the origin, street at +z.
  * The writer, the furniture and the room's click targets are never created or changed here.
  */
-import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor097-v2';
+import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor108';
 export const WRITER_HOME_VOLUME_SUFFIX='6750-253';
 export const WRITER_HOME_PLAN=Object.freeze({
  source:'https://www.civitainstitute.org/496/lo-studio.html',
@@ -444,17 +444,23 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  floor(1,2.2,K.tileWall,2.45,1.9,y0+.012,'ground-bath-tile-floor');
  b.box(.02,1.2,2.2,K.tileWall,2.89,y0+.6,1.9,'bath-tiles');
  b.cyl(.2,.16,.4,K.ceramic,2.55,y0+.2,1.48,'wc-bowl');b.box(.4,.42,.16,K.ceramic,2.75,y0+.56,1.48,'wc-tank');
- b.cyl(.2,.08,.14,K.ceramic,2.62,y0+.78,2.45,'basin');b.cyl(.05,.08,.72,K.ceramic,2.62,y0+.36,2.45,'basin-pedestal');
+ // Closed solid cylinders hid the basin cavity. Build the ceramic wall and bottom as one lathed profile.
+ const washbasin=(x,bottom,z,r,height,name)=>{
+  const profile=[[0,0],[.08,0],[r*.83,height*.52],[r,height],[r-.055,height],[r-.08,height*.55],[.045,.035],[0,.035]];
+  const mesh=new THREE.Mesh(new THREE.LatheGeometry(profile.map(([a,y])=>new THREE.Vector2(a,y)),40),K.ceramic);
+  mesh.name=name;mesh.position.set(x,bottom,z);mesh.castShadow=mesh.receiveShadow=true;g.add(mesh);
+ };
+ washbasin(2.62,y0+.71,2.45,.2,.14,'basin');b.cyl(.05,.08,.72,K.ceramic,2.62,y0+.36,2.45,'basin-pedestal');
  // Mirror has a timber backing embedded in the masonry, above the tiled dado.
  b.box(.045,.59,.46,K.chestnut,2.889,y0+1.45,2.45,'basin-mirror-mount');
  b.box(.02,.55,.42,K.glass,2.858,y0+1.45,2.45,'basin-mirror');
  // Interpretive wall-side taps, mounted on the actual basin rims.
- const basinTap=(x,top,z,name)=>{
-  b.cyl(.022,.027,.16,K.copper,x+.10,top+.075,z,name);
-  b.cyl(.019,.019,.16,K.copper,x+.04,top+.145,z,name+'-spout').rotation.z=Math.PI/2;
+ const basinTap=(x,top,z,name,r)=>{
+  b.cyl(.022,.027,.16,K.copper,x+r-.0275,top+.075,z,name);
+  b.cyl(.019,.019,.23,K.copper,x+.065,top+.145,z,name+'-spout').rotation.z=Math.PI/2;
   b.cyl(.019,.019,.055,K.copper,x-.035,top+.125,z,name+'-nozzle');
  };
- basinTap(2.62,y0+.85,2.45,'ground-basin-tap');
+ basinTap(2.62,y0+.85,2.45,'ground-basin-tap',.2);
  // Upper bath: a low stone screen under the street window.
  const bz=2.35,bx=1.05,bw=1.6,bd=1.2;
  b.limed(bw,1.05,.1,bx,.525,bz-bd/2,'upper-bath-screen');
@@ -472,8 +478,8 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  // Mount the riser on the tiled floor and join the shower head to its arm.
  b.cyl(.045,.045,.025,K.copper,bx+.7,.037,bz+.45,'upper-shower-floor-flange');
  b.cyl(.025,.025,.035,K.copper,bx+.46,1.918,bz+.45,'upper-shower-head-collar');
- b.cyl(.18,.08,.12,K.ceramic,bx-.45,.8,bz+.2,'upper-basin');b.cyl(.05,.08,.76,K.ceramic,bx-.45,.38,bz+.2,'upper-basin-pedestal');
- basinTap(bx-.45,.86,bz+.2,'upper-basin-tap');
+ washbasin(bx-.45,.74,bz+.2,.18,.12,'upper-basin');b.cyl(.05,.08,.76,K.ceramic,bx-.45,.38,bz+.2,'upper-basin-pedestal');
+ basinTap(bx-.45,.86,bz+.2,'upper-basin-tap',.18);
  b.box(.14,.035,.045,K.copper,bx+.75,.8,bz+.45,'upper-shower-bracket');
  for(const [x,y,z,i] of [[-1.5,y0+2.5,.8,6],[1,y0+2.4,-.3,5],[2.45,y0+2.3,1.9,2],[-1.5,y0+1.7,-2.2,2.5]]){
   const l=new THREE.PointLight(0xffc48a,i,7,1.8);l.position.set(x,y,z);l.castShadow=false;g.add(l);

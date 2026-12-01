@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments} from '../web/civita-buildings.js';
+import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,terrainInnerHole,terrainGeometry,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
@@ -66,7 +66,8 @@ for(const v of data.volumes){
 assert.ok(gableEdges>0);console.log('CIVITA-GABLE-EAVES-OK',gableEdges);
 
 const parent=new THREE.Group(),site={x:83,z:-41};
-const model=buildCivitaBuildings(THREE,parent,data,heightAt,{site});
+const renderedSurface=createTerrainSurfaceSampler(decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding));
+const model=buildCivitaBuildings(THREE,parent,data,heightAt,{site,surfaceHeightAt:renderedSurface});
 assert.ok(model.counts.volumes>400);assert.ok(model.counts.windows>500);assert.ok(model.counts.doors>50);
 const walls=model.layer.getObjectByName('civita-building-walls');
 walls.geometry.computeBoundingBox();
@@ -118,3 +119,24 @@ assert.ok(supportedStrips>0);console.log('CIVITA-RIDGE-STRIP-SUPPORT-OK',support
  assert.ok(samples>1000&&Number.isFinite(maxDelta));
  console.log('CIVITA-RENDERED-SURFACE-OK',JSON.stringify({raySamples:n,realFootprintSamples:samples,maxDelta,worst}));
  }
+
+ 
+// MAYOR-108: measured geometry stays put; support samples use the rendered surface separately.
+{
+ const test=renderedWallFoot(cornerFixture,()=>10,(x,z)=>Math.abs(x-.5)<1e-8&&z===0?3:10);
+ assert.ok(test.foot<=2.4+1e-9&&test.sourceFoot===8.8&&test.missing===0);
+ const incomplete=renderedWallFoot(cornerFixture,()=>10,()=>NaN);
+ assert.ok(incomplete.missing>0&&incomplete.samples===0&&incomplete.foot===incomplete.sourceFoot);
+ const stats=model.layer.userData.foundationSupport;assert.ok(stats.volumes===model.counts.volumes&&stats.samples>10000);
+ assert.ok(stats.lowered>0&&stats.maxLowering>0);
+ let samples=0;
+ for(const v of kept){
+  const q=renderedWallFoot(v,heightAt,renderedSurface);
+  assert.ok(q.foot<=q.sourceFoot+1e-8);
+  for(let i=0;i<v.ring.length;i++){
+   const a=v.ring[i],b=v.ring[(i+1)%v.ring.length],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.5));
+   for(let k=0;k<=n;k++){const f=k/n,y=renderedSurface(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f);if(Number.isFinite(y)){assert.ok(q.foot<=y-.6+1e-7);samples++;}}
+  }
+ }
+ console.log('CIVITA-BUILDING-RENDERED-FOOT-OK',JSON.stringify({...stats,wallLineChecks:samples}));
+}

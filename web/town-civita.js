@@ -7,13 +7,13 @@ import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivit
 import {attachCivitaVectors} from './civita-osm-render.js';
 import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor104';
-import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor107';
+import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor108';
 import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-furnishing.js?v=mayor097-v2';
 import {bridgeEdges} from './civita-details.js?v=mayor107';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor103';
-import {buildCivitaBuildings} from './civita-buildings.js?v=mayor097-v2';
+import {buildCivitaBuildings} from './civita-buildings.js?v=mayor108';
 import {buildCivitaDetails} from './civita-details.js?v=mayor107';
 
 export function buildCivitaTown({THREE,scene,streetY=-3}){
@@ -101,7 +101,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      measuredLayer.remove(buildingModel.layer);
      buildingModel.layer.traverse(o=>{o.geometry?.dispose?.();});
    }
-   buildingModel=buildCivitaBuildings(THREE,measuredLayer,measuredWorld.data,measuredWorld.heightAt,{site:writerSite,home:writerHome,passages:walks?.passages||[]});
+   buildingModel=buildCivitaBuildings(THREE,measuredLayer,measuredWorld.data,measuredWorld.heightAt,{site:writerSite,home:writerHome,passages:walks?.passages||[],surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt});
    buildingModel.cutHome?.(homeCut,writerHome);
    Object.assign(group.userData.cityBuild,{realBuildingHeightsMeasured:true,measuredBuildingCount:buildingModel.counts.volumes,
      roofsAndOpeningsInterpretive:true});

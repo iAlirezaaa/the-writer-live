@@ -57,8 +57,23 @@ export function wallFoot(v,heightAt){
  return low;
 }
 
+// Source interpolation controls authored opening heights; rendered support is a separate lower bound.
+export function renderedWallFoot(v,heightAt,surfaceHeightAt=heightAt){
+ const sourceFoot=wallFoot(v,heightAt);
+ let foot=sourceFoot,samples=0,missing=0;
+ v.ring.forEach((a,i)=>{
+  const b=v.ring[(i+1)%v.ring.length],len=Math.hypot(b[0]-a[0],b[1]-a[1]),[ox,oz]=v.walls[i];
+  const n=Math.max(1,Math.ceil(len/.5));
+  for(let k=0;k<=n;k++)for(const d of [0,.6,1.2]){
+   const f=k/n,g=surfaceHeightAt(a[0]+(b[0]-a[0])*f+ox*d,a[1]+(b[1]-a[1])*f+oz*d);
+   if(Number.isFinite(g)){foot=Math.min(foot,g-.6);samples++;}else missing++;
+  }
+ });
+ return {foot,sourceFoot,samples,missing};
+}
+
 function addWalls(batch,v,roof,floor=null){
- const ring=v.ring,base=floor??v.foot??v.base_y-1.2;
+ const ring=v.ring,base=floor??v.foot??v.base_y-1.2,uvBase=floor??v.sourceFoot??base;
  const [cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx;
  let run=0;
  for(let i=0;i<ring.length;i++){
@@ -73,7 +88,7 @@ function addWalls(batch,v,roof,floor=null){
    const tp=roofHeightAt(roof,v.eave_y,p[0],p[1]),tq=roofHeightAt(roof,v.eave_y,q[0],q[1]);
    const A=[p[0],base,p[1]],B=[q[0],base,q[1]],C=[q[0],tq,q[1]],D=[p[0],tp,p[1]];
    const outward=(q[0]-p[0])*o[1]-(q[1]-p[1])*o[0]>0;
-   const u0=run/WALL_TILE,u1=(run+len)/WALL_TILE,w=y=>(y-base)/WALL_TILE;
+   const u0=run/WALL_TILE,u1=(run+len)/WALL_TILE,w=y=>(y-uvBase)/WALL_TILE;
    if(outward)batch.quad(A,B,C,D,[u0,w(base)],[u1,w(base)],[u1,w(tq)],[u0,w(tp)]);
    else batch.quad(B,A,D,C,[u1,w(base)],[u0,w(base)],[u0,w(tp)],[u1,w(tq)]);
    run+=len;
@@ -357,22 +372,30 @@ function addRoofDetail(roofs,trim,v,roof,extras){
 
 function nearSegment(x,z,a,b){const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);}
 
-export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=null,passages=[]}={}){
+export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=null,passages=[],surfaceHeightAt=heightAt}={}){
  const layer=new THREE.Group();layer.name='civita-measured-buildings';
  // With a surveyed home the town stays whole: that one volume is built separately so the cutaway can lift it off.
  const volumes=data.volumes.filter(v=>home?v.id!==home.volumeId:!overlapsSite(v,site));
  const homeVolume=home?data.volumes.find(v=>v.id===home.volumeId):null;
  const walls=new Batch(),roofs=new Batch(),trim=new Batch(),openings=[],extras={chimneys:[],caps:[],pipes:[]};
+ const support={volumes:0,lowered:0,samples:0,missing:0,maxLowering:0};
+ const supportVolume=v=>{
+  const q=renderedWallFoot(v,heightAt,surfaceHeightAt);
+  v.foot=q.foot;v.sourceFoot=q.sourceFoot;
+  support.volumes++;support.samples+=q.samples;support.missing+=q.missing;
+  if(q.sourceFoot-q.foot>1e-8)support.lowered++;
+  support.maxLowering=Math.max(support.maxLowering,q.sourceFoot-q.foot);
+ };
  for(const v of volumes){
   const roof=resolveRoof(v);
   // Every wall goes down to the ground, however far the slope falls away from its surveyed base.
-  v.foot=wallFoot(v,heightAt);
+  supportVolume(v);
   tintFor(walls,roofs,v);addRoofDetail(roofs,trim,v,roof,extras);
   const passage=passages.find(p=>p.volumes.some(c=>c.volume===v.id));
   if(passage){
    const levels=passage.axis.map(([x,z])=>heightAt(x,z)).filter(Number.isFinite),top=Math.max(...levels)+passage.arch_top_above_ground_m;
    addWalls(walls,v,roof,top);
-   addPassagePieces(THREE,walls,passage.volumes.find(c=>c.volume===v.id),v.base_y-1.2,top);
+   addPassagePieces(THREE,walls,passage.volumes.find(c=>c.volume===v.id),Math.min(v.base_y-1.2,v.foot),top);
    addRoof(THREE,roofs,v,roof);
    const clear=passage.width_m/2+1.1,[a,b]=[passage.axis[0],passage.axis.at(-1)];
    if(v.height_m>=2.2)openings.push(...planOpenings(v,heightAt).filter(o=>o.y>top+.4||nearSegment(o.x,o.z,a,b)>clear));
@@ -398,7 +421,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  if(homeVolume){
   homeLayer=new THREE.Group();homeLayer.name='civita-writer-home-volume';
   const hw=new Batch(),hr=new Batch(),roof=resolveRoof(homeVolume);
-  homeVolume.foot=wallFoot(homeVolume,heightAt);
+  supportVolume(homeVolume);
   tintFor(hw,hr,homeVolume);addRoofDetail(hr,homeTrim,homeVolume,roof,homeExtras);
   addWalls(hw,homeVolume,roof);addRoof(THREE,hr,homeVolume,roof);
   // The house has its own copies of the town's materials, so it alone can be opened along the street wall.
@@ -470,7 +493,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   for(const m of homeShells)m.castShadow=!active;
  };
  layer.userData={source:data.source.attribution,buildingCount:volumes.length,windows:windows.length,doors:doors.length,
-  heightsMeasured:true,roofsAndOpeningsInterpretive:true,physicalCollider:false};
+  heightsMeasured:true,roofsAndOpeningsInterpretive:true,physicalCollider:false,foundationSupport:support};
  parent.add(layer);
  return {layer,homeLayer,litGlass,doors,windows,cutHome,wallMap:wallMat.map,counts:{volumes:volumes.length+(homeVolume?1:0),windows:windows.length+homeCounts.windows.length,doors:doors.length+homeCounts.doors.length}};
 }
