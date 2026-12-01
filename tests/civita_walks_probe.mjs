@@ -2,7 +2,7 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
-import {routeClearanceIndex,buildCivitaStreetFurnishing,planCafeTerrace} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,buildCivitaStreetFurnishing,planCafeTerrace,cafeCanopyRadius} from '../web/civita-street-furnishing.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
 import {createCivitaCrowd,prepareNetwork,routeAroundWriterStair,obstacleLateralRoom,createObstacleIndex} from '../web/civita-crowd.js';
@@ -64,7 +64,12 @@ const [odx,odz]=walks.osm_offset,aligned={...data,places:data.places.map(q=>({..
 const installed=buildCivitaStreetFurnishing(THREE,new THREE.Group(),aligned,heightAt,{doors:furnitureModel.doors,windows:furnitureModel.windows,passages:walks.passages||[],walkNetwork:adjusted.network});
 const routeClear=routeClearanceIndex(adjusted.network);
 const segments=adjusted.network.routes.flatMap(q=>q.points.slice(1).map((b,i)=>[q.points[i],b]));
-assert.ok(installed.terraces.length>0);assert.equal(installed.counts.well,true);
+assert.ok(installed.terraces.length>0);
+for(const t of installed.terraces){assert.equal(t.canopyRadius,cafeCanopyRadius(t.x,t.z,aligned.volumes));}
+assert.equal(installed.counts.parasols+installed.counts.unshadedTerraces,installed.terraces.length);
+const parasolMesh=installed.layer.getObjectByName('civita-parasols'),parasolMatrix=new THREE.Matrix4();
+assert.equal(parasolMesh.count,installed.counts.parasols);
+for(let i=0;i<parasolMesh.count;i++){parasolMesh.getMatrixAt(i,parasolMatrix);assert.ok(Math.abs(parasolMatrix.elements[5]-1)<1e-7,'canopy height and pole contact retained when radius shrinks');}assert.equal(installed.counts.well,true);
 assert.equal(installed.counts.routeConflictObjects,0,'installed furniture leaves 0.55m route shoulder');
 for(const o of installed.obstacles){
  assert.ok(routeClear(o.x,o.z,o.r+.55),'object clears adjusted network');

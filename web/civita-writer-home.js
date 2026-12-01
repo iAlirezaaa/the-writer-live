@@ -221,8 +221,11 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  // Doors.
  const doorX=lc,entrance=townDoor(THREE,g,b,K,doorX,y0,z,'civita-writer-front-door');
  const up=townDoor(THREE,g,b,K,lc,0,z,'writer-upper-door',{w:.98,h:2.2});
- for(let i=-1;i<=1;i+=2)for(let j=0;j<5;j++)b.ball(.018,K.iron,doorX+i*.34,y0+.35+j*.34,z+.08,'door-stud');
- b.cyl(.05,.05,.02,K.iron,doorX+.36,y0+1.05,z+.09,'door-ring');
+ for(let i=-1;i<=1;i+=2)for(let j=0;j<5;j++)b.ball(.018,K.iron,doorX+i*.34,y0+.35+j*.34,z+.063,'door-stud');
+ // Face-mounted iron plate and loop: the old vertical cylinder floated off the leaf.
+ const mount=b.cyl(.05,.05,.04,K.iron,doorX+.36,y0+1.05,z+.065,'door-ring-mount');mount.rotation.x=Math.PI/2;
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(.045,.012,8,18),K.iron);
+ ring.position.set(doorX+.36,y0+1.05,z+.092);ring.name='door-ring';ring.castShadow=true;ring.receiveShadow=true;g.add(ring);
  // Short flight from the lane up to the ground door, under the arch.
  const flight=planGroundDoorFlight(ground,storey);
  for(const step of flight.steps){const {top}=step,bottom=Math.min(deep,top-.08);b.box(aw-.12,top-bottom,.25,K.peperino,step.x,(top+bottom)/2,step.z,'peperino-door-step');}
@@ -286,7 +289,12 @@ export function planGroundDoorFlight(groundAt,storey=STOREY){
  const steps=Array.from({length:n},(_,i)=>({x,z:z+.2+i*.24,top:y-i*gap/n}));
  const outerGround=[x-.89,x,x+.89].map(px=>groundAt(px,outerZ));
  const last=steps.at(-1)?.top??y;
- return {steps,outerZ,outerGround,terrainVerified,centerDrop:last-outerGround[1],crossSlopeM:Math.max(...outerGround)-Math.min(...outerGround)};
+ // Centre success is not whole-width walkability.
+ const edgeSamples=Array.from({length:37},(_,i)=>{const px=x-.89+1.78*i/36;return {x:px,drop:last-groundAt(px,outerZ)};});
+ const finite=edgeSamples.every(s=>Number.isFinite(s.drop));
+ const minEdgeDrop=finite?Math.min(...edgeSamples.map(s=>s.drop)):null,maxEdgeDrop=finite?Math.max(...edgeSamples.map(s=>s.drop)):null;
+ const fullWidthVerified=terrainVerified&&finite&&minEdgeDrop>=-1e-8&&maxEdgeDrop<=.19+1e-8;
+ return {steps,outerZ,outerGround,terrainVerified,fullWidthVerified,minEdgeDrop,maxEdgeDrop,centerDrop:last-outerGround[1],crossSlopeM:Math.max(...outerGround)-Math.min(...outerGround)};
 }
 
 /* The house opened along its street wall, inside its own surveyed walls and under its own roof. */
@@ -315,10 +323,10 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  // Chestnut joists with terracotta between them: how floors are carried here.
  b.box(6.4,.2,6.4,K.chestnut,0,-.16,0,'upper-floor-boards');
  const pianelle=floor(6.4,6.4,K.cotto,0,0,-.285);pianelle.rotation.x=Math.PI/2;pianelle.name='ground-ceiling-tiles';
- for(let i=0;i<8;i++)b.box(.17,.24,6.1,K.chestnut,-2.7+i*.77,-.4,0,'ground-ceiling-joist');
+ for(let i=0;i<8;i++)b.box(.17,.26,6.1,K.chestnut,-2.7+i*.77,-.39,0,'ground-ceiling-joist');
  b.box(6.04,.3,.3,K.chestnut,0,-.42,-.6,'ground-ceiling-girder');
  const roofTiles=floor(6.4,6.4,K.cotto,0,0,H+.08);roofTiles.rotation.x=Math.PI/2;roofTiles.name='upper-ceiling-tiles';
- for(let i=0;i<7;i++)b.box(.15,.2,6.1,K.chestnut,-2.7+i*.9,H-.03,0,'upper-ceiling-rafter');
+ for(let i=0;i<7;i++)b.box(.15,.23,6.1,K.chestnut,-2.7+i*.9,H-.015,0,'upper-ceiling-rafter');
  for(let i=0;i<3;i++)b.box(6.04,.26,.26,K.chestnut,0,H-.2,-2.2+i*2.2,'upper-ceiling-beam');
  floor(5.9,6,K.flags,0,0,y0,'ground-stone-floor');
  // Ground floor: bare stone below, limewash worn thin; rooms open into each other through stone arches.
@@ -336,7 +344,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  for(const [x,z] of [[-2.3,-2.3],[-1.5,-2.45],[-.7,-2.3]]){
   const barrel=b.cyl(.34,.34,.72,K.chestnut,x,y0+.46,z,'cantina-barrel',18);barrel.rotation.x=Math.PI/2;
   for(const k of [-.24,.24]){const hoop=b.cyl(.355,.355,.05,K.iron,x,y0+.46,z+k,'cantina-hoop',18);hoop.rotation.x=Math.PI/2;}
-  b.box(.62,.1,.16,K.chestnut,x,y0+.05,z,'cantina-chock');
+  b.box(.62,.14,.16,K.chestnut,x,y0+.07,z,'cantina-chock');
  }
  for(let i=0;i<3;i++){b.cyl(.13,.17,.32,K.leafDark,-2.55+i*.34,y0+.18,-1.72,'cantina-demijohn');b.cyl(.03,.05,.14,K.leafDark,-2.55+i*.34,y0+.41,-1.72,'cantina-demijohn-neck');}
  const cantinaHit=b.box(1.45,2.1,.1,new THREE.MeshBasicMaterial({visible:false}),-1.5,y0+1.05,-1.14,'cantina-target');cantinaHit.castShadow=false;

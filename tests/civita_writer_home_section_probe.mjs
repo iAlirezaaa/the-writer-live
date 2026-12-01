@@ -103,7 +103,24 @@ for(const view of [section,facade]){
  assert.ok(Math.abs(box.max.x-box.min.x-t.w)<1e-6);
 }
 assert.ok(flight.crossSlopeM>.5,'record real DEM lateral mismatch; do not claim grade solved');
+assert.equal(flight.fullWidthVerified,false);assert.ok(flight.minEdgeDrop<0&&flight.maxEdgeDrop>.19);
+assert.equal(planGroundDoorFlight(()=>-3.6).fullWidthVerified,true);
 assert.equal(planGroundDoorFlight(()=>NaN).terrainVerified,false);
 assert.equal(planGroundDoorFlight(()=>-3.2).steps.length,0);
 console.log('CIVITA-ENTRY-GRADE-AND-THRESHOLD',JSON.stringify(flight));
 console.log('CIVITA-SINGLE-ENTRY-FLIGHT-OK',entrySteps.length);
+
+const mount=bounds(facade.group.getObjectByName('door-ring-mount')),loop=bounds(facade.group.getObjectByName('door-ring'));
+const leaf=bounds(facade.group.getObjectByName('civita-writer-front-door'));
+assert.ok(mount.min.z<=leaf.max.z+1e-6&&mount.max.z>=leaf.min.z-1e-6);
+assert.ok(loop.min.z<=mount.max.z+1e-6&&loop.max.z>mount.max.z);
+for(const m of facade.group.children.filter(m=>m.name==='door-stud'))assert.ok(bounds(m).min.z<=leaf.max.z+1e-6);
+for(const m of section.group.children.filter(m=>m.name==='cantina-barrel')){
+ const support=section.group.children.find(s=>s.name==='cantina-chock'&&Math.abs(s.position.x-m.position.x)<1e-6&&Math.abs(s.position.z-m.position.z)<1e-6);
+ assert.ok(support&&bounds(support).max.y>=bounds(m).min.y-1e-6);
+}
+for(const [name,tile] of [['ground-ceiling-joist','ground-ceiling-tiles'],['upper-ceiling-rafter','upper-ceiling-tiles']]){
+ const y=section.group.getObjectByName(tile).position.y;
+ for(const m of section.group.children.filter(m=>m.name===name))assert.ok(bounds(m).max.y>=y-1e-6&&bounds(m).min.y<y);
+}
+console.log('CIVITA-HARDWARE-AND-SUPPORT-OK');

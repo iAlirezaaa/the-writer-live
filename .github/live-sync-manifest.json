@@ -56,18 +56,19 @@
   "schema": 1,
   "script_version": 2,
   "city_geometry_sync": {
-    "private_source_commit": "198a80d8e99c32db31d56111835a81dd9df8cc2a",
+    "private_source_commit": "8c3adfecde190826da43312f206dbf459a5e31b5",
     "paths": [
-      "web/civita-writer-home.js",
       "web/civita-street-furnishing.js",
+      "web/civita-writer-home.js",
       "web/town-civita.js",
       "web/town.js",
       "web/world.js",
       "web/index.html",
-      "tests/civita_writer_home_section_probe.mjs",
       "tests/civita_furnishing_contact_probe.mjs",
+      "tests/civita_writer_home_section_probe.mjs",
+      "tests/civita_walks_probe.mjs",
       "index.html"
     ],
-    "verification": "MAYOR-092: 2,507 isolated actual helper assertions; 1,249 terrain-only candidate terrace layouts; real inner DBGT DEM; five entry treads, center outer edge drop 0.1621m; lateral terrain spread 0.6137m remains open. Added persistent mesh tests; full Node/WebGL/mobile not run locally."
+    "verification": "MAYOR-093: 26,025 isolated JS assertions (synthetic square distance and ground-edge grade), actual helper source; full installed geometry/Three.js probes added, not executed locally. Exact reference match and full-width ground connection not verified. No private data or reference assets."
   }
 }

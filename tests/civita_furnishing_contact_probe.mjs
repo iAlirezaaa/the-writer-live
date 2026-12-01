@@ -1,6 +1,6 @@
 /* MAYOR-089: unit/terrain regressions for interpretive furniture support and chimney roof contact. */
 import assert from 'node:assert/strict';
-import {planCafeTerrace,cafeParasolSupport} from '../web/civita-street-furnishing.js';
+import {planCafeTerrace,cafeParasolSupport,cafeCanopyRadius} from '../web/civita-street-furnishing.js';
 import {chimneyStackSpan,anchorWriterHome} from '../web/civita-writer-home.js';
 import {decodeDem,createHeightSampler} from '../web/civita-measured-terrain.js';
 import {readFileSync} from 'node:fs';
@@ -53,3 +53,11 @@ for(const place of data.places.filter(p=>/Bar |Osteria|Arco del Gusto|Wine bar|T
 }
 assert.ok(actual>0,'real terrain produces supported terrace candidates');
 console.log('CIVITA-FURNISHING-CONTACT-OK',JSON.stringify({actual,chimney:span}));
+
+const square=[{ring:[[0,0],[4,0],[4,4],[0,4]]}];
+assert.equal(cafeCanopyRadius(2,2,square),0);
+assert.equal(cafeCanopyRadius(-.5,2,square),0);
+assert.ok(Math.abs(cafeCanopyRadius(-1,2,square)-.92)<1e-9);
+assert.ok(Math.abs(cafeCanopyRadius(-1,-1,square)-(Math.SQRT2-.08))<1e-9);
+assert.equal(cafeCanopyRadius(-3,-3,square),1.7);
+assert.equal(cafeCanopyRadius(NaN,0,square),0);

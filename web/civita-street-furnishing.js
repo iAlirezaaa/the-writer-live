@@ -77,6 +77,24 @@ export function cafeParasolSupport(layout){
  const canopyY=layout.y+2.45,height=.6,top=canopyY+height/2+.015,bottom=layout.centerGround-.015;
  return {canopyY,height,poleY:(top+bottom)/2,poleHeight:top-bottom};
 }
+/* Conservative entire canopy disk vs surveyed footprint, including the closing edge.
+ * Do not infer roof shape or vertical clearance. */
+export function cafeCanopyRadius(x,z,volumes,maxRadius=1.7,margin=.08){
+ if(![x,z,maxRadius,margin].every(Number.isFinite)||maxRadius<0||margin<0)return 0;
+ let clearance=maxRadius+margin;
+ for(const {ring} of volumes){
+  if(!Array.isArray(ring)||ring.length<3)continue;
+  if(pointIn(x,z,ring))return 0;
+  for(let i=0;i<ring.length;i++){
+   const a=ring[i],b=ring[(i+1)%ring.length],dx=b[0]-a[0],dz=b[1]-a[1];
+   const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
+   clearance=Math.min(clearance,Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz));
+  }
+ }
+ const radius=Math.max(0,Math.min(maxRadius,clearance-margin));
+ // Keep tables and seats even when no useful shade fits.
+ return radius>=.65?radius:0;
+}
 export function terraceObstacles(layout){
  return [{x:layout.x,z:layout.z,r:.08},...layout.tables.map(t=>({x:t.x,z:t.z,r:.36})),...layout.chairs.map(t=>({x:t.x,z:t.z,r:.38}))];
 }
@@ -170,13 +188,15 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
    }
    if(layout)break;
   }
-  if(layout){terraces.push({name:place.name,sourceId:place.id??null,sourceX:place.x,sourceZ:place.z,displacementM:Math.hypot(layout.x-place.x,layout.z-place.z),...layout});reserved.push(...terraceObstacles(layout));}
+  if(layout){terraces.push({name:place.name,sourceId:place.id??null,sourceX:place.x,sourceZ:place.z,displacementM:Math.hypot(layout.x-place.x,layout.z-place.z),canopyRadius:cafeCanopyRadius(layout.x,layout.z,data.volumes),...layout});reserved.push(...terraceObstacles(layout));}
  }
  const parasols=[],parasolPoles=[],tables=[],tableLegs=[],chairs=[],chairLegs=[];
  terraces.forEach(t=>{
   const support=cafeParasolSupport(t);
-  parasols.push({x:t.x,y:support.canopyY,z:t.z});
-  parasolPoles.push({x:t.x,y:support.poleY,z:t.z,sy:support.poleHeight});
+  if(t.canopyRadius>0){
+   parasols.push({x:t.x,y:support.canopyY,z:t.z,sx:t.canopyRadius/1.7,sy:1,sz:t.canopyRadius/1.7});
+   parasolPoles.push({x:t.x,y:support.poleY,z:t.z,sy:support.poleHeight});
+  }
   tables.push(...t.tables);tableLegs.push(...t.tableLegs);
   chairs.push(...t.chairs);chairLegs.push(...t.chairLegs);
  });
@@ -187,7 +207,7 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
   batch(THREE,new THREE.BoxGeometry(.045,1,.045),iron,chairLegs,'civita-cafe-chair-legs'),
   batch(THREE,new THREE.BoxGeometry(.38,.05,.38),wood,chairs,'civita-cafe-chair-seats'),
   batch(THREE,new THREE.BoxGeometry(.38,.42,.04),wood,chairs.map(c=>({...c,x:c.x+Math.sin(c.yaw)*.18,y:c.y+.22,z:c.z+Math.cos(c.yaw)*.18})),'civita-cafe-chair-backs'));
- counts.terraces=terraces.length;counts.compactTerraces=terraces.filter(t=>t.compact).length;counts.rotatedTerraces=terraces.filter(t=>t.yaw!==0).length;counts.cafeChairs=chairs.length;counts.cafeChairLegs=chairLegs.length;
+ counts.terraces=terraces.length;counts.parasols=parasols.length;counts.reducedParasols=terraces.filter(t=>t.canopyRadius>0&&t.canopyRadius<1.7-1e-8).length;counts.unshadedTerraces=terraces.filter(t=>t.canopyRadius===0).length;counts.compactTerraces=terraces.filter(t=>t.compact).length;counts.rotatedTerraces=terraces.filter(t=>t.yaw!==0).length;counts.cafeChairs=chairs.length;counts.cafeChairLegs=chairLegs.length;
 
  // The well named on the map.
  const wellPlace=data.places.find(p=>/pozzo/i.test(p.name));
