@@ -336,6 +336,14 @@ function buildOpenGate(THREE,layer,heightAt,passage,wallMap=null){
 }
 
 /* Wall lanterns along the mapped lanes, planters by some doors. */
+// Interpretive planters use the visible ground, not the nearby door sill.
+export function doorPlanterSupport(heightAt,x,z,r=.24){
+ const samples=[heightAt(x,z),...Array.from({length:8},(_,i)=>heightAt(x+r*Math.cos(i*Math.PI/4),z+r*Math.sin(i*Math.PI/4)))];
+ if(!samples.every(Number.isFinite))return null;
+ const lo=Math.min(...samples),hi=Math.max(...samples);
+ if(hi-lo>.4)return null; // do not invent a tall pedestal on steep terrain
+ return {bottom:lo-.04,top:hi+.012};
+}
 function buildStreetLife(THREE,layer,data,heightAt,doors){
  // Iron lanterns on brackets beside doors, as in the photographs; no free-standing lamp posts in the lanes.
  const random=rng(1309),lamps=[];
@@ -355,19 +363,24 @@ function buildStreetLife(THREE,layer,data,heightAt,doors){
  const chosen=(doors||[]).filter(d=>random()<.22&&(!front||Math.hypot(d.x-fx,d.z-fz)>13));
  const pots=new THREE.InstancedMesh(new THREE.CylinderGeometry(.24,.17,.42,10),new THREE.MeshStandardMaterial({color:0x9a5a3c,roughness:.9}),Math.max(1,chosen.length));
  const bush=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.42,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),Math.max(1,chosen.length));
- const c=new THREE.Color();
- chosen.forEach((d,i)=>{
+ const plinths=new THREE.InstancedMesh(new THREE.CylinderGeometry(.24,.24,1,16),new THREE.MeshStandardMaterial({color:0x918273,roughness:1}),Math.max(1,chosen.length));
+ const c=new THREE.Color();let installed=0;
+ chosen.forEach(d=>{
   const side=random()<.5?-1:1,x=d.x+Math.sin(d.yaw)*.55+Math.cos(d.yaw)*side*1.1,z=d.z+Math.cos(d.yaw)*.55-Math.sin(d.yaw)*side*1.1;
-  p.set(x,d.y+.21,z);s.set(1,1,1);m.compose(p,q,s);pots.setMatrixAt(i,m);
-  p.set(x,d.y+.72,z);s.setScalar(.8+random()*.5);m.compose(p,q,s);bush.setMatrixAt(i,m);
-  if(random()<.35)c.setRGB(.62,.16,.22);else c.setRGB(.2+random()*.1,.34+random()*.12,.16);bush.setColorAt(i,c);
+  const scale=.8+random()*.5;
+  if(random()<.35)c.setRGB(.62,.16,.22);else c.setRGB(.2+random()*.1,.34+random()*.12,.16);
+  const support=doorPlanterSupport(heightAt,x,z);if(!support)return;
+  const i=installed++,y=support.top;
+  p.set(x,(support.top+support.bottom)/2,z);s.set(1,support.top-support.bottom,1);m.compose(p,q,s);plinths.setMatrixAt(i,m);
+  p.set(x,y+.208,z);s.set(1,1,1);m.compose(p,q,s);pots.setMatrixAt(i,m);
+  p.set(x,y+.72,z);s.setScalar(scale);m.compose(p,q,s);bush.setMatrixAt(i,m);bush.setColorAt(i,c);
  });
- pots.count=bush.count=chosen.length;pots.instanceMatrix.needsUpdate=bush.instanceMatrix.needsUpdate=true;if(bush.instanceColor)bush.instanceColor.needsUpdate=true;
- pots.frustumCulled=bush.frustumCulled=false;pots.castShadow=bush.castShadow=true;pots.name='civita-door-planters';bush.name='civita-door-plants';layer.add(pots,bush);
- return {lamps:lamps.length,planters:chosen.length,bulbMaterial};
+ pots.count=bush.count=plinths.count=installed;pots.instanceMatrix.needsUpdate=bush.instanceMatrix.needsUpdate=plinths.instanceMatrix.needsUpdate=true;if(bush.instanceColor)bush.instanceColor.needsUpdate=true;
+ pots.frustumCulled=bush.frustumCulled=plinths.frustumCulled=false;pots.castShadow=bush.castShadow=plinths.castShadow=true;plinths.receiveShadow=true;pots.name='civita-door-planters';bush.name='civita-door-plants';plinths.name='civita-door-planter-plinths';layer.add(pots,bush,plinths);
+ return {lamps:lamps.length,planters:installed,plantersOmitted:chosen.length-installed,bulbMaterial};
 }
 
-export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages=[],wallMap=null}={}){
+export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages=[],wallMap=null,surfaceHeightAt=heightAt}={}){
  const layer=new THREE.Group();layer.name='civita-measured-details';
  const strip=new Strip(),bounds=[-520,-300,330,330];
  addWalls(strip,data.retaining_walls,heightAt,'retaining',.45,bounds);
@@ -377,8 +390,8 @@ export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages
  const trees=buildTrees(THREE,layer,data);
  const columns=buildBridge(THREE,layer,data,heightAt);
  const landmarks={sanDonato:buildSanDonato(THREE,layer,data),bellTower:buildBellTower(THREE,layer,data),gate:buildGate(THREE,layer,data,heightAt,passages[0]||null,wallMap)};
- const street=buildStreetLife(THREE,layer,data,heightAt,doors);
+ const street=buildStreetLife(THREE,layer,data,surfaceHeightAt,doors);
  layer.userData={source:data.source.attribution,measuredWalls:true,landmarksInterpretive:true,physicalCollider:false};
  parent.add(layer);
- return {layer,street,counts:{trees,columns,lamps:street.lamps,planters:street.planters,...landmarks}};
+ return {layer,street,counts:{trees,columns,lamps:street.lamps,planters:street.planters,plantersOmitted:street.plantersOmitted,...landmarks}};
 }

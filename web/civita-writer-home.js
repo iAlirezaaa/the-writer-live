@@ -460,7 +460,14 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  b.limed(bw,1.05,.1,bx,.525,bz-bd/2,'upper-bath-screen');
  for(const s of [-1,1])b.limed(.1,1.05,bd,bx+s*bw/2,.525,bz,'upper-bath-screen');
  b.box(bw-.06,.02,bd-.06,K.tileWall,bx,.02,bz,'upper-bath-floor');
- b.box(.76,.1,.76,K.ceramic,bx+.36,.06,bz+.1,'upper-shower-tray');
+ // Recessed shower tray, with a low perimeter lip and separate drain.
+ const tx=bx+.36,tz=bz+.1;
+ b.box(.76,.032,.76,K.ceramic,tx,.044,tz,'upper-shower-tray');
+ for(const side of [-1,1]){
+  b.box(.04,.057,.76,K.ceramic,tx+side*.36,.0815,tz,'upper-shower-rim');
+  b.box(.68,.057,.04,K.ceramic,tx,.0815,tz+side*.36,'upper-shower-rim');
+ }
+ b.cyl(.035,.035,.006,K.iron,tx,.061,tz,'upper-shower-drain');
  b.cyl(.015,.015,1.9,K.copper,bx+.7,.98,bz+.45,'upper-shower-riser');b.box(.26,.02,.02,K.copper,bx+.58,1.92,bz+.45,'upper-shower-arm');b.cyl(.08,.1,.03,K.copper,bx+.46,1.9,bz+.45,'upper-shower-head');
  b.cyl(.18,.08,.12,K.ceramic,bx-.45,.8,bz+.2,'upper-basin');b.cyl(.05,.08,.76,K.ceramic,bx-.45,.38,bz+.2,'upper-basin-pedestal');
  basinTap(bx-.45,.86,bz+.2,'upper-basin-tap');

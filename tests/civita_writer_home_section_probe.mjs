@@ -260,3 +260,16 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  for(const f of fruit){assert.ok(bounds(f).min.y<=bowl.position.y+.012+1e-6);assert.ok(Math.hypot(f.position.x-bowl.position.x,f.position.z-bowl.position.z)+.032<.128);}
  console.log('CIVITA-OPEN-TABLEWARE-OK',fruit.length);
 }
+
+ // MAYOR-105: actual recessed shower tray and drain; no full-height solid block.
+ {
+ const tray=sec('upper-shower-tray'),drain=sec('upper-shower-drain'),rims=section.group.children.filter(o=>o.name==='upper-shower-rim');
+ assert.equal(rims.length,4);
+ assert.ok(contact(tray,drain)&&contact(tray,sec('upper-bath-floor')));
+ for(const rim of rims){assert.ok(contact(tray,rim));assert.ok(bounds(rim).max.y>bounds(tray).max.y+.045);}
+ section.group.updateMatrixWorld(true);
+ const ray=new THREE.Raycaster(new THREE.Vector3(tray.position.x+.1,1,tray.position.z),new THREE.Vector3(0,-1,0));
+ assert.equal(ray.intersectObjects(rims,false).length,0);
+ const hit=ray.intersectObject(tray,false)[0];assert.ok(hit&&Math.abs(hit.point.y-.06)<1e-6);
+ console.log('CIVITA-RECESSED-SHOWER-OK',rims.length);
+ }

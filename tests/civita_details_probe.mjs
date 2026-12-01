@@ -3,9 +3,9 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset} from '../web/civita-details.js';
+import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,doorPlanterSupport} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
-import {decodeDem,createHeightSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
+import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 const file=n=>new URL('../web/data/'+n,import.meta.url);
@@ -15,7 +15,8 @@ const heightAt=createHeightSampler(decodeDem(buf(data.dem.inner),data.dem.inner,
 const parent=new THREE.Group();
 const b=buildCivitaBuildings(THREE,parent,data,heightAt);
 const walks=JSON.parse(readFileSync(file('civita-walks.json'),'utf8'));
-const d=buildCivitaDetails(THREE,parent,data,heightAt,{doors:b.doors,passages:walks.passages});
+const surfaceHeightAt=createTerrainSurfaceSampler(decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding));
+const d=buildCivitaDetails(THREE,parent,data,heightAt,{doors:b.doors,passages:walks.passages,surfaceHeightAt});
 assert.ok(d.counts.sanDonato&&d.counts.bellTower&&d.counts.gate,'all three landmarks built');
 assert.ok(d.counts.trees>1000);assert.ok(d.counts.lamps>10);
 assert.ok(d.counts.columns>=30&&d.counts.columns<=44,'ENEA gives 44 columns: '+d.counts.columns);
@@ -123,4 +124,22 @@ console.log('CIVITA-GATE-ARCH-AND-PIERS-OK',piers.length,gate.userData.pierGroun
  }
  assert.equal(checked,168);
  console.log('CIVITA-DECK-TRIANGLE-NORMALS-OK',checked);
+ }
+
+ // MAYOR-105: level stone support on the actual visible mesh, not the door sill.
+ {
+ const pots=d.layer.getObjectByName('civita-door-planters'),bases=d.layer.getObjectByName('civita-door-planter-plinths');
+ assert.ok(pots.count>0&&pots.count===bases.count);
+ assert.equal(doorPlanterSupport(()=>NaN,0,0),null);
+ assert.equal(doorPlanterSupport(x=>2*x,0,0),null);
+ const m=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();
+ for(let i=0;i<bases.count;i++){
+  bases.getMatrixAt(i,m);m.decompose(p,q,s);
+  const g=doorPlanterSupport(surfaceHeightAt,p.x,p.z);
+  assert.ok(g&&Math.abs(p.y-s.y/2-g.bottom)<1e-4&&Math.abs(p.y+s.y/2-g.top)<1e-4);
+  const top=p.y+s.y/2;
+  pots.getMatrixAt(i,m);m.decompose(p,q,s);
+  assert.ok(Math.abs(p.y-.21-top+.002)<1e-4);
+ }
+ console.log('CIVITA-DOOR-PLANTER-SURFACE-OK',pots.count,d.counts.plantersOmitted);
  }
