@@ -257,9 +257,14 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  const potX=lx1+.5,potZ=z+1.3,plinth=groundPlanterSupport(ground,potX,potZ),potY=plinth?.top??ground(potX,potZ);
  if(plinth)b.stone(plinth.width,plinth.top-plinth.bottom,plinth.width,potX,(plinth.top+plinth.bottom)/2,potZ,'door-pot-plinth');
  b.cyl(.2,.15,.36,K.clay,potX,potY+.18-.002,potZ,'door-pot');b.ball(.27,K.leafDark,potX,potY+.54-.002,potZ,'door-plant');
- // Creeper over the far end of the wall.
- const r=seeded(431),list=[];
- for(let i=0;i<1500;i++){const x=1.95+r()*1.15,h=r();const top=storey*(.72+.28*Math.sin(x*5))*1.95;const y=y0+h*top;if(y<y0+.4+Math.max(0,(footX-x)*0)&&false)continue;list.push([x,y,z+.06+r()*.1]);}
+ // Creeper over the far end of the wall. A leaf can reach .15*1.6=.24 m from its centre;
+ // keep the complete kitchen aperture clear, not just the centres of the leaves.
+ const r=seeded(431),list=[],[wx,wy]=WINDOWS.kitchen,margin=.24;
+ for(let i=0;i<1500;i++){
+  const x=1.95+r()*1.15,h=r(),top=storey*(.72+.28*Math.sin(x*5))*1.95,y=y0+h*top,zz=z+.06+r()*.1;
+  if(Math.abs(x-wx)<=.62/2+margin&&y>=y0+wy-margin&&y<=y0+wy+.86+margin)continue;
+  list.push([x,y,zz]);
+ }
  leaves(THREE,g,list);
  const clickArea=b.box(6.4,6.4,.05,new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}),0,0,z+1.7,'civita-writer-house-interactive-front');
  clickArea.castShadow=false;

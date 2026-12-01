@@ -14,7 +14,8 @@ const buf=g=>{const b=readFileSync(file(g.file));return b.buffer.slice(b.byteOff
 const heightAt=createHeightSampler(decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding));
 const parent=new THREE.Group();
 const b=buildCivitaBuildings(THREE,parent,data,heightAt);
-const d=buildCivitaDetails(THREE,parent,data,heightAt,{doors:b.doors});
+const walks=JSON.parse(readFileSync(file('civita-walks.json'),'utf8'));
+const d=buildCivitaDetails(THREE,parent,data,heightAt,{doors:b.doors,passages:walks.passages});
 assert.ok(d.counts.sanDonato&&d.counts.bellTower&&d.counts.gate,'all three landmarks built');
 assert.ok(d.counts.trees>1000);assert.ok(d.counts.lamps>10);
 assert.ok(d.counts.columns>=30&&d.counts.columns<=44,'ENEA gives 44 columns: '+d.counts.columns);
@@ -44,3 +45,27 @@ const mat=new THREE.Matrix4(),bb=new THREE.Box3(),ab=new THREE.Box3();
 bulbs.geometry.computeBoundingBox();arms.geometry.computeBoundingBox();
 for(let i=0;i<bulbs.count;i++){bulbs.getMatrixAt(i,mat);bb.copy(bulbs.geometry.boundingBox).applyMatrix4(mat);arms.getMatrixAt(i,mat);ab.copy(arms.geometry.boundingBox).applyMatrix4(mat);assert.ok(bb.intersectsBox(ab),'lamp contact '+i);}
 console.log('CIVITA-BRIDGE-SOLID-RAILS-AND-LAMPS-OK',posts.geometry.attributes.position.count/36,bulbs.count);
+
+// MAYOR-099: actual round-headed header spans the gate depth, not a front-only trim.
+const gate=d.layer.getObjectByName('civita-porta-santa-maria'),passage=walks.passages[0];
+assert.equal(gate.userData.openPassage,true);
+assert.equal(gate.userData.passageCrownM,passage.arch_top_above_ground_m);
+const header=gate.getObjectByName('gate-arched-header'),piers=gate.children.filter(o=>o.name==='gate-side-pier');
+assert.ok(header);assert.equal(piers.length,2);
+gate.updateWorldMatrix(true,true);
+const ray=(x,y)=>new THREE.Raycaster(gate.localToWorld(new THREE.Vector3(x,y,4)),new THREE.Vector3(0,0,-1).transformDirection(gate.matrixWorld)).intersectObject(header,false).length;
+const w=passage.width_m/2,crown=passage.arch_top_above_ground_m,spring=crown-w;
+assert.equal(ray(0,crown-.08),0,'crown open');
+assert.equal(ray(w*.9,spring-.08),0,'jamb opening clear');
+assert.ok(ray(w*.9,spring+w*.65)>0,'round shoulder is solid through the depth');
+assert.ok(ray(0,crown+.15)>0,'above crown is masonry');
+header.geometry.computeBoundingBox();assert.ok(Math.abs(header.geometry.boundingBox.max.z-header.geometry.boundingBox.min.z-3.2)<1e-6);
+for(const pier of piers){
+ assert.equal(pier.userData.terrainSamplesFinite,true);
+ pier.geometry.computeBoundingBox();const bb=pier.geometry.boundingBox;
+ for(let i=0;i<=8;i++)for(let j=0;j<=16;j++){
+  const point=pier.localToWorld(new THREE.Vector3(bb.min.x+(bb.max.x-bb.min.x)*i/8,bb.min.y,bb.min.z+(bb.max.z-bb.min.z)*j/16));
+  assert.ok(point.y<=heightAt(point.x,point.z)+1e-5,'gate pier reaches sampled terrain');
+ }
+}
+console.log('CIVITA-GATE-ARCH-AND-PIERS-OK',piers.length,gate.userData.pierGroundSamples);

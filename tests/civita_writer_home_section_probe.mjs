@@ -170,3 +170,12 @@ const showerBracket=sec('upper-shower-bracket');
 assert.ok(contact(showerBracket,sec('upper-shower-riser')));
 assert.ok(section.group.children.filter(o=>o.name==='upper-bath-screen').some(o=>contact(o,showerBracket)));
 console.log('CIVITA-BATH-FIXTURE-CONTACT-OK');
+
+// MAYOR-099: maximum leaf radius is 24 cm, so the full kitchen aperture stays free.
+const vine=facade.group.getObjectByName('vine-leaves'),vineMatrix=new THREE.Matrix4(),leafPos=new THREE.Vector3();
+assert.ok(vine.count>0&&vine.count<1500);
+for(let i=0;i<vine.count;i++){
+ vine.getMatrixAt(i,vineMatrix);leafPos.setFromMatrixPosition(vineMatrix);
+ assert.ok(Math.abs(leafPos.x-2.55)>.62/2+.24-1e-5||leafPos.y<-3.2+1.5-.24+1e-5||leafPos.y>-3.2+1.5+.86+.24-1e-5,'leaf clears kitchen opening '+i);
+}
+console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);

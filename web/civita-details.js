@@ -273,9 +273,27 @@ function buildOpenGate(THREE,layer,heightAt,passage,wallMap=null){
  const gateMap=wallMap?wallMap.clone():null;if(gateMap){gateMap.repeat.set(1.6,3.2);gateMap.needsUpdate=true;}
  const tufa=new THREE.MeshStandardMaterial({color:gateMap?0xffffff:0x8e7a5a,map:gateMap,roughness:.97}),stone=new THREE.MeshStandardMaterial({color:0x8a8476,roughness:.95}),dark=new THREE.MeshStandardMaterial({color:0x17161a,roughness:.7});
  const roof=new THREE.MeshStandardMaterial({color:0x7a5c46,roughness:.9}),open=passage.width_m;
- for(const sx of [-1,1])box(THREE,g,tufa,(W-open)/2,H,D,sx*(W/2-(W-open)/4),H/2,0);
- box(THREE,g,tufa,open+.05,H-5.6,D,0,5.6+(H-5.6)/2,0);
- arch(THREE,g,stone,null,open-.1,5.7,0,0,D/2);
+ // Use the same interpretive width and crown as the walk passage, not a rectangular void behind a decorative arch.
+ const crown=passage.arch_top_above_ground_m??5.4,w=open/2,spring=crown-w;
+ const cos=Math.cos(g.rotation.y),sin=Math.sin(g.rotation.y),pierWidth=(W-open)/2;
+ const samples=[];
+ for(const sx of [-1,1]){
+  const center=sx*(W/2-pierWidth/2),ground=[];
+  for(let i=0;i<=8;i++)for(let j=0;j<=16;j++){
+   const x=center-pierWidth/2+pierWidth*i/8,z=-D/2+D*j/16;
+   ground.push(heightAt(cx+x*cos+z*sin,cz-x*sin+z*cos));
+  }
+  const finite=ground.every(Number.isFinite),bottom=finite?Math.min(0,Math.min(...ground)-base-.12):0;
+  const pier=box(THREE,g,tufa,pierWidth,H-bottom,D,center,(H+bottom)/2,0);
+  pier.name='gate-side-pier';pier.userData={terrainSamples:ground.length,terrainSamplesFinite:finite};
+  samples.push({side:sx,bottom,finite});
+ }
+ const head=new THREE.Shape();head.moveTo(-w,spring);head.absarc(0,spring,w,Math.PI,0,true);
+ head.lineTo(w,H);head.lineTo(-w,H);head.closePath();
+ const header=new THREE.Mesh(new THREE.ExtrudeGeometry(head,{depth:D,bevelEnabled:false,curveSegments:32}),tufa);
+ header.name='gate-arched-header';header.position.z=-D/2;header.castShadow=header.receiveShadow=true;g.add(header);
+ g.userData.passageCrownM=crown;g.userData.pierGroundSamples=samples;
+ arch(THREE,g,stone,null,open,crown,0,0,D/2);
  for(const ax2 of [-1.5,0,1.5])arch(THREE,g,stone,dark,.8,1.6,ax2,H-2.5,D/2);
  for(const sx of [-1.15,1.15]){
   box(THREE,g,stone,.95,.55,.5,sx,6.8,D/2+.2);
