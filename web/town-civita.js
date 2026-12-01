@@ -7,14 +7,14 @@ import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivit
 import {attachCivitaVectors} from './civita-osm-render.js';
 import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor093-v1';
-import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor101';
+import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor102';
 import {buildCivitaStreetFurnishing} from './civita-street-furnishing.js?v=mayor097-v2';
-import {bridgeEdges} from './civita-details.js?v=mayor101';
+import {bridgeEdges} from './civita-details.js?v=mayor102';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor084-v4';
 import {buildCivitaBuildings} from './civita-buildings.js?v=mayor097-v2';
-import {buildCivitaDetails} from './civita-details.js?v=mayor101';
+import {buildCivitaDetails} from './civita-details.js?v=mayor102';
 
 export function buildCivitaTown({THREE,scene,streetY=-3}){
  if(!THREE?.Group||!scene?.add||!Number.isFinite(streetY))throw new TypeError('Civita needs existing Three.js scene');

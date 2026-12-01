@@ -211,3 +211,17 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.equal(planGroundDoorFlight(()=>-3.6).doorWidthEdgeVerified,true);
  console.log('CIVITA-ENTRY-EVIDENCE-GUARD-OK');
 }
+
+ // MAYOR-102: a missing DEM sample must never become a surveyed entrance claim through the facade fallback.
+ {
+ const fake=buildWriterFacade(THREE,new THREE.Group(),{groundAt:()=>NaN,drop:.4});
+ const evidence=fake.group.userData.groundDoorFlight;
+ assert.equal(evidence.terrainVerified,false);
+ assert.equal(evidence.renderUsesFallback,true);
+ assert.ok(fake.group.children.some(o=>o.name==='peperino-door-step'));
+ assert.equal(facade.group.userData.groundDoorFlight.renderUsesFallback,false);
+ const mirror=sec('basin-mirror'),mount=sec('basin-mirror-mount'),wall=sec('ground-wall-right');
+ assert.ok(contact(mirror,mount),'mirror attaches to backing');
+ assert.ok(contact(mount,wall),'backing enters side masonry');
+ console.log('CIVITA-FACADE-DEM-AND-MIRROR-MOUNT-OK');
+ }

@@ -107,3 +107,20 @@ console.log('CIVITA-GATE-ARCH-AND-PIERS-OK',piers.length,gate.userData.pierGroun
  }
  console.log('CIVITA-BRIDGE-ENDCAPS-OK',2);
 }
+
+ // MAYOR-102: normals must follow the actual triangles of the surveyed deck, not a fourth corner.
+ {
+ const g=d.layer.getObjectByName('civita-bridge-deck').geometry;
+ const p=g.attributes.position,n=g.attributes.normal;
+ let checked=0;
+ for(let i=0;i<p.count;i+=3){
+  const a=new THREE.Vector3().fromBufferAttribute(p,i),b=new THREE.Vector3().fromBufferAttribute(p,i+1),c=new THREE.Vector3().fromBufferAttribute(p,i+2);
+  const face=b.sub(a).cross(c.sub(a));
+  if(face.length()<1e-8)continue;
+  face.normalize();
+  for(let k=0;k<3;k++)assert.ok(face.dot(new THREE.Vector3().fromBufferAttribute(n,i+k))>.99999,'deck triangle normal '+i);
+  checked++;
+ }
+ assert.equal(checked,168);
+ console.log('CIVITA-DECK-TRIANGLE-NORMALS-OK',checked);
+ }

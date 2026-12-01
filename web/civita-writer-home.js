@@ -235,9 +235,11 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  const ring=new THREE.Mesh(new THREE.TorusGeometry(.045,.012,8,18),K.iron);
  ring.position.set(doorX+.36,y0+1.05,z+.092);ring.name='door-ring';ring.castShadow=true;ring.receiveShadow=true;g.add(ring);
  // Short flight from the lane up to the ground door, under the arch.
- const flight=planGroundDoorFlight(ground,storey);
- for(const step of flight.steps){const {top}=step,bottom=Math.min(deep,top-.08);b.box(aw-.12,top-bottom,.25,K.peperino,step.x,(top+bottom)/2,step.z,'peperino-door-step');}
- g.userData.groundDoorFlight=flight;
+ // Render a fallback if necessary, but never certify synthetic terrain as surveyed.
+ const flight=planGroundDoorFlight((x,zz)=>groundAt?.(x,zz),storey);
+ const renderFlight=flight.terrainVerified?flight:planGroundDoorFlight(ground,storey);
+ for(const step of renderFlight.steps){const {top}=step,bottom=Math.min(deep,top-.08);b.box(aw-.12,top-bottom,.25,K.peperino,step.x,(top+bottom)/2,step.z,'peperino-door-step');}
+ g.userData.groundDoorFlight={...flight,renderUsesFallback:renderFlight!==flight};
  addGroundThreshold(b,K,storey);
  // Stair against the wall, one straight flight from the lane to the landing.
  const footX=STAIR_FOOT_X,footY=ground(footX,z+.5),steps=Math.ceil((0-footY)/.19),rise=-footY/steps,run=(footX-lx1)/steps,sd=STAIR_DEPTH;
@@ -428,7 +430,9 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  b.box(.02,1.2,2.2,K.tileWall,2.89,y0+.6,1.9,'bath-tiles');
  b.cyl(.2,.16,.4,K.ceramic,2.55,y0+.2,1.48,'wc-bowl');b.box(.4,.42,.16,K.ceramic,2.75,y0+.56,1.48,'wc-tank');
  b.cyl(.2,.08,.14,K.ceramic,2.62,y0+.78,2.45,'basin');b.cyl(.05,.08,.72,K.ceramic,2.62,y0+.36,2.45,'basin-pedestal');
- b.box(.02,.55,.42,K.glass,2.88,y0+1.45,2.45,'basin-mirror');
+ // Mirror has a timber backing embedded in the masonry, above the tiled dado.
+ b.box(.045,.59,.46,K.chestnut,2.889,y0+1.45,2.45,'basin-mirror-mount');
+ b.box(.02,.55,.42,K.glass,2.858,y0+1.45,2.45,'basin-mirror');
  // Interpretive wall-side taps, mounted on the actual basin rims.
  const basinTap=(x,top,z,name)=>{
   b.cyl(.022,.027,.16,K.copper,x+.10,top+.075,z,name);

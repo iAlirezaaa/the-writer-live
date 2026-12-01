@@ -8,9 +8,15 @@ function rng(seed){let s=seed>>>0||1;return ()=>{s=(s*1664525+1013904223)>>>0;re
 class Strip{
  constructor(){this.p=[];this.n=[];this.uv=[];}
  quad(a,b,c,d){
-  const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=d[0]-a[0],vy=d[1]-a[1],vz=d[2]-a[2];
-  let x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;const l=Math.hypot(x,y,z)||1;x/=l;y/=l;z/=l;
-  this.p.push(...a,...b,...c,...a,...c,...d);for(let i=0;i<6;i++)this.n.push(x,y,z);
+  // Surveyed quads can be non-planar: use each actual triangle's normal.
+  const normal=(u,v,w)=>{
+   const x=v[0]-u[0],y=v[1]-u[1],z=v[2]-u[2],X=w[0]-u[0],Y=w[1]-u[1],Z=w[2]-u[2];
+   const n=[y*Z-z*Y,z*X-x*Z,x*Y-y*X],l=Math.hypot(...n);
+   return l>1e-12?n.map(k=>k/l):[0,0,0];
+  };
+  const n1=normal(a,b,c),n2=normal(a,c,d),[x,y,z]=normal(a,b,d);
+  this.p.push(...a,...b,...c,...a,...c,...d);
+  for(const n of [n1,n2])for(let i=0;i<3;i++)this.n.push(...n);
   // Texture runs along the face: horizontally by whichever axis it follows, flat tops by plan position.
   const flat=Math.abs(y)>.7,alongX=Math.abs(x)<Math.abs(z),uv=q=>flat?[q[0]/3.6,q[2]/3.6]:[(alongX?q[0]:q[2])/3.6,q[1]/3.6];
   this.uv.push(...uv(a),...uv(b),...uv(c),...uv(a),...uv(c),...uv(d));
