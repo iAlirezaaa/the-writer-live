@@ -273,3 +273,11 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  const hit=ray.intersectObject(tray,false)[0];assert.ok(hit&&Math.abs(hit.point.y-.06)<1e-6);
  console.log('CIVITA-RECESSED-SHOWER-OK',rims.length);
  }
+
+// MAYOR-106: actual flange and shower head collar overlap their supporting meshes.
+{
+ const flange=sec('upper-shower-floor-flange'),collar=sec('upper-shower-head-collar');
+ assert.ok(contact(flange,sec('upper-bath-floor'))&&contact(flange,sec('upper-shower-riser')));
+ assert.ok(contact(collar,sec('upper-shower-head'))&&contact(collar,sec('upper-shower-arm')));
+ console.log('CIVITA-SHOWER-FLANGE-AND-COLLAR-OK');
+}

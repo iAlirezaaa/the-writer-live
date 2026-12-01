@@ -344,7 +344,7 @@ export function doorPlanterSupport(heightAt,x,z,r=.24){
  if(hi-lo>.4)return null; // do not invent a tall pedestal on steep terrain
  return {bottom:lo-.04,top:hi+.012};
 }
-function buildStreetLife(THREE,layer,data,heightAt,doors){
+function buildStreetLife(THREE,layer,data,heightAt,doors,planterClear){
  // Iron lanterns on brackets beside doors, as in the photographs; no free-standing lamp posts in the lanes.
  const random=rng(1309),lamps=[];
  (doors||[]).filter(d=>d.x>-130&&d.x<170&&d.z>-110&&d.z<70).forEach((d,i)=>{if(i%6)return;lamps.push({x:d.x+Math.sin(d.yaw)*.42+Math.cos(d.yaw)*1.2,z:d.z+Math.cos(d.yaw)*.42-Math.sin(d.yaw)*1.2,y:d.y+3.2,yaw:d.yaw});});
@@ -364,12 +364,14 @@ function buildStreetLife(THREE,layer,data,heightAt,doors){
  const pots=new THREE.InstancedMesh(new THREE.CylinderGeometry(.24,.17,.42,10),new THREE.MeshStandardMaterial({color:0x9a5a3c,roughness:.9}),Math.max(1,chosen.length));
  const bush=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.42,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),Math.max(1,chosen.length));
  const plinths=new THREE.InstancedMesh(new THREE.CylinderGeometry(.24,.24,1,16),new THREE.MeshStandardMaterial({color:0x918273,roughness:1}),Math.max(1,chosen.length));
- const c=new THREE.Color();let installed=0;
+ const c=new THREE.Color(),planterObstacles=[];let installed=0;
  chosen.forEach(d=>{
   const side=random()<.5?-1:1,x=d.x+Math.sin(d.yaw)*.55+Math.cos(d.yaw)*side*1.1,z=d.z+Math.cos(d.yaw)*.55-Math.sin(d.yaw)*side*1.1;
   const scale=.8+random()*.5;
   if(random()<.35)c.setRGB(.62,.16,.22);else c.setRGB(.2+random()*.1,.34+random()*.12,.16);
-  const support=doorPlanterSupport(heightAt,x,z);if(!support)return;
+  const support=doorPlanterSupport(heightAt,x,z),r=Math.max(.24,.42*scale);
+  if(!support||!planterClear(x,z,r)||planterObstacles.some(o=>Math.hypot(x-o.x,z-o.z)<r+o.r+.08))return;
+  planterObstacles.push({x,z,r});
   const i=installed++,y=support.top;
   p.set(x,(support.top+support.bottom)/2,z);s.set(1,support.top-support.bottom,1);m.compose(p,q,s);plinths.setMatrixAt(i,m);
   p.set(x,y+.208,z);s.set(1,1,1);m.compose(p,q,s);pots.setMatrixAt(i,m);
@@ -377,10 +379,10 @@ function buildStreetLife(THREE,layer,data,heightAt,doors){
  });
  pots.count=bush.count=plinths.count=installed;pots.instanceMatrix.needsUpdate=bush.instanceMatrix.needsUpdate=plinths.instanceMatrix.needsUpdate=true;if(bush.instanceColor)bush.instanceColor.needsUpdate=true;
  pots.frustumCulled=bush.frustumCulled=plinths.frustumCulled=false;pots.castShadow=bush.castShadow=plinths.castShadow=true;plinths.receiveShadow=true;pots.name='civita-door-planters';bush.name='civita-door-plants';plinths.name='civita-door-planter-plinths';layer.add(pots,bush,plinths);
- return {lamps:lamps.length,planters:installed,plantersOmitted:chosen.length-installed,bulbMaterial};
+ return {lamps:lamps.length,planters:installed,plantersOmitted:chosen.length-installed,planterObstacles,bulbMaterial};
 }
 
-export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages=[],wallMap=null,surfaceHeightAt=heightAt}={}){
+export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages=[],wallMap=null,surfaceHeightAt=heightAt,planterClear=()=>true}={}){
  const layer=new THREE.Group();layer.name='civita-measured-details';
  const strip=new Strip(),bounds=[-520,-300,330,330];
  addWalls(strip,data.retaining_walls,heightAt,'retaining',.45,bounds);
@@ -390,7 +392,7 @@ export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages
  const trees=buildTrees(THREE,layer,data);
  const columns=buildBridge(THREE,layer,data,heightAt);
  const landmarks={sanDonato:buildSanDonato(THREE,layer,data),bellTower:buildBellTower(THREE,layer,data),gate:buildGate(THREE,layer,data,heightAt,passages[0]||null,wallMap)};
- const street=buildStreetLife(THREE,layer,data,surfaceHeightAt,doors);
+ const street=buildStreetLife(THREE,layer,data,surfaceHeightAt,doors,planterClear);
  layer.userData={source:data.source.attribution,measuredWalls:true,landmarksInterpretive:true,physicalCollider:false};
  parent.add(layer);
  return {layer,street,counts:{trees,columns,lamps:street.lamps,planters:street.planters,plantersOmitted:street.plantersOmitted,...landmarks}};

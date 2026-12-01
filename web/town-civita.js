@@ -7,14 +7,14 @@ import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivit
 import {attachCivitaVectors} from './civita-osm-render.js';
 import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor104';
-import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor105';
-import {buildCivitaStreetFurnishing} from './civita-street-furnishing.js?v=mayor097-v2';
-import {bridgeEdges} from './civita-details.js?v=mayor105';
+import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor106';
+import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-furnishing.js?v=mayor097-v2';
+import {bridgeEdges} from './civita-details.js?v=mayor106';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor103';
 import {buildCivitaBuildings} from './civita-buildings.js?v=mayor097-v2';
-import {buildCivitaDetails} from './civita-details.js?v=mayor105';
+import {buildCivitaDetails} from './civita-details.js?v=mayor106';
 
 export function buildCivitaTown({THREE,scene,streetY=-3}){
  if(!THREE?.Group||!scene?.add||!Number.isFinite(streetY))throw new TypeError('Civita needs existing Three.js scene');
@@ -81,7 +81,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    const seats=furnishing.seats;
    if(walks){
      const adjusted=furnishingWalks|| (writerHome?routeAroundWriterStair(walks,writerHome,data.volumes,WRITER_STAIR_ENVELOPE):{network:walks,modifiedRoutes:0,shiftedRoutes:0});
-     ambientPedestrians=createCivitaCrowd(THREE,status,adjusted.network,{maxPeople:84,heightAt,seated:seats,obstacles:furnishing.obstacles||[]});
+     ambientPedestrians=createCivitaCrowd(THREE,status,adjusted.network,{maxPeople:84,heightAt,seated:seats,obstacles:[...(furnishing.obstacles||[]),...(detailModel?.street?.planterObstacles||[])]});
      Object.assign(group.userData.cityBuild,{writerStairAdjustedRoutes:adjusted.modifiedRoutes,writerStairShiftedRoutes:adjusted.shiftedRoutes});
      group.userData.cityBuild.ambientPedestrianCount=ambientPedestrians.count;
      return;
@@ -107,11 +107,6 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      roofsAndOpeningsInterpretive:true});
    if(detailModel){measuredLayer.remove(detailModel.layer);detailModel.layer.traverse(o=>{o.geometry?.dispose?.();});}
    try{
-     detailModel=buildCivitaDetails(THREE,measuredLayer,measuredWorld.data,measuredWorld.heightAt,{doors:buildingModel.doors,passages:walks?.passages||[],wallMap:buildingModel.wallMap,surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt});
-     bridgeLayer.visible=false;
-     group.userData.cityBuild.detailCounts=detailModel.counts;
-   }catch(error){detailModel=null;group.userData.cityBuild.detailStatus='details failed: '+String(error.message).slice(0,100);}
-   try{
      if(furnishing){measuredLayer.remove(furnishing.layer);furnishing.layer.traverse(o=>{o.geometry?.dispose?.();});}
      // OSM sits a few metres off the survey; named places and lanes are moved onto it before anything is placed by them.
      const [odx,odz]=walks?.osm_offset||[0,0],source=measuredWorld.data;
@@ -119,8 +114,15 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      furnishingWalks=walks?(writerHome?routeAroundWriterStair(walks,writerHome,source.volumes,WRITER_STAIR_ENVELOPE):{network:walks,modifiedRoutes:0,shiftedRoutes:0}):null;
      furnishing=buildCivitaStreetFurnishing(THREE,measuredLayer,aligned,measuredWorld.heightAt,{doors:buildingModel.doors,windows:buildingModel.windows,passages:walks?.passages||[],walkNetwork:furnishingWalks?.network});
      group.userData.cityBuild.furnishingCounts=furnishing.counts;
-     populate();
-   }catch(error){group.userData.cityBuild.furnishingStatus='failed: '+String(error.message).slice(0,100);}
+   }catch(error){furnishing=null;group.userData.cityBuild.furnishingStatus='failed: '+String(error.message).slice(0,100);}
+   try{
+     const clear=routeClearanceIndex(furnishingWalks?.network),reserved=furnishing?.obstacles||[];
+     const planterClear=(x,z,r)=>clear(x,z,r+.55)&&reserved.every(o=>Math.hypot(x-o.x,z-o.z)>=r+o.r+.08);
+     detailModel=buildCivitaDetails(THREE,measuredLayer,measuredWorld.data,measuredWorld.heightAt,{doors:buildingModel.doors,passages:walks?.passages||[],wallMap:buildingModel.wallMap,surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt,planterClear});
+     bridgeLayer.visible=false;
+     group.userData.cityBuild.detailCounts=detailModel.counts;
+   }catch(error){detailModel=null;group.userData.cityBuild.detailStatus='details failed: '+String(error.message).slice(0,100);}
+   populate();
  };
  const groundSourceGeometry=()=>{
    if(!sourceRelief)return;

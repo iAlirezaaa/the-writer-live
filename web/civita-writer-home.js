@@ -469,6 +469,9 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  }
  b.cyl(.035,.035,.006,K.iron,tx,.061,tz,'upper-shower-drain');
  b.cyl(.015,.015,1.9,K.copper,bx+.7,.98,bz+.45,'upper-shower-riser');b.box(.26,.02,.02,K.copper,bx+.58,1.92,bz+.45,'upper-shower-arm');b.cyl(.08,.1,.03,K.copper,bx+.46,1.9,bz+.45,'upper-shower-head');
+ // Mount the riser on the tiled floor and join the shower head to its arm.
+ b.cyl(.045,.045,.025,K.copper,bx+.7,.037,bz+.45,'upper-shower-floor-flange');
+ b.cyl(.025,.025,.035,K.copper,bx+.46,1.918,bz+.45,'upper-shower-head-collar');
  b.cyl(.18,.08,.12,K.ceramic,bx-.45,.8,bz+.2,'upper-basin');b.cyl(.05,.08,.76,K.ceramic,bx-.45,.38,bz+.2,'upper-basin-pedestal');
  basinTap(bx-.45,.86,bz+.2,'upper-basin-tap');
  b.box(.14,.035,.045,K.copper,bx+.75,.8,bz+.45,'upper-shower-bracket');

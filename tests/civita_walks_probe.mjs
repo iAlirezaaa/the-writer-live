@@ -3,6 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {routeClearanceIndex,buildCivitaStreetFurnishing,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius} from '../web/civita-street-furnishing.js';
+import {buildCivitaDetails} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
 import {createCivitaCrowd,prepareNetwork,sampleRoute,routeAroundWriterStair,obstacleLateralRoom,createObstacleIndex} from '../web/civita-crowd.js';
@@ -90,15 +91,29 @@ console.log('CIVITA-INSTALLED-FURNITURE-CLEARANCE-OK',JSON.stringify({obstacles:
 const compact=planCafeTerrace(0,0,()=>0,()=>false,{yaw:Math.PI/2,compact:true});
 assert.equal(compact.tables.length,1);assert.equal(compact.chairs.length,2);assert.equal(compact.chairLegs.length,8);
 assert.ok(Math.abs(compact.tables[0].x)<1e-8&&Math.abs(compact.tables[0].z+.8)<1e-8);
-const index=createObstacleIndex(installed.obstacles);
+const planterClear=(x,z,r)=>routeClear(x,z,r+.55)&&installed.obstacles.every(o=>Math.hypot(x-o.x,z-o.z)>=r+o.r+.08);
+const details=buildCivitaDetails(THREE,new THREE.Group(),data,heightAt,{doors:furnitureModel.doors,passages:walks.passages,surfaceHeightAt,planterClear});
+const planters=details.street.planterObstacles,plants=details.layer.getObjectByName('civita-door-plants');
+assert.ok(planters.length>0);assert.equal(planters.length,plants.count);
+const pm=new THREE.Matrix4(),pp=new THREE.Vector3(),pq=new THREE.Quaternion(),ps=new THREE.Vector3();
+for(let i=0;i<planters.length;i++){
+ const o=planters[i];plants.getMatrixAt(i,pm);pm.decompose(pp,pq,ps);
+ assert.ok(Math.hypot(pp.x-o.x,pp.z-o.z)<1e-4&&o.r>=.42*ps.x-1e-6);
+ assert.ok(planterClear(o.x,o.z,o.r));
+ assert.ok(!segments.some(([a,b])=>seg(o.x,o.z,a,b)<o.r+.55-1e-9));
+ assert.ok(planters.slice(0,i).every(q=>Math.hypot(q.x-o.x,q.z-o.z)>=q.r+o.r+.08));
+}
+const allObstacles=[...installed.obstacles,...planters];
+console.log('CIVITA-DOOR-PLANTER-CLEARANCE-OK',planters.length,details.counts.plantersOmitted);
+const index=createObstacleIndex(allObstacles);
 let candidates=0,fullScans=0;
 for(const route of adjusted.network.routes)for(const [x,z,clear] of route.points){
  const room=Math.max(0,clear-.8),local=index.query(x,z,room+.35);
- assert.ok(Math.abs(obstacleLateralRoom(x,z,room,local)-obstacleLateralRoom(x,z,room,installed.obstacles))<1e-8);
- candidates+=local.length;fullScans+=installed.obstacles.length;
+ assert.ok(Math.abs(obstacleLateralRoom(x,z,room,local)-obstacleLateralRoom(x,z,room,allObstacles))<1e-8);
+ candidates+=local.length;fullScans+=allObstacles.length;
 }
 assert.ok(candidates<fullScans/4,'spatial query materially reduces candidate checks');
-const actual=createCivitaCrowd(THREE,new THREE.Group(),adjusted.network,{maxPeople:110,heightAt:surfaceHeightAt,obstacles:installed.obstacles,seated:installed.seats,seed:5});
+const actual=createCivitaCrowd(THREE,new THREE.Group(),adjusted.network,{maxPeople:110,heightAt:surfaceHeightAt,obstacles:allObstacles,seated:installed.seats,seed:5});
 let movingSamples=0,standingSamples=0,minClearance=Infinity;
 for(let i=0;i<=1200;i++){
  actual.update(1,i*.1);
@@ -106,7 +121,7 @@ for(let i=0;i<=1200;i++){
  for(const p of actual.people)if(p.visible){
   if(p.moving)movingSamples++;else standingSamples++;
   let nearest=Infinity;
-  for(const o of installed.obstacles)nearest=Math.min(nearest,Math.hypot(p.x-o.x,p.z-o.z)-o.r);
+  for(const o of allObstacles)nearest=Math.min(nearest,Math.hypot(p.x-o.x,p.z-o.z)-o.r);
   minClearance=Math.min(minClearance,nearest);
   assert.ok(nearest>=.35-1e-7,'visible pedestrian clears modeled obstacle radius');
  }
