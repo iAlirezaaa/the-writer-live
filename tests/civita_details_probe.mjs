@@ -47,6 +47,7 @@ for(let i=0;i<bulbs.count;i++){bulbs.getMatrixAt(i,mat);bb.copy(bulbs.geometry.b
 console.log('CIVITA-BRIDGE-SOLID-RAILS-AND-LAMPS-OK',posts.geometry.attributes.position.count/36,bulbs.count);
 
 // MAYOR-099: actual round-headed header spans the gate depth, not a front-only trim.
+{
 const gate=d.layer.getObjectByName('civita-porta-santa-maria'),passage=walks.passages[0];
 assert.equal(gate.userData.openPassage,true);
 assert.equal(gate.userData.passageCrownM,passage.arch_top_above_ground_m);
@@ -69,3 +70,5 @@ for(const pier of piers){
  }
 }
 console.log('CIVITA-GATE-ARCH-AND-PIERS-OK',piers.length,gate.userData.pierGroundSamples);
+
+}
