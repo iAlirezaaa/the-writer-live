@@ -198,3 +198,16 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.ok(planGroundDoorFlight(()=>-3.6).doorWidthEdgeVerified);
  console.log('CIVITA-PROFFERLO-COPING-AND-EDGE-WIDTH-OK',flight.sampledClearEdgeWidthM);
  }
+
+// MAYOR-101: a partial usable strip cannot certify incomplete DEM or an unverified flight.
+{
+ const missing=planGroundDoorFlight((x,z)=>x< -2.4?NaN:-3.6);
+ assert.ok(missing.sampledClearEdgeWidthM>=1.12);
+ assert.equal(missing.fullWidthVerified,false);
+ assert.equal(missing.doorWidthEdgeVerified,false);
+ const deep=planGroundDoorFlight(()=>-5);
+ assert.equal(deep.terrainVerified,false);
+ assert.equal(deep.doorWidthEdgeVerified,false);
+ assert.equal(planGroundDoorFlight(()=>-3.6).doorWidthEdgeVerified,true);
+ console.log('CIVITA-ENTRY-EVIDENCE-GUARD-OK');
+}

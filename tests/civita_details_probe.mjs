@@ -86,3 +86,24 @@ console.log('CIVITA-GATE-ARCH-AND-PIERS-OK',piers.length,gate.userData.pierGroun
  const straight=wallOffset(null,[1,0],half);close(straight[0],0);close(straight[1],half);
  console.log('CIVITA-WALL-MITER-OK',360);
  }
+
+// MAYOR-101: end closures on actual surveyed deck mesh, with outward normals.
+{
+ const g=d.layer.getObjectByName('civita-bridge-beams').geometry;
+ const pos=g.attributes.position,norm=g.attributes.normal;
+ assert.equal(pos.count,84*3*6+12);
+ for(const [k,idx,adj] of [[0,0,1],[1,-1,-2]]){
+  const a=L.at(idx),b=R.at(idx),u=L.at(adj),v=R.at(adj);
+  const x=a[0]+b[0]-u[0]-v[0],z=a[1]+b[1]-u[1]-v[1];
+  const offset=pos.count-12+k*6;
+  const vertices=[];
+  for(let i=offset;i<offset+6;i++){
+   const p=new THREE.Vector3().fromBufferAttribute(pos,i);
+   assert.ok([a,b].some(q=>Math.hypot(p.x-q[0],p.z-q[1])<1e-4&&(Math.abs(p.y-q[2])<1e-4||Math.abs(p.y-q[2]+.8)<1e-4)));
+   vertices.push(p);
+   assert.ok(norm.getX(i)*x+norm.getZ(i)*z>0,'end normal outward');
+  }
+  assert.ok(new Set(vertices.map(p=>p.toArray().join(','))).size===4,'four end corners');
+ }
+ console.log('CIVITA-BRIDGE-ENDCAPS-OK',2);
+}

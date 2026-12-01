@@ -116,6 +116,13 @@ function buildBridge(THREE,layer,data,heightAt){
   under.quad(dn(b),dn(a),y(a),y(b));
   under.quad(dn(d),dn(c),y(c),y(d));
  }
+ // Close the two exposed deck end planes. Orient their normals away from the adjacent span.
+ for(const [i,j] of [[0,1],[84,83]]){
+  const a=L[i],b=R[i],A=[a[0],a[2],a[1]],B=[b[0],b[2],b[1]],C=[b[0],b[2]-.8,b[1]],D=[a[0],a[2]-.8,a[1]];
+  const dx=a[0]+b[0]-L[j][0]-R[j][0],dz=a[1]+b[1]-L[j][1]-R[j][1];
+  const dot=(b[1]-a[1])*dx-(b[0]-a[0])*dz;
+  if(dot>=0)under.quad(A,B,C,D);else under.quad(D,C,B,A);
+ }
  const concrete=new THREE.MeshStandardMaterial({color:0xdcd9cf,roughness:.92,side:THREE.DoubleSide});
  const paving=new THREE.MeshStandardMaterial({color:0xb0aba0,roughness:.95,side:THREE.DoubleSide});
  const deckMesh=new THREE.Mesh(deck.geometry(THREE),paving);deckMesh.name='civita-bridge-deck';deckMesh.receiveShadow=true;

@@ -324,7 +324,7 @@ export function planGroundDoorFlight(groundAt,storey=STOREY){
   current=acceptable(edgeSamples[i-1])&&acceptable(edgeSamples[i])?current+edgeSamples[i].x-edgeSamples[i-1].x:0;
   maxApproachWidthM=Math.max(maxApproachWidthM,current);
  }
- return {steps,outerZ,outerGround,terrainVerified,fullWidthVerified,minEdgeDrop,maxEdgeDrop,centerDrop:last-outerGround[1],crossSlopeM:Math.max(...outerGround)-Math.min(...outerGround),sampledClearEdgeWidthM:maxApproachWidthM,doorWidthEdgeVerified:maxApproachWidthM>=DOOR_W};
+ return {steps,outerZ,outerGround,terrainVerified,fullWidthVerified,minEdgeDrop,maxEdgeDrop,centerDrop:last-outerGround[1],crossSlopeM:Math.max(...outerGround)-Math.min(...outerGround),sampledClearEdgeWidthM:maxApproachWidthM,doorWidthEdgeVerified:terrainVerified&&finite&&maxApproachWidthM>=DOOR_W-1e-8};
 }
 
 /* The house opened along its street wall, inside its own surveyed walls and under its own roof. */
