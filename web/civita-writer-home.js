@@ -410,6 +410,13 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  b.cyl(.2,.16,.4,K.ceramic,2.55,y0+.2,1.48,'wc-bowl');b.box(.4,.42,.16,K.ceramic,2.75,y0+.56,1.48,'wc-tank');
  b.cyl(.2,.08,.14,K.ceramic,2.62,y0+.78,2.45,'basin');b.cyl(.05,.08,.72,K.ceramic,2.62,y0+.36,2.45,'basin-pedestal');
  b.box(.02,.55,.42,K.glass,2.88,y0+1.45,2.45,'basin-mirror');
+ // Interpretive wall-side taps, mounted on the actual basin rims.
+ const basinTap=(x,top,z,name)=>{
+  b.cyl(.022,.027,.16,K.copper,x+.10,top+.075,z,name);
+  b.cyl(.019,.019,.16,K.copper,x+.04,top+.145,z,name+'-spout').rotation.z=Math.PI/2;
+  b.cyl(.019,.019,.055,K.copper,x-.035,top+.125,z,name+'-nozzle');
+ };
+ basinTap(2.62,y0+.85,2.45,'ground-basin-tap');
  // Upper bath: a low stone screen under the street window.
  const bz=2.35,bx=1.05,bw=1.6,bd=1.2;
  b.limed(bw,1.05,.1,bx,.525,bz-bd/2,'upper-bath-screen');
@@ -418,6 +425,8 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  b.box(.76,.1,.76,K.ceramic,bx+.36,.06,bz+.1,'upper-shower-tray');
  b.cyl(.015,.015,1.9,K.copper,bx+.7,.98,bz+.45,'upper-shower-riser');b.box(.26,.02,.02,K.copper,bx+.58,1.92,bz+.45,'upper-shower-arm');b.cyl(.08,.1,.03,K.copper,bx+.46,1.9,bz+.45,'upper-shower-head');
  b.cyl(.18,.08,.12,K.ceramic,bx-.45,.8,bz+.2,'upper-basin');b.cyl(.05,.08,.76,K.ceramic,bx-.45,.38,bz+.2,'upper-basin-pedestal');
+ basinTap(bx-.45,.86,bz+.2,'upper-basin-tap');
+ b.box(.14,.035,.045,K.copper,bx+.75,.8,bz+.45,'upper-shower-bracket');
  for(const [x,y,z,i] of [[-1.5,y0+2.5,.8,6],[1,y0+2.4,-.3,5],[2.45,y0+2.3,1.9,2],[-1.5,y0+1.7,-2.2,2.5]]){
   const l=new THREE.PointLight(0xffc48a,i,7,1.8);l.position.set(x,y,z);l.castShadow=false;g.add(l);
  }

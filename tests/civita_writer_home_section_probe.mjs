@@ -159,3 +159,14 @@ assert.equal(railBrackets.length,2);for(const bracket of railBrackets){assert.ok
 const bottles=section.group.children.filter(o=>o.name==='cantina-demijohn');assert.equal(bottles.length,3);
 for(const bottle of bottles){assert.ok(bounds(bottle).min.y<=stoneFloor.position.y+1e-6);const neck=section.group.children.find(o=>o.name==='cantina-demijohn-neck'&&Math.abs(o.position.x-bottle.position.x)<1e-8);assert.ok(neck&&contact(bottle,neck));}
 console.log('CIVITA-RAIL-AND-CELLAR-CONTACT-OK');
+
+// MAYOR-098: mounted faucets on both basin fixtures and shower riser support.
+for(const [tap,basin] of [['ground-basin-tap','basin'],['upper-basin-tap','upper-basin']]){
+ assert.ok(contact(sec(tap),sec(basin)),tap+' mounted');
+ assert.ok(contact(sec(tap),sec(tap+'-spout')),tap+' spout');
+ assert.ok(contact(sec(tap+'-spout'),sec(tap+'-nozzle')),tap+' nozzle');
+}
+const showerBracket=sec('upper-shower-bracket');
+assert.ok(contact(showerBracket,sec('upper-shower-riser')));
+assert.ok(section.group.children.filter(o=>o.name==='upper-bath-screen').some(o=>contact(o,showerBracket)));
+console.log('CIVITA-BATH-FIXTURE-CONTACT-OK');

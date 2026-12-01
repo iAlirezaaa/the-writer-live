@@ -115,15 +115,35 @@ function buildBridge(THREE,layer,data,heightAt){
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),p=new THREE.Vector3(),s=new THREE.Vector3();
  columns.forEach((c,i)=>{p.set(c.x,(c.top+c.bottom)/2,c.z);s.set(1,c.top-c.bottom,1);m.compose(p,q,s);col.setMatrixAt(i,m);});
  col.instanceMatrix.needsUpdate=true;col.castShadow=true;col.frustumCulled=false;col.name='civita-bridge-columns';layer.add(col);
- // Railings on both edges
- const rail=new Strip();
- for(const e of [L,R])for(let i=0;i<84;i++){
-  const a=e[i],b=e[i+1];
-  for(const h of [1.05,.55])rail.quad([a[0],a[2]+h,a[1]],[b[0],b[2]+h,b[1]],[b[0],b[2]+h+.05,b[1]],[a[0],a[2]+h+.05,a[1]]);
-  if(i%2===0)rail.quad([a[0]-.03,a[2],a[1]],[a[0]+.03,a[2],a[1]],[a[0]+.03,a[2]+1.1,a[1]],[a[0]-.03,a[2]+1.1,a[1]]);
+ // Interpretive metalwork on the measured deck edges, with actual depth and terminal posts.
+ const rail=new Strip(),post=new Strip();
+ const prism=(strip,a,b,width,height)=>{
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<1e-8)return;
+  const nx=-(b[1]-a[1])/len*width/2,nz=(b[0]-a[0])/len*width/2;
+  const A=[a[0]+nx,a[2],a[1]+nz],B=[b[0]+nx,b[2],b[1]+nz],C=[b[0]-nx,b[2],b[1]-nz],D=[a[0]-nx,a[2],a[1]-nz];
+  const up=q=>[q[0],q[1]+height,q[2]],E=up(A),F=up(B),G=up(C),H=up(D);
+  strip.quad(A,B,F,E);strip.quad(B,C,G,F);strip.quad(C,D,H,G);strip.quad(D,A,E,H);
+  strip.quad(E,F,G,H);strip.quad(D,C,B,A);
+ };
+ for(const e of [L,R]){
+  for(let i=0;i<84;i++){
+   const a=e[i],b=e[i+1],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   if(len<1e-8)continue;
+   // Slight overlap at joins avoids open seams at a change in deck direction.
+   const t=.025/len,point=(f,h)=>[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f+h];
+   for(const h of [1.05,.55])prism(rail,point(-t,h),point(1+t,h),.055,.05);
+  }
+  for(let i=0;i<=84;i+=2){
+   const a=e[Math.max(0,i-1)],b=e[Math.min(84,i+1)],c=e[i],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   if(len<1e-8)continue;
+   const dx=.03*(b[0]-a[0])/len,dz=.03*(b[1]-a[1])/len;
+   prism(post,[c[0]-dx,c[1]-dz,c[2]-.04],[c[0]+dx,c[1]+dz,c[2]-.04],.06,1.14);
+  }
  }
- const railMesh=new THREE.Mesh(rail.geometry(THREE),new THREE.MeshStandardMaterial({color:0x4b4c4a,metalness:.4,roughness:.6,side:THREE.DoubleSide}));
- railMesh.name='civita-bridge-railings';layer.add(railMesh);
+ const railMat=new THREE.MeshStandardMaterial({color:0x4b4c4a,metalness:.4,roughness:.6,side:THREE.DoubleSide});
+ const railMesh=new THREE.Mesh(rail.geometry(THREE),railMat),postMesh=new THREE.Mesh(post.geometry(THREE),railMat);
+ railMesh.name='civita-bridge-railings';postMesh.name='civita-bridge-railing-posts';
+ railMesh.castShadow=postMesh.castShadow=true;layer.add(railMesh,postMesh);
  return columns.length;
 }
 
@@ -275,7 +295,7 @@ function buildStreetLife(THREE,layer,data,heightAt,doors){
  const poles=new THREE.InstancedMesh(new THREE.BoxGeometry(.05,.05,.5),new THREE.MeshStandardMaterial({color:0x26282a,metalness:.4,roughness:.6}),Math.max(1,lamps.length));
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),p=new THREE.Vector3(),s=new THREE.Vector3(1,1,1);
  const lampTurn=new THREE.Quaternion(),lampAxis=new THREE.Vector3(0,1,0);
- lamps.forEach((l,i)=>{p.set(l.x,l.y,l.z);s.set(1,1,1);m.compose(p,q,s);bulbs.setMatrixAt(i,m);lampTurn.setFromAxisAngle(lampAxis,l.yaw);p.set(l.x-Math.sin(l.yaw)*.2,l.y+.16,l.z-Math.cos(l.yaw)*.2);m.compose(p,lampTurn,s);poles.setMatrixAt(i,m);});
+ lamps.forEach((l,i)=>{p.set(l.x,l.y,l.z);s.set(1,1,1);m.compose(p,q,s);bulbs.setMatrixAt(i,m);lampTurn.setFromAxisAngle(lampAxis,l.yaw);p.set(l.x-Math.sin(l.yaw)*.2,l.y+.145,l.z-Math.cos(l.yaw)*.2);m.compose(p,lampTurn,s);poles.setMatrixAt(i,m);});
  bulbs.count=poles.count=lamps.length;bulbs.instanceMatrix.needsUpdate=poles.instanceMatrix.needsUpdate=true;bulbs.frustumCulled=poles.frustumCulled=false;
  bulbs.name='civita-lane-lanterns';poles.name='civita-lane-lantern-posts';poles.castShadow=true;layer.add(bulbs,poles);
 

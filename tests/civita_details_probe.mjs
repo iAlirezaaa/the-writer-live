@@ -26,3 +26,21 @@ for(const e of [L,R]){const p=e[10];assert.ok(heightAt(p[0],p[1])<p[2]-1,'ground
 const w=wallProfile([0,0,null],heightAt,'boundary');assert.ok(w.top>w.bottom);
 d.layer.traverse(o=>{if(o.geometry?.attributes?.position)for(const v of o.geometry.attributes.position.array)assert.ok(Number.isFinite(v),o.name);});
 console.log('CIVITA-DETAILS-OK',JSON.stringify(d.counts));
+
+// MAYOR-098: actual solid bridge rail and terminal-post geometry.
+const rail=d.layer.getObjectByName('civita-bridge-railings'),posts=d.layer.getObjectByName('civita-bridge-railing-posts');
+assert.equal(rail.geometry.attributes.position.count,2*84*2*36);
+assert.equal(posts.geometry.attributes.position.count,2*43*36);
+const pa=posts.geometry.attributes.position;
+for(const [side,edge] of [L,R].entries())for(const [j,p] of [edge[0],edge.at(-1)].entries()){
+ const start=(side*43+j*42)*36,bb=new THREE.Box3();
+ for(let i=start;i<start+36;i++)bb.expandByPoint(new THREE.Vector3().fromBufferAttribute(pa,i));
+ assert.ok(bb.min.x<p[0]&&bb.max.x>p[0]&&bb.min.z<p[1]&&bb.max.z>p[1]);
+ assert.ok(bb.min.y<p[2]&&Math.abs(bb.max.y-p[2]-1.1)<1e-4);
+}
+// Local lamp arm intersects the bulb, rather than hovering above it.
+const bulbs=d.layer.getObjectByName('civita-lane-lanterns'),arms=d.layer.getObjectByName('civita-lane-lantern-posts');
+const mat=new THREE.Matrix4(),bb=new THREE.Box3(),ab=new THREE.Box3();
+bulbs.geometry.computeBoundingBox();arms.geometry.computeBoundingBox();
+for(let i=0;i<bulbs.count;i++){bulbs.getMatrixAt(i,mat);bb.copy(bulbs.geometry.boundingBox).applyMatrix4(mat);arms.getMatrixAt(i,mat);ab.copy(arms.geometry.boundingBox).applyMatrix4(mat);assert.ok(bb.intersectsBox(ab),'lamp contact '+i);}
+console.log('CIVITA-BRIDGE-SOLID-RAILS-AND-LAMPS-OK',posts.geometry.attributes.position.count/36,bulbs.count);
