@@ -70,6 +70,13 @@ export function routeClearanceIndex(network){
   return true;
  };
 }
+/* The cone is open: at its centre the only fabric contact is the apex.
+ * Keep the radius and route footprint; extend the pole to the apex with a tiny overlap.
+ */
+export function cafeParasolSupport(layout){
+ const canopyY=layout.y+2.45,height=.6,top=canopyY+height/2+.015,bottom=layout.centerGround-.015;
+ return {canopyY,height,poleY:(top+bottom)/2,poleHeight:top-bottom};
+}
 export function terraceObstacles(layout){
  return [{x:layout.x,z:layout.z,r:.08},...layout.tables.map(t=>({x:t.x,z:t.z,r:.36})),...layout.chairs.map(t=>({x:t.x,z:t.z,r:.38}))];
 }
@@ -163,13 +170,13 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
    }
    if(layout)break;
   }
-  if(layout){terraces.push({name:place.name,sourceX:place.x,sourceZ:place.z,displacementM:Math.hypot(layout.x-place.x,layout.z-place.z),...layout});reserved.push(...terraceObstacles(layout));}
+  if(layout){terraces.push({name:place.name,sourceId:place.id??null,sourceX:place.x,sourceZ:place.z,displacementM:Math.hypot(layout.x-place.x,layout.z-place.z),...layout});reserved.push(...terraceObstacles(layout));}
  }
  const parasols=[],parasolPoles=[],tables=[],tableLegs=[],chairs=[],chairLegs=[];
  terraces.forEach(t=>{
-  parasols.push({x:t.x,y:t.y+2.45,z:t.z});
-  const top=t.y+2.4,bottom=t.centerGround-.015;
-  parasolPoles.push({x:t.x,y:(top+bottom)/2,z:t.z,sy:top-bottom});
+  const support=cafeParasolSupport(t);
+  parasols.push({x:t.x,y:support.canopyY,z:t.z});
+  parasolPoles.push({x:t.x,y:support.poleY,z:t.z,sy:support.poleHeight});
   tables.push(...t.tables);tableLegs.push(...t.tableLegs);
   chairs.push(...t.chairs);chairLegs.push(...t.chairLegs);
  });

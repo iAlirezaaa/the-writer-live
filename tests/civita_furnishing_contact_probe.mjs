@@ -1,6 +1,6 @@
 /* MAYOR-089: unit/terrain regressions for interpretive furniture support and chimney roof contact. */
 import assert from 'node:assert/strict';
-import {planCafeTerrace} from '../web/civita-street-furnishing.js';
+import {planCafeTerrace,cafeParasolSupport} from '../web/civita-street-furnishing.js';
 import {chimneyStackSpan,anchorWriterHome} from '../web/civita-writer-home.js';
 import {decodeDem,createHeightSampler} from '../web/civita-measured-terrain.js';
 import {readFileSync} from 'node:fs';
@@ -29,6 +29,12 @@ export function checkFurnitureAndChimney(planCafeTerrace,chimneyStackSpan,assert
  assert.equal(chimneyStackSpan(3).top,4.25);
 }
 checkFurnitureAndChimney(planCafeTerrace,chimneyStackSpan,assert);
+for(const terrain of [()=>0,(x,z)=>.08*x+.04*z]){
+ const layout=planCafeTerrace(0,0,terrain);
+ const support=cafeParasolSupport(layout);
+ assert.ok(Math.abs(support.poleY-support.poleHeight/2-(layout.centerGround-.015))<1e-9);
+ assert.ok(Math.abs(support.poleY+support.poleHeight/2-(support.canopyY+support.height/2+.015))<1e-9);
+}
 const file=n=>new URL('../web/data/'+n,import.meta.url);
 const data=JSON.parse(readFileSync(file('civita-dbt.json'),'utf8'));
 const buffer=g=>{const b=readFileSync(file(g.file));return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);};

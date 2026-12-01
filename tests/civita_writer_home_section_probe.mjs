@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {anchorWriterHome,buildWriterFacade,buildWriterHomeSection,buildWriterChimney,WRITER_HOME_PLAN,FOOTING_DEPTH} from '../web/civita-writer-home.js';
+import {anchorWriterHome,buildWriterFacade,buildWriterHomeSection,buildWriterChimney,WRITER_HOME_PLAN,FOOTING_DEPTH,planGroundDoorFlight,groundDoorThreshold} from '../web/civita-writer-home.js';
 import {wallFoot} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -85,10 +85,25 @@ assert.equal(burners.length,4);for(const burner of burners)assert.ok(bounds(burn
 // Single owner for the ground-door flight; section cannot overlap it with a fixed duplicate.
 assert.equal(section.group.children.filter(o=>o.name==='footing-step').length,0);
 const entrySteps=facade.group.children.filter(o=>o.name==='peperino-door-step');
-const entryGap=Math.max(0,-3.2-home.groundAt(-1.6,4.3));
-assert.equal(entrySteps.length,Math.ceil(entryGap/.19));
+const flight=planGroundDoorFlight(home.groundAt);
+assert.ok(flight.terrainVerified);
+assert.equal(entrySteps.length,flight.steps.length);
+assert.ok(flight.centerDrop>0&&flight.centerDrop<=.19+1e-8);
 for(const [i,step] of entrySteps.entries()){
- const box=bounds(step);assert.ok(Math.abs(box.max.y-(-3.2-i*entryGap/entrySteps.length))<1e-6);
+ const box=bounds(step);assert.ok(Math.abs(box.max.y-flight.steps[i].top)<1e-6);
  assert.ok(Math.abs(step.position.x+1.6)<1e-8);
 }
+const t=groundDoorThreshold();
+for(const view of [section,facade]){
+ const threshold=view.group.getObjectByName('ground-door-threshold');
+ assert.ok(threshold);
+ const box=bounds(threshold);
+ assert.ok(Math.abs(box.min.z-3)<1e-6&&box.max.z>=3.375);
+ assert.ok(Math.abs(box.max.y-stoneFloor.position.y)<1e-6);
+ assert.ok(Math.abs(box.max.x-box.min.x-t.w)<1e-6);
+}
+assert.ok(flight.crossSlopeM>.5,'record real DEM lateral mismatch; do not claim grade solved');
+assert.equal(planGroundDoorFlight(()=>NaN).terrainVerified,false);
+assert.equal(planGroundDoorFlight(()=>-3.2).steps.length,0);
+console.log('CIVITA-ENTRY-GRADE-AND-THRESHOLD',JSON.stringify(flight));
 console.log('CIVITA-SINGLE-ENTRY-FLIGHT-OK',entrySteps.length);

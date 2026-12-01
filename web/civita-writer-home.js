@@ -224,8 +224,10 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  for(let i=-1;i<=1;i+=2)for(let j=0;j<5;j++)b.ball(.018,K.iron,doorX+i*.34,y0+.35+j*.34,z+.08,'door-stud');
  b.cyl(.05,.05,.02,K.iron,doorX+.36,y0+1.05,z+.09,'door-ring');
  // Short flight from the lane up to the ground door, under the arch.
- const landAt=ground(doorX,z+1),gap=Math.max(0,y0-landAt),n=Math.ceil(gap/.19);
- for(let i=0;i<n;i++){const top=y0-i*(gap/n),bottom=deep;b.box(aw-.12,top-bottom,.25,K.peperino,doorX,(top+bottom)/2,z+.2+i*.24,'peperino-door-step');}
+ const flight=planGroundDoorFlight(ground,storey);
+ for(const step of flight.steps){const {top}=step,bottom=Math.min(deep,top-.08);b.box(aw-.12,top-bottom,.25,K.peperino,step.x,(top+bottom)/2,step.z,'peperino-door-step');}
+ g.userData.groundDoorFlight=flight;
+ addGroundThreshold(b,K,storey);
  // Stair against the wall, one straight flight from the lane to the landing.
  const footX=STAIR_FOOT_X,footY=ground(footX,z+.5),steps=Math.ceil((0-footY)/.19),rise=-footY/steps,run=(footX-lx1)/steps,sd=STAIR_DEPTH;
  const wedge=new THREE.Shape();wedge.moveTo(lx1,deep);wedge.lineTo(footX,deep);wedge.lineTo(footX,footY);wedge.lineTo(lx1,0);wedge.closePath();
@@ -252,6 +254,41 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  return {group:g,entrance,clickArea};
 }
 
+/* Shared interpretive threshold, visible in either exterior or cutaway, never both.
+ * The interior floor ends at z=3.0; the first tread begins at z=3.375.
+ */
+export function groundDoorThreshold(storey=STOREY){
+ const start=3,end=FACADE_Z+.09,top=-storey+.012,h=.12;
+ return {x:(LANDING_X0+LANDING_X1)/2,y:top-h/2,z:(start+end)/2,w:DOOR_W,h,d:end-start};
+}
+function addGroundThreshold(b,K,storey){
+ const t=groundDoorThreshold(storey);
+ return b.box(t.w,t.h,t.d,K.peperino,t.x,t.y,t.z,'ground-door-threshold');
+}
+
+/* Use the actual outer edge of each candidate flight, not the unrelated z+1 sample.
+ * Keep the existing 1.9m arch width and maximum six treads within the envelope.
+ * Side grade is diagnostic: a flat flight cannot match arbitrary cross-slope.
+ */
+export function planGroundDoorFlight(groundAt,storey=STOREY){
+ const x=(LANDING_X0+LANDING_X1)/2,z=FACADE_Z,y=-storey;
+ const edge=n=>z+.325+(n-1)*.24;
+ const initial=groundAt(x,z+1);
+ if(!Number.isFinite(initial))return {steps:[],terrainVerified:false};
+ let n=0,gap=0,outerZ=z+.325,terrainVerified=false;
+ if(initial<y){
+  for(let k=1;k<=6;k++){
+   const at=edge(k),g=groundAt(x,at),d=y-g;
+   if(Number.isFinite(g)&&d>0&&d/k<=.19+1e-9){n=k;gap=d;outerZ=at;terrainVerified=true;break;}
+  }
+  if(!n){n=Math.min(6,Math.ceil((y-initial)/.19));gap=y-initial;outerZ=edge(n);}
+ }else{terrainVerified=Number.isFinite(groundAt(x,outerZ))&&groundAt(x,outerZ)>=y;}
+ const steps=Array.from({length:n},(_,i)=>({x,z:z+.2+i*.24,top:y-i*gap/n}));
+ const outerGround=[x-.89,x,x+.89].map(px=>groundAt(px,outerZ));
+ const last=steps.at(-1)?.top??y;
+ return {steps,outerZ,outerGround,terrainVerified,centerDrop:last-outerGround[1],crossSlopeM:Math.max(...outerGround)-Math.min(...outerGround)};
+}
+
 /* The house opened along its street wall, inside its own surveyed walls and under its own roof. */
 export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  const K=writerHomeMaterials(THREE),g=new THREE.Group();g.name='civita-writer-home-section';parent.add(g);
@@ -263,6 +300,8 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  b.box(7,.18,.26,K.peperino,0,y0-.09,3.42,'footing-course-front');
  for(const s of [-1,1])b.box(.26,.18,7,K.peperino,s*3.42,y0-.09,0,'footing-course-side');
  // Front-door steps belong to the terrain-aware facade builder only; do not duplicate that flight here.
+ // The cutaway is mutually exclusive with the exterior; retain the same threshold seam.
+ addGroundThreshold(b,K,storey);
  // Thick masonry; its cut ends are what shows at the section.
  b.stone(.34,H*2,6.68,-3.23,0,0,'tufa-section-left');b.stone(.34,H*2,6.68,3.23,0,0,'tufa-section-right');
  const WIN={x0:-1.6,x1:.4,y0:1,y1:2.5},cz=-3.23;
