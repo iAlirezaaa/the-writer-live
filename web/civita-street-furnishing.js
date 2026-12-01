@@ -1,4 +1,4 @@
-import {resolveRoof,roofEdgeSegments} from './civita-buildings.js?v=mayor097-v1';
+import {resolveRoof,roofEdgeSegments} from './civita-buildings.js?v=mayor097-v2';
 /* MAYOR-083: the small things in reference photographs of Civita.
  * Positions of named cafes and the well come from OSM; everything else is INTERPRETIVE dressing,
  * placed only on open ground and never recorded as surveyed.

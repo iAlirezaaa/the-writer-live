@@ -8,7 +8,7 @@
  * Local frame in both builders: upper floor at y=0, ground floor at y=-3.2, room centre at the origin, street at +z.
  * The writer, the furniture and the room's click targets are never created or changed here.
  */
-import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor097-v1';
+import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor097-v2';
 export const WRITER_HOME_VOLUME_SUFFIX='6750-253';
 export const WRITER_HOME_PLAN=Object.freeze({
  source:'https://www.civitainstitute.org/496/lo-studio.html',
@@ -357,7 +357,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
   for(const k of [-.24,.24]){const hoop=b.cyl(.355,.355,.05,K.iron,x,y0+.46,z+k,'cantina-hoop',18);hoop.rotation.x=Math.PI/2;}
   b.box(.62,.14,.16,K.chestnut,x,y0+.07,z,'cantina-chock');
  }
- for(let i=0;i<3;i++){b.cyl(.13,.17,.32,K.leafDark,-2.55+i*.34,y0+.17,-1.72,'cantina-demijohn');b.cyl(.03,.05,.14,K.leafDark,-2.55+i*.34,y0+.40,-1.72,'cantina-demijohn-neck');}
+ for(let i=0;i<3;i++){b.cyl(.13,.17,.32,K.leafDark,-2.55+i*.34,y0+.17,-1.72,'cantina-demijohn');b.cyl(.03,.05,.14,K.leafDark,-2.55+i*.34,y0+.395,-1.72,'cantina-demijohn-neck');}
  const cantinaHit=b.box(1.45,2.1,.1,new THREE.MeshBasicMaterial({visible:false}),-1.5,y0+1.05,-1.14,'cantina-target');cantinaHit.castShadow=false;
  targets.push([cantinaHit,'p-care','سردابِ سنگی: بایگانی خانه']);
  // Living room: peperino fireplace under the chimney, chairs before it.
