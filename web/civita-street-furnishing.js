@@ -9,6 +9,16 @@ function pointIn(x,z,ring){let c=false;for(let i=0,j=ring.length-1;i<ring.length
 /* MAYOR-089: an interpretive terrace must have real support on the local terrain.
  * All seat positions are shared with the population; y is the top of the seat.
  */
+// Conservative axis-aligned contact footprint: table cylinder base radius .06,
+ // chair foot half-width .0225, pole base radius .03. Sample the enclosing square.
+ // These are discrete probes, not proof of continuous terrain contact.
+export function cafeFootGround(heightAt,x,z,r){
+ const heights=[];
+ for(const dx of [-r,0,r])for(const dz of [-r,0,r]){
+  const h=heightAt(x+dx,z+dz);if(!Number.isFinite(h))return null;heights.push(h);
+ }
+ return {min:Math.min(...heights),max:Math.max(...heights)};
+}
 export function planCafeTerrace(x,z,heightAt,blocked=()=>false,{yaw=0,compact=false}={}){
  const cs=Math.cos(yaw),sn=Math.sin(yaw),offset=(dx,dz)=>[x+dx*cs+dz*sn,z-dx*sn+dz*cs];
  const chairs=[],tables=[],chairLegs=[],tableLegs=[],samples=[];
@@ -17,18 +27,25 @@ export function planCafeTerrace(x,z,heightAt,blocked=()=>false,{yaw=0,compact=fa
   if(!Number.isFinite(h)||blocked(px,pz,m))return null;
   samples.push(h);return h;
  };
+ const foot=(px,pz,r)=>{
+  const span=cafeFootGround(heightAt,px,pz,r);
+  if(!span)return null;samples.push(span.min,span.max);return span.min;
+ };
  const center=sample(x,z,.22);if(center===null)return null;
+ const poleGround=foot(x,z,.03);if(poleGround===null)return null;
  for(const [dx,dz] of (compact?[[.8,0]]:[[-.8,0],[.8,.2]])){
   const [tx,tz]=offset(dx,dz),g=sample(tx,tz,.36);if(g===null)return null;
   for(const [ax,az] of [[.36,0],[-.36,0],[0,.36],[0,-.36]])if(sample(tx+ax,tz+az)===null)return null;
-  tables.push({x:tx,z:tz,ground:g});
+  const base=foot(tx,tz,.06);if(base===null)return null;
+  tables.push({x:tx,z:tz,ground:base});
   for(const facing of [0,Math.PI]){
    const [cx,cz]=offset(dx+Math.sin(facing)*.55+.02,dz+Math.cos(facing)*.55);
    if(sample(cx,cz,.22)===null)return null;
    const feet=[];
    for(const a of [-.145,.145])for(const b of [-.145,.145]){
     const px=cx+a*cs+b*sn,pz=cz-a*sn+b*cs,h=sample(px,pz,.055);
-    if(h===null)return null;feet.push({x:px,z:pz,ground:h});
+    if(h===null)return null;const base=foot(px,pz,.0225);if(base===null)return null;
+    feet.push({x:px,z:pz,ground:base});
    }
    chairs.push({x:cx,z:cz,yaw:yaw+facing,feet});
   }
@@ -39,7 +56,7 @@ export function planCafeTerrace(x,z,heightAt,blocked=()=>false,{yaw=0,compact=fa
  const leg=(x,z,ground,top)=>({x,z,y:(ground-.015+top)/2,sy:top-ground+.015});
  for(const t of tables){t.y=y+.74;tableLegs.push(leg(t.x,t.z,t.ground,t.y-.02));}
  for(const c of chairs){c.y=y+.45;for(const f of c.feet)chairLegs.push(leg(f.x,f.z,f.ground,c.y-.025));}
- return {x,z,y,yaw,compact,centerGround:center,tables,tableLegs,chairs,chairLegs,
+ return {x,z,y,yaw,compact,centerGround:center,poleGround,tables,tableLegs,chairs,chairLegs,
   seats:[chairs[0],chairs.at(-1)].map(c=>({x:c.x,y:c.y+.025,z:c.z,yaw:c.yaw}))};
 }
 
@@ -75,7 +92,7 @@ export function routeClearanceIndex(network){
  * Keep the radius and route footprint; extend the pole to the apex with a tiny overlap.
  */
 export function cafeParasolSupport(layout){
- const canopyY=layout.y+2.45,height=.6,top=canopyY+height/2+.015,bottom=layout.centerGround-.015;
+ const canopyY=layout.y+2.45,height=.6,top=canopyY+height/2+.015,bottom=(layout.poleGround??layout.centerGround)-.015;
  return {canopyY,height,poleY:(top+bottom)/2,poleHeight:top-bottom};
 }
 /* Conservative entire canopy disk vs surveyed footprint, including the closing edge.

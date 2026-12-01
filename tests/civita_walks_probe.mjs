@@ -2,7 +2,7 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
-import {routeClearanceIndex,buildCivitaStreetFurnishing,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport} from '../web/civita-street-furnishing.js';
 import {buildCivitaDetails} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
@@ -206,17 +206,24 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
 // MAYOR-113: installed café legs and poles must reach the rendered ground, not just the DEM interpolator.
 {
  const m=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();
- let contacts=0,maxSourceDelta=0;
+ let contacts=0,maxSourceDelta=0,footprintSamples=0,maxFootprintDrop=0;
  for(const name of ['civita-cafe-table-legs','civita-cafe-chair-legs','civita-parasol-poles']){
   const mesh=installed.layer.getObjectByName(name);assert.ok(mesh);
   for(let i=0;i<mesh.count;i++){
    mesh.getMatrixAt(i,m);m.decompose(p,q,s);
    const h=surfaceHeightAt(p.x,p.z);
    assert.ok(Number.isFinite(h));
-   assert.ok(Math.abs(p.y-s.y/2-(h-.015))<2e-4,name+' ground contact');
+   const r=name==='civita-cafe-table-legs'?.06:name==='civita-cafe-chair-legs'?.0225:.03;
+   const span=cafeFootGround(surfaceHeightAt,p.x,p.z,r);
+   assert.ok(span,name+' complete sampled footprint');
+   assert.ok(Math.abs(p.y-s.y/2-(span.min-.015))<2e-4,name+' ground contact');
+   for(const dx of [-r,0,r])for(const dz of [-r,0,r]){
+    assert.ok(p.y-s.y/2<surfaceHeightAt(p.x+dx,p.z+dz)+2e-4);footprintSamples++;
+   }
+   maxFootprintDrop=Math.max(maxFootprintDrop,h-span.min);
    maxSourceDelta=Math.max(maxSourceDelta,Math.abs(h-heightAt(p.x,p.z)));contacts++;
   }
  }
  assert.ok(contacts>0);
- console.log('CIVITA-CAFE-RENDERED-CONTACT-OK',JSON.stringify({contacts,maxSourceDelta,terraces:installed.terraces.length}));
+ console.log('CIVITA-CAFE-RENDERED-CONTACT-OK',JSON.stringify({contacts,footprintSamples,maxFootprintDrop,maxSourceDelta,terraces:installed.terraces.length}));
 }

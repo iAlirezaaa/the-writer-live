@@ -381,3 +381,15 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.ok(Math.abs(bounds(burner).max.y-bounds(pot).min.y-.001)<1e-6);
  console.log('CIVITA-STOVE-CONTACT-OK',burners.length);
 }
+
+// MAYOR-114: preserve the furniture top and embed the support 5mm in finished cotto.
+{
+ const finishedY=sec('kitchen-cotto-floor').position.y;
+ const parts=[sec('kitchen-counter'),sec('kitchen-stove'),...section.group.children.filter(o=>o.name==='kitchen-table-leg')];
+ assert.equal(parts.length,6);
+ for(const part of parts)assert.ok(Math.abs(bounds(part).min.y-(finishedY-.005))<1e-6,part.name+' floor support');
+ for(const leg of parts.slice(2))assert.ok(contact(leg,sec('kitchen-table')));
+ assert.ok(contact(parts[0],sec('kitchen-counter-top')));
+ assert.ok(burners.every(b=>contact(b,parts[1])));
+ console.log('CIVITA-KITCHEN-FINISHED-FLOOR-CONTACT-OK',parts.length);
+}

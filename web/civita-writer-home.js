@@ -409,7 +409,10 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  const cx=.98;
  // Leave the stove bay open: previously the stone and its worktop filled the stove volume.
  const counterLeft=cx-.85,counterRight=cx+.52-.28-.025,counterW=counterRight-counterLeft,counterX=(counterRight+counterLeft)/2;
- b.stone(counterW,.9,.6,counterX,y0+.45,-2.55,'kitchen-counter');
+ // Finished cotto is 24mm above the nominal floor; keep 5mm embed and
+ // preserve all furniture top elevations, worktop and stove burner joints.
+ const kitchenBase=.019;
+ b.stone(counterW,.9-kitchenBase,.6,counterX,y0+(.9+kitchenBase)/2,-2.55,'kitchen-counter');
  b.box(counterW+.025,.07,.66,K.peperino,counterX-.0125,y0+.93,-2.55,'kitchen-counter-top');
  // Open, shallow ceramic basin above uncut stone worktop; interpretive, not measured.
  const sinkX=cx-.42,sinkZ=-2.55,sinkW=.5,sinkD=.38,rim=.035;
@@ -422,7 +425,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  b.cyl(.02,.02,.26,K.copper,cx-.42,y0+1.085,-2.72,'kitchen-tap');
  b.cyl(.018,.018,.18,K.copper,cx-.42,y0+1.2,-2.64,'kitchen-tap-spout').rotation.x=Math.PI/2;
  b.cyl(.018,.018,.065,K.copper,cx-.42,y0+1.175,-2.55,'kitchen-tap-nozzle');
- b.box(.56,.9,.56,K.iron,cx+.52,y0+.46,-2.55,'kitchen-stove');
+ b.box(.56,.91-kitchenBase,.56,K.iron,cx+.52,y0+(.91+kitchenBase)/2,-2.55,'kitchen-stove');
  for(const [dx,dz] of [[-.14,-.12],[.14,-.12],[-.14,.12],[.14,.12]])b.cyl(.08,.08,.02,K.soot,cx+.52+dx,y0+.915,-2.55+dz,'kitchen-burner');
  b.cyl(.14,.12,.17,K.copper,cx+.38,y0+1.009,-2.67,'kitchen-pot');
  b.box(1.5,.03,.03,K.iron,cx,y0+2.05,-2.78,'kitchen-rail');
@@ -433,7 +436,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  for(const s of [-1,1])b.box(.07,.20,.23,K.chestnut,cx+s*.64,y0+2.28,-2.8,'kitchen-shelf-bracket');
  for(let i=0;i<6;i++)b.cyl(.09,.09,.12,i%2?K.clay:K.ceramic,cx-.65+i*.26,y0+2.484,-2.78,'kitchen-jar');
  b.box(1,.06,1.5,K.chestnut,cx,y0+.76,-.5,'kitchen-table');
- for(const sx of [-1,1])for(const sz of [-1,1])b.box(.07,.74,.07,K.chestnut,cx+sx*.42,y0+.37,-.5+sz*.66,'kitchen-table-leg');
+ for(const sx of [-1,1])for(const sz of [-1,1])b.box(.07,.74-kitchenBase,.07,K.chestnut,cx+sx*.42,y0+(.74+kitchenBase)/2,-.5+sz*.66,'kitchen-table-leg');
  // Open ceramic shell: bottom, outer wall, lip, inner wall and basin floor.
  const bowlY=y0+.787,bowlX=cx+.1,bowlZ=-.7;
  const bowlProfile=[[0,0],[.075,0],[.14,.08],[.128,.08],[.065,.012],[0,.012]].map(([r,y])=>new THREE.Vector2(r,y));
