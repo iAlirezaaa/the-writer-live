@@ -8,7 +8,8 @@ function pointIn(x,z,ring){let c=false;for(let i=0,j=ring.length-1;i<ring.length
 /* MAYOR-089: an interpretive terrace must have real support on the local terrain.
  * All seat positions are shared with the population; y is the top of the seat.
  */
-export function planCafeTerrace(x,z,heightAt,blocked=()=>false){
+export function planCafeTerrace(x,z,heightAt,blocked=()=>false,{yaw=0,compact=false}={}){
+ const cs=Math.cos(yaw),sn=Math.sin(yaw),offset=(dx,dz)=>[x+dx*cs+dz*sn,z-dx*sn+dz*cs];
  const chairs=[],tables=[],chairLegs=[],tableLegs=[],samples=[];
  const sample=(px,pz,m=.12)=>{
   const h=heightAt(px,pz);
@@ -16,19 +17,19 @@ export function planCafeTerrace(x,z,heightAt,blocked=()=>false){
   samples.push(h);return h;
  };
  const center=sample(x,z,.22);if(center===null)return null;
- for(const [dx,dz] of [[-.8,0],[.8,.2]]){
-  const tx=x+dx,tz=z+dz,g=sample(tx,tz,.36);if(g===null)return null;
+ for(const [dx,dz] of (compact?[[.8,0]]:[[-.8,0],[.8,.2]])){
+  const [tx,tz]=offset(dx,dz),g=sample(tx,tz,.36);if(g===null)return null;
   for(const [ax,az] of [[.36,0],[-.36,0],[0,.36],[0,-.36]])if(sample(tx+ax,tz+az)===null)return null;
   tables.push({x:tx,z:tz,ground:g});
-  for(const yaw of [0,Math.PI]){
-   const cx=tx+Math.sin(yaw)*.55+.02,cz=tz+Math.cos(yaw)*.55;
+  for(const facing of [0,Math.PI]){
+   const [cx,cz]=offset(dx+Math.sin(facing)*.55+.02,dz+Math.cos(facing)*.55);
    if(sample(cx,cz,.22)===null)return null;
    const feet=[];
    for(const a of [-.145,.145])for(const b of [-.145,.145]){
-    const px=cx+a,pz=cz+b,h=sample(px,pz,.055);
+    const px=cx+a*cs+b*sn,pz=cz-a*sn+b*cs,h=sample(px,pz,.055);
     if(h===null)return null;feet.push({x:px,z:pz,ground:h});
    }
-   chairs.push({x:cx,z:cz,yaw,feet});
+   chairs.push({x:cx,z:cz,yaw:yaw+facing,feet});
   }
  }
  const y=Math.max(...samples);
@@ -37,8 +38,8 @@ export function planCafeTerrace(x,z,heightAt,blocked=()=>false){
  const leg=(x,z,ground,top)=>({x,z,y:(ground-.015+top)/2,sy:top-ground+.015});
  for(const t of tables){t.y=y+.74;tableLegs.push(leg(t.x,t.z,t.ground,t.y-.02));}
  for(const c of chairs){c.y=y+.45;for(const f of c.feet)chairLegs.push(leg(f.x,f.z,f.ground,c.y-.025));}
- return {x,z,y,centerGround:center,tables,tableLegs,chairs,chairLegs,
-  seats:[chairs[0],chairs[3]].map(c=>({x:c.x,y:c.y+.025,z:c.z,yaw:c.yaw}))};
+ return {x,z,y,yaw,compact,centerGround:center,tables,tableLegs,chairs,chairLegs,
+  seats:[chairs[0],chairs.at(-1)].map(c=>({x:c.x,y:c.y+.025,z:c.z,yaw:c.yaw}))};
 }
 
 /* MAYOR-090: reserve the exact walking centreline plus a pedestrian shoulder.
@@ -149,13 +150,20 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
   if(place.x<-130||place.x>200)continue;
   // Try the same bounded vicinity as before, but require the entire furniture footprint to be supported.
   let layout=null;
-  for(let r=0;r<=9&&!layout;r+=.8)for(let a=0;a<12&&!layout;a++){
-   const x=place.x+Math.cos(a*.5236)*r,z=place.z+Math.sin(a*.5236)*r;
-   if(terraces.some(t=>Math.hypot(t.x-x,t.z-z)<3.8))continue;
-   const candidate=planCafeTerrace(x,z,heightAt,blocked);
-   if(candidate&&terraceObstacles(candidate).every(o=>available(o.x,o.z,o.r)))layout=candidate;
+  // Prefer the original full arrangement. Then try rotations and one-table terraces,
+  // without relaxing the route shoulder, terrain support or separation constraints.
+  for(const compact of [false,true]){
+   for(let r=0;r<=9&&!layout;r+=.8)for(let a=0;a<(r===0?1:12)&&!layout;a++){
+    const x=place.x+Math.cos(a*.5236)*r,z=place.z+Math.sin(a*.5236)*r;
+    if(terraces.some(t=>Math.hypot(t.x-x,t.z-z)<3.8))continue;
+    for(const yaw of [0,Math.PI/2,Math.PI/4,-Math.PI/4,Math.PI]){
+     const candidate=planCafeTerrace(x,z,heightAt,blocked,{yaw,compact});
+     if(candidate&&terraceObstacles(candidate).every(o=>available(o.x,o.z,o.r))){layout=candidate;break;}
+    }
+   }
+   if(layout)break;
   }
-  if(layout){terraces.push({name:place.name,...layout});reserved.push(...terraceObstacles(layout));}
+  if(layout){terraces.push({name:place.name,sourceX:place.x,sourceZ:place.z,displacementM:Math.hypot(layout.x-place.x,layout.z-place.z),...layout});reserved.push(...terraceObstacles(layout));}
  }
  const parasols=[],parasolPoles=[],tables=[],tableLegs=[],chairs=[],chairLegs=[];
  terraces.forEach(t=>{
@@ -172,7 +180,7 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
   batch(THREE,new THREE.BoxGeometry(.045,1,.045),iron,chairLegs,'civita-cafe-chair-legs'),
   batch(THREE,new THREE.BoxGeometry(.38,.05,.38),wood,chairs,'civita-cafe-chair-seats'),
   batch(THREE,new THREE.BoxGeometry(.38,.42,.04),wood,chairs.map(c=>({...c,x:c.x+Math.sin(c.yaw)*.18,y:c.y+.22,z:c.z+Math.cos(c.yaw)*.18})),'civita-cafe-chair-backs'));
- counts.terraces=terraces.length;counts.cafeChairs=chairs.length;counts.cafeChairLegs=chairLegs.length;
+ counts.terraces=terraces.length;counts.compactTerraces=terraces.filter(t=>t.compact).length;counts.rotatedTerraces=terraces.filter(t=>t.yaw!==0).length;counts.cafeChairs=chairs.length;counts.cafeChairLegs=chairLegs.length;
 
  // The well named on the map.
  const wellPlace=data.places.find(p=>/pozzo/i.test(p.name));

@@ -2,10 +2,10 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
-import {routeClearanceIndex,buildCivitaStreetFurnishing} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,buildCivitaStreetFurnishing,planCafeTerrace} from '../web/civita-street-furnishing.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
-import {createCivitaCrowd,prepareNetwork,routeAroundWriterStair,obstacleLateralRoom} from '../web/civita-crowd.js';
+import {createCivitaCrowd,prepareNetwork,routeAroundWriterStair,obstacleLateralRoom,createObstacleIndex} from '../web/civita-crowd.js';
 import {anchorWriterHome,WRITER_STAIR_ENVELOPE} from '../web/civita-writer-home.js';
 import {decodeDem,createHeightSampler} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -71,3 +71,33 @@ for(const o of installed.obstacles){
  assert.ok(!segments.some(([a,b])=>seg(o.x,o.z,a,b)<o.r+.55-1e-9),'independent brute-force segment check');
 }
 console.log('CIVITA-INSTALLED-FURNITURE-CLEARANCE-OK',JSON.stringify({obstacles:installed.obstacles.length,counts:installed.counts}));
+
+
+// MAYOR-091: compact/rotated layouts and real installed-object dynamic clearance.
+const compact=planCafeTerrace(0,0,()=>0,()=>false,{yaw:Math.PI/2,compact:true});
+assert.equal(compact.tables.length,1);assert.equal(compact.chairs.length,2);assert.equal(compact.chairLegs.length,8);
+assert.ok(Math.abs(compact.tables[0].x)<1e-8&&Math.abs(compact.tables[0].z+.8)<1e-8);
+const index=createObstacleIndex(installed.obstacles);
+let candidates=0,fullScans=0;
+for(const route of adjusted.network.routes)for(const [x,z,clear] of route.points){
+ const room=Math.max(0,clear-.8),local=index.query(x,z,room+.35);
+ assert.ok(Math.abs(obstacleLateralRoom(x,z,room,local)-obstacleLateralRoom(x,z,room,installed.obstacles))<1e-8);
+ candidates+=local.length;fullScans+=installed.obstacles.length;
+}
+assert.ok(candidates<fullScans/4,'spatial query materially reduces candidate checks');
+const actual=createCivitaCrowd(THREE,new THREE.Group(),adjusted.network,{maxPeople:110,heightAt,obstacles:installed.obstacles,seated:installed.seats,seed:5});
+let movingSamples=0,standingSamples=0,minClearance=Infinity;
+for(let i=0;i<=1200;i++){
+ actual.update(1,i*.1);
+ if(i%10)continue;
+ for(const p of actual.people)if(p.visible){
+  if(p.moving)movingSamples++;else standingSamples++;
+  let nearest=Infinity;
+  for(const o of installed.obstacles)nearest=Math.min(nearest,Math.hypot(p.x-o.x,p.z-o.z)-o.r);
+  minClearance=Math.min(minClearance,nearest);
+  assert.ok(nearest>=.35-1e-7,'visible pedestrian clears modeled obstacle radius');
+ }
+}
+assert.ok(movingSamples>1000&&standingSamples>0);
+assert.ok(installed.terraces.length>=5,'do not regress the prior installed terrace count');
+console.log('CIVITA-DYNAMIC-FURNITURE-OK',JSON.stringify({movingSamples,standingSamples,minClearance,candidates,fullScans,terraces:installed.terraces.map(t=>({name:t.name,compact:t.compact,yaw:t.yaw,displacementM:t.displacementM}))}));

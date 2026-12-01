@@ -81,3 +81,14 @@ assert.ok(bounds(counter).max.x<bounds(stove).min.x,'stone counter does not swal
 assert.ok(bounds(countertop).max.x<bounds(stove).min.x,'countertop leaves stove and burners exposed');
 const burners=section.group.children.filter(o=>o.name==='kitchen-burner');
 assert.equal(burners.length,4);for(const burner of burners)assert.ok(bounds(burner).min.x>bounds(stove).min.x&&bounds(burner).max.x<bounds(stove).max.x,'burner fits stove top');
+
+// Single owner for the ground-door flight; section cannot overlap it with a fixed duplicate.
+assert.equal(section.group.children.filter(o=>o.name==='footing-step').length,0);
+const entrySteps=facade.group.children.filter(o=>o.name==='peperino-door-step');
+const entryGap=Math.max(0,-3.2-home.groundAt(-1.6,4.3));
+assert.equal(entrySteps.length,Math.ceil(entryGap/.19));
+for(const [i,step] of entrySteps.entries()){
+ const box=bounds(step);assert.ok(Math.abs(box.max.y-(-3.2-i*entryGap/entrySteps.length))<1e-6);
+ assert.ok(Math.abs(step.position.x+1.6)<1e-8);
+}
+console.log('CIVITA-SINGLE-ENTRY-FLIGHT-OK',entrySteps.length);

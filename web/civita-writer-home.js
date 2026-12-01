@@ -18,7 +18,7 @@ export const WRITER_HOME_PLAN=Object.freeze({
  upper:['camera e studio','biblioteca','bagno con doccia'],
  outside:['profferlo','pianerottolo su arco']
 });
-const STOREY=3.2,FACADE_Z=3.3,HINT=[82.4,-33.5],TILE=3.6,DOOR_W=1.12,DOOR_H=2.2,LANDING_DEPTH=1.5,STAIR_DEPTH=1,DOOR_LX=-1.6;
+const STOREY=3.2,FACADE_Z=3.3,HINT=[82.4,-33.5],TILE=3.6,DOOR_W=1.12,DOOR_H=2.2,LANDING_DEPTH=1.5,STAIR_DEPTH=1;
 const LANDING_X0=-3.05,LANDING_X1=-.15,STAIR_FOOT_X=4.45;
 // Conservative plan envelope of the interpretive exterior stair, slab and coping (not a surveyed Lo Studio footprint).
 export const WRITER_STAIR_ENVELOPE=Object.freeze({x0:LANDING_X0-.07,x1:STAIR_FOOT_X+.1,z0:FACADE_Z-.08,z1:FACADE_Z+LANDING_DEPTH+.1});
@@ -262,7 +262,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  b.stone(6.8,FOOTING_DEPTH,6.8,0,y0-.02-FOOTING_DEPTH/2,0,'house-footing');
  b.box(7,.18,.26,K.peperino,0,y0-.09,3.42,'footing-course-front');
  for(const s of [-1,1])b.box(.26,.18,7,K.peperino,s*3.42,y0-.09,0,'footing-course-side');
- for(let i=0;i<9;i++){const top=y0-.02-i*.19,h=top-(y0-FOOTING_DEPTH);b.box(1.4,h,.3,K.peperino,DOOR_LX,top-h/2,3.55+.15+i*.26,'footing-step');}
+ // Front-door steps belong to the terrain-aware facade builder only; do not duplicate that flight here.
  // Thick masonry; its cut ends are what shows at the section.
  b.stone(.34,H*2,6.68,-3.23,0,0,'tufa-section-left');b.stone(.34,H*2,6.68,3.23,0,0,'tufa-section-right');
  const WIN={x0:-1.6,x1:.4,y0:1,y1:2.5},cz=-3.23;

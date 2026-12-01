@@ -56,19 +56,19 @@
   "schema": 1,
   "script_version": 2,
   "city_geometry_sync": {
-    "private_source_commit": "ec1fb4eae9ff5d473a9f9b19133195781b53560c",
+    "private_source_commit": "0dee608d2be644dbe6e5e321178e3735bd7e3d42",
     "paths": [
-      "web/civita-street-furnishing.js",
       "web/civita-crowd.js",
-      "web/town-civita.js",
+      "web/civita-street-furnishing.js",
       "web/civita-writer-home.js",
+      "tests/civita_walks_probe.mjs",
+      "tests/civita_writer_home_section_probe.mjs",
+      "web/town-civita.js",
       "web/town.js",
       "web/world.js",
       "web/index.html",
-      "tests/civita_walks_probe.mjs",
-      "tests/civita_writer_home_section_probe.mjs",
       "index.html"
     ],
-    "verification": "MAYOR-090: 1,312 isolated JavaScript assertions using project Three.js r160, DBGT/DEM and actual installed furniture; 1,194 modeled obstacle footprints clear all 379 adjusted routes with 0.55m shoulder; stove bay geometry regression. Full CI, browser visual and performance checks pending."
+    "verification": "MAYOR-091: isolated JS with actual Three.js r160 + DBGT/DEM, 43,842 checks; nine terraces, 32 chairs, zero reserved corridor conflicts; 8,754 moving and 3,123 standing samples, min modeled clearance 0.572758m; 5 terrain-aware front steps, no duplicate section flight. Full CI, WebGL and mobile pending."
   }
 }
