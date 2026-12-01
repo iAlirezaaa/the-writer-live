@@ -7,13 +7,13 @@ import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivit
 import {attachCivitaVectors} from './civita-osm-render.js';
 import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor093-v1';
-import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor094-v1';
-import {buildCivitaStreetFurnishing} from './civita-street-furnishing.js?v=mayor094-v1';
+import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor095-v1';
+import {buildCivitaStreetFurnishing} from './civita-street-furnishing.js?v=mayor095-v1';
 import {bridgeEdges} from './civita-details.js?v=mayor084-v3';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor084-v4';
-import {buildCivitaBuildings} from './civita-buildings.js?v=mayor087-v1';
+import {buildCivitaBuildings} from './civita-buildings.js?v=mayor095-v1';
 import {buildCivitaDetails} from './civita-details.js?v=mayor084-v3';
 
 export function buildCivitaTown({THREE,scene,streetY=-3}){

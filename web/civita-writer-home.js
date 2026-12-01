@@ -8,7 +8,7 @@
  * Local frame in both builders: upper floor at y=0, ground floor at y=-3.2, room centre at the origin, street at +z.
  * The writer, the furniture and the room's click targets are never created or changed here.
  */
-import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor087-v1';
+import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor095-v1';
 export const WRITER_HOME_VOLUME_SUFFIX='6750-253';
 export const WRITER_HOME_PLAN=Object.freeze({
  source:'https://www.civitainstitute.org/496/lo-studio.html',
@@ -379,11 +379,13 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  b.cyl(.018,.018,.065,K.copper,cx-.42,y0+1.175,-2.55,'kitchen-tap-nozzle');
  b.box(.56,.9,.56,K.iron,cx+.52,y0+.46,-2.55,'kitchen-stove');
  for(const [dx,dz] of [[-.14,-.12],[.14,-.12],[-.14,.12],[.14,.12]])b.cyl(.08,.08,.02,K.soot,cx+.52+dx,y0+.93,-2.55+dz,'kitchen-burner');
- b.cyl(.14,.12,.17,K.copper,cx+.38,y0+1.03,-2.67,'kitchen-pot');
+ b.cyl(.14,.12,.17,K.copper,cx+.38,y0+1.024,-2.67,'kitchen-pot');
  b.box(1.5,.03,.03,K.iron,cx,y0+2.05,-2.78,'kitchen-rail');
  for(let i=0;i<5;i++){b.box(.012,.2,.012,K.iron,cx-.56+i*.28,y0+1.94,-2.78,'pan-hook');b.cyl(.12-i*.012,.1-i*.012,.05,K.copper,cx-.56+i*.28,y0+1.8,-2.76,'hanging-pan').rotation.x=Math.PI/2;}
  b.box(1.6,.05,.22,K.chestnut,cx,y0+2.4,-2.78,'kitchen-shelf');
- for(let i=0;i<6;i++)b.cyl(.09,.09,.12,i%2?K.clay:K.ceramic,cx-.65+i*.26,y0+2.49,-2.78,'kitchen-jar');
+ // Wall-mounted timber brackets bridge the gap to the rear masonry.
+ for(const s of [-1,1])b.box(.07,.20,.23,K.chestnut,cx+s*.64,y0+2.28,-2.8,'kitchen-shelf-bracket');
+ for(let i=0;i<6;i++)b.cyl(.09,.09,.12,i%2?K.clay:K.ceramic,cx-.65+i*.26,y0+2.484,-2.78,'kitchen-jar');
  b.box(1,.06,1.5,K.chestnut,cx,y0+.76,-.5,'kitchen-table');
  for(const sx of [-1,1])for(const sz of [-1,1])b.box(.07,.74,.07,K.chestnut,cx+sx*.42,y0+.37,-.5+sz*.66,'kitchen-table-leg');
  b.cyl(.14,.1,.08,K.clay,cx+.1,y0+.83,-.7,'kitchen-bowl');for(let i=0;i<4;i++)b.ball(.05,i%2?K.geranium:K.leaf,cx+.05+(i%2)*.1,y0+.9,-.75+(i>>1)*.1,'kitchen-fruit');

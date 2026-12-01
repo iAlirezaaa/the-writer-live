@@ -135,3 +135,12 @@ assert.ok(contact(sec('upper-basin'),sec('upper-basin-pedestal')));
 assert.ok(contact(fac('lantern-arm'),fac('lantern-hanger')));
 assert.ok(contact(fac('lantern-hanger'),fac('lantern')));
 console.log('CIVITA-HOUSE-FIXTURE-CONTACT-OK');
+
+// MAYOR-095: shelf supports touch the rear wall and shelf; vessels rest on their supports.
+const shelf=sec('kitchen-shelf'),rock=sec('ground-wall-rock');
+const brackets=section.group.children.filter(o=>o.name==='kitchen-shelf-bracket');
+assert.equal(brackets.length,2);for(const bracket of brackets){assert.ok(contact(bracket,shelf));assert.ok(contact(bracket,rock));}
+const jars=section.group.children.filter(o=>o.name==='kitchen-jar');assert.equal(jars.length,6);
+for(const jar of jars)assert.ok(contact(jar,shelf));
+assert.ok(burners.some(b=>contact(sec('kitchen-pot'),b)));
+console.log('CIVITA-KITCHEN-SUPPORT-OK',brackets.length,jars.length);

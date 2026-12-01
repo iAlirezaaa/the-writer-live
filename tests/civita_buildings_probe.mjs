@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot} from '../web/civita-buildings.js';
+import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,ridgeInteriorIntervals} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
@@ -32,6 +32,28 @@ for(const v of data.volumes)for(const o of planOpenings(v,heightAt)){
  const cover=coverAt(v,o);
  if(cover!=null)assert.ok(o.y-.12>=cover-1e-8,'whole window sill clears neighbouring eave: '+v.id);
 }
+
+// A concave U must never acquire a ridge cap across its open courtyard.
+const uShape=[[0,0],[6,0],[6,6],[4,6],[4,2],[2,2],[2,6],[0,6]];
+assert.deepEqual(ridgeInteriorIntervals(uShape,[0,4,1,0]),[[0,2],[4,6]]);
+assert.deepEqual(ridgeInteriorIntervals([...uShape].reverse(),[0,4,1,0]),[[0,2],[4,6]]);
+assert.deepEqual(ridgeInteriorIntervals(uShape,[0,6,1,0]),[]);
+assert.deepEqual(ridgeInteriorIntervals(uShape,[0,4,2,0]),[[0,1],[2,3]]);
+let ridgeSegments=0,splitVolumes=0;
+for(const v of data.volumes){
+ const [cx,cz,dx,dz]=v.roof.ridge,segments=ridgeInteriorIntervals(v.ring,v.roof.ridge);
+ if(segments.length>1)splitVolumes++;
+ for(const [a,b] of segments){
+  ridgeSegments++;assert.ok(b>a);
+  for(const f of [.1,.3,.5,.7,.9]){
+   const t=a+(b-a)*f,x=cx+dx*t,z=cz+dz*t;
+   let inside=false;for(let i=0,j=v.ring.length-1;i<v.ring.length;j=i++){
+    const A=v.ring[i],B=v.ring[j];if((A[1]>z)!==(B[1]>z)&&x<(B[0]-A[0])*(z-A[1])/(B[1]-A[1])+A[0])inside=!inside;
+   }assert.ok(inside,'ridge cap centreline inside '+v.id);
+  }
+ }
+}
+console.log('CIVITA-RIDGE-INTERVALS-OK',{ridgeSegments,splitVolumes});
 
 const parent=new THREE.Group(),site={x:83,z:-41};
 const model=buildCivitaBuildings(THREE,parent,data,heightAt,{site});

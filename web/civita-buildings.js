@@ -251,6 +251,33 @@ float wNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix
  return material;
 }
 
+/* Intersect the interpretive ridge line with the actual surveyed polygon.
+ * Tangencies and collinear boundary-only segments do not constitute a roof interior. */
+export function ridgeInteriorIntervals(ring,ridge){
+ const [cx,cz,dx,dz]=ridge,norm=dx*dx+dz*dz,eps=1e-8;
+ if(!Number.isFinite(norm)||norm<eps||ring.length<3)return [];
+ const points=ring.map(([x,z])=>[((x-cx)*dx+(z-cz)*dz)/norm,(z-cz)*dx-(x-cx)*dz]);
+ const events=[],boundary=[];
+ for(let i=0;i<points.length;i++){
+  const [a,s]=points[i],[b,u]=points[(i+1)%points.length];
+  if(Math.abs(s)<=eps)events.push(a);
+  if(Math.abs(s)<=eps&&Math.abs(u)<=eps){boundary.push([Math.min(a,b),Math.max(a,b)]);continue;}
+  if((s<0&&u>0)||(s>0&&u<0))events.push(a+(b-a)*s/(s-u));
+ }
+ const sorted=events.sort((a,b)=>a-b).filter((v,i,arr)=>!i||v-arr[i-1]>eps),out=[];
+ for(let i=1;i<sorted.length;i++){
+  const a=sorted[i-1],b=sorted[i],m=(a+b)/2;
+  if(boundary.some(([lo,hi])=>m>=lo-eps&&m<=hi+eps))continue;
+  let inside=false;
+  for(let j=0;j<points.length;j++){
+   const [t,s]=points[j],[v,u]=points[(j+1)%points.length];
+   if((s>0)!==(u>0)&&m<t+(v-t)*s/(s-u))inside=!inside;
+  }
+  if(inside){const prev=out.at(-1);if(prev&&Math.abs(prev[1]-a)<=eps)prev[1]=b;else out.push([a,b]);}
+ }
+ return out;
+}
+
 /* Tile overhang, ridge, cornice, chimneys and downpipes. Forms from photographs; none of this is surveyed. */
 function addRoofDetail(roofs,trim,v,roof,extras){
  if(v.height_m<2.2)return;
@@ -272,8 +299,9 @@ function addRoofDetail(roofs,trim,v,roof,extras){
  });
  // Ridge cap along the part of the ridge over this footprint.
  const along=ring.map(p=>(p[0]-cx)*dx+(p[1]-cz)*dz),t0=Math.min(...along),t1=Math.max(...along),top=v.eave_y+roof.slope*roof.dmax+.04;
- if(t1-t0>1){
-  const P=t=>[cx+dx*t,cz+dz*t],a=P(t0),b=P(t1),w=.13,u=(t1-t0)/1.6;
+ for(const [lo,hi] of ridgeInteriorIntervals(ring,roof.ridge)){
+  if(hi-lo<=1)continue;
+  const P=t=>[cx+dx*t,cz+dz*t],a=P(lo),b=P(hi),w=.13,u=(hi-lo)/1.6;
   roofs.quad([a[0]+nx*w,top-.05,a[1]+nz*w],[b[0]+nx*w,top-.05,b[1]+nz*w],[b[0],top+.09,b[1]],[a[0],top+.09,a[1]],[0,.3],[u,.3],[u,.42],[0,.42]);
   roofs.quad([a[0],top+.09,a[1]],[b[0],top+.09,b[1]],[b[0]-nx*w,top-.05,b[1]-nz*w],[a[0]-nx*w,top-.05,a[1]-nz*w],[0,.42],[u,.42],[u,.3],[0,.3]);
  }
