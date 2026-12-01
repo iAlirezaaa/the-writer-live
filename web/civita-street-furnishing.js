@@ -174,7 +174,8 @@ export function stoopGroundSupport(surfaceHeightAt,{x,z,y,yaw=0,sx,sy,sz}){
  }
  const bottom=samples.length?Math.min(originalBottom,Math.min(...samples)-.025):originalBottom;
  return {y:(top+bottom)/2,sy:top-bottom,top,bottom,covered:samples.length===15,
-  validSamples:samples.length,buried:samples.some(g=>g>top+1e-8)};
+  validSamples:samples.length,buried:samples.some(g=>g>top+1e-8),
+   interference:samples.length!==15?'incomplete':samples.every(g=>g>top+1e-8)?'fully-buried':samples.some(g=>g>top+1e-8)?'partial':'clear'};
 }
 export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[],windows=[],passages=[],walkNetwork=null,surfaceHeightAt=heightAt}={}){
  const layer=new THREE.Group();layer.name='civita-street-furnishing';
@@ -283,9 +284,11 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
   // Keep the named well even if the surveyed network and local candidate sites conflict.
   let spot=null;for(let r=0;r<=6&&!spot;r+=.8)for(let a=0;a<12&&!spot;a++){const x=wellPlace.x+Math.cos(a*.5236)*r,z=wellPlace.z+Math.sin(a*.5236)*r;if(!blocked(x,z,1.3)&&Number.isFinite(heightAt(x,z))&&available(x,z,1.1))spot=[x,z];}
   if(!spot)spot=open(wellPlace.x,wellPlace.z,6);
-  if(spot&&Number.isFinite(heightAt(...spot))){const g=heightAt(...spot),well=new THREE.Group();well.name='civita-well';well.position.set(spot[0],g,spot[1]);layer.add(well);reserve(...spot,1.1);counts.wellRouteConflict=!safe(...spot,1.1);
+  if(spot&&Number.isFinite(heightAt(...spot))){const support=fixtureGroundSpan(surfaceHeightAt,...spot,.9,.9);
+    const g=support?support.top-.9:heightAt(...spot),bottom=support?support.bottom-g:0,well=new THREE.Group();
+    well.userData.renderedSupportVerified=Boolean(support);counts.wellRenderedSupport=Boolean(support);well.name='civita-well';well.position.set(spot[0],g,spot[1]);layer.add(well);reserve(...spot,1.1);counts.wellRouteConflict=!safe(...spot,1.1);
    const add=(geo,mat,x,y,z,rz=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.z=rz;m.castShadow=m.receiveShadow=true;well.add(m);return m;};
-   add(new THREE.CylinderGeometry(.82,.9,.9,16,1,true),stone,0,.45,0);add(new THREE.TorusGeometry(.82,.09,8,20),darkStone,0,.92,0).rotation.x=Math.PI/2;
+   add(new THREE.CylinderGeometry(.82,.9,.9-bottom,16,1,true),stone,0,(.9+bottom)/2,0).name='civita-well-masonry';add(new THREE.TorusGeometry(.82,.09,8,20),darkStone,0,.92,0).rotation.x=Math.PI/2;
    add(new THREE.CircleGeometry(.76,16),new THREE.MeshStandardMaterial({color:0x101412,roughness:.3}),0,.42,0).rotation.x=-Math.PI/2;
    for(const s of [-1,1])add(new THREE.BoxGeometry(.06,1.9,.06),iron,s*.78,1.8,0);
    add(new THREE.TorusGeometry(.78,.03,6,18,Math.PI),iron,0,2.74,0);add(new THREE.CylinderGeometry(.09,.09,.22,10),iron,0,3.3,0);counts.well=true;}
@@ -297,15 +300,17 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
   if(!footprints.every(o=>available(o.x,o.z,o.r)))return false;reserved.push(...footprints);return true;
  });
  const treads=[];let extended=0,missing=0,buried=0;
+  const interference={clear:0,partial:0,'fully-buried':0,incomplete:0};
  stoopDoors.forEach(d=>{for(let i=0;i<3;i++){
   const out=.5+i*.32,old={x:d.x+Math.sin(d.yaw)*out,y:d.y-.08-i*.13,z:d.z+Math.cos(d.yaw)*out,yaw:d.yaw,sx:1.5+i*.2,sy:.14,sz:.34};
   const support=stoopGroundSupport(surfaceHeightAt,old);
   if(support.sy>old.sy+1e-8)extended++;
   if(!support.covered)missing++;
   if(support.buried)buried++;
+   interference[support.interference]++;
   treads.push({...old,...support});
  }});
- counts.stoopTreadsExtended=extended;counts.stoopTreadsUnverified=missing;counts.stoopTreadsBuried=buried;
+ counts.stoopTreadsExtended=extended;counts.stoopTreadsUnverified=missing;counts.stoopTreadsBuried=buried;counts.stoopInterference=interference;
  layer.add(batch(THREE,new THREE.BoxGeometry(1,1,1),darkStone,treads,'civita-door-stoops'));
  counts.stoops=stoopDoors.length;
 

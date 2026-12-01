@@ -180,3 +180,25 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  assert.equal(covered+missing,mesh.count);
  console.log('CIVITA-STOOP-SURFACE-OK',JSON.stringify({treads:mesh.count,covered,missing,buried,extended:installed.counts.stoopTreadsExtended}));
 }
+
+// MAYOR-112: separate sampled tread interference and verify actual well support.
+{
+ const tread={x:0,z:0,y:1,yaw:0,sx:2,sy:.14,sz:.4};
+ assert.equal(stoopGroundSupport(()=>2,tread).interference,'fully-buried');
+ assert.equal(stoopGroundSupport(x=>x+1,tread).interference,'partial');
+ assert.equal(stoopGroundSupport(()=>0,tread).interference,'clear');
+ assert.equal(stoopGroundSupport(x=>x>0?NaN:2,tread).interference,'incomplete');
+ const categories=installed.counts.stoopInterference;
+ assert.equal(Object.values(categories).reduce((a,b)=>a+b,0),installed.counts.stoops*3);
+ assert.equal(categories.incomplete,installed.counts.stoopTreadsUnverified);
+ const well=installed.layer.getObjectByName('civita-well');assert.ok(well);
+ const support=fixtureGroundSpan(surfaceHeightAt,well.position.x,well.position.z,.9,.9);
+ assert.equal(well.userData.renderedSupportVerified,Boolean(support));
+ if(support){
+  installed.layer.updateMatrixWorld(true);
+  const wall=new THREE.Box3().setFromObject(well.getObjectByName('civita-well-masonry'));
+  assert.ok(Math.abs(wall.min.y-support.bottom)<1e-6);
+  assert.ok(Math.abs(wall.max.y-support.top)<1e-6);
+ }
+ console.log('CIVITA-WELL-AND-STOOP-CLASSIFICATION-OK',JSON.stringify({categories,wellSupported:!!support,wellSupport: support}));
+}

@@ -119,8 +119,9 @@ assert.ok(mount.min.z<=leaf.max.z+1e-6&&mount.max.z>=leaf.min.z-1e-6);
 assert.ok(loop.min.z<=mount.max.z+1e-6&&loop.max.z>mount.max.z);
 for(const m of facade.group.children.filter(m=>m.name==='door-stud'))assert.ok(bounds(m).min.z<=leaf.max.z+1e-6);
 for(const m of section.group.children.filter(m=>m.name==='cantina-barrel')){
- const support=section.group.children.find(s=>s.name==='cantina-chock'&&Math.abs(s.position.x-m.position.x)<1e-6&&Math.abs(s.position.z-m.position.z)<1e-6);
- assert.ok(support&&bounds(support).max.y>=bounds(m).min.y-1e-6);
+ const supports=section.group.children.filter(s=>s.name==='cantina-chock'&&Math.abs(s.position.x-m.position.x)<1e-6&&Math.abs(s.position.z-m.position.z)<.36);
+ assert.equal(supports.length,2);
+ for(const support of supports)assert.ok(bounds(support).intersectsBox(bounds(m)));
 }
 for(const [name,tile] of [['ground-ceiling-joist','ground-ceiling-tiles'],['upper-ceiling-rafter','upper-ceiling-tiles']]){
  const y=section.group.getObjectByName(tile).position.y;
@@ -354,4 +355,18 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
   assert.ok(l&&Math.abs(shade.min.y-l.position.y-.03)<1e-6);
  }
  console.log('CIVITA-GROUND-LIGHTS-CONTACT-OK',3);
+}
+
+// MAYOR-112: each cellar barrel has two separated floor-mounted supports.
+{
+ const barrels=section.group.children.filter(o=>o.name==='cantina-barrel');
+ const cradles=section.group.children.filter(o=>o.name==='cantina-chock');
+ assert.equal(barrels.length,3);assert.equal(cradles.length,6);
+ for(const barrel of barrels){
+  const pair=cradles.filter(o=>Math.abs(o.position.x-barrel.position.x)<1e-8);
+  assert.equal(pair.length,2);
+  assert.ok(pair[0].position.z<barrel.position.z&&pair[1].position.z>barrel.position.z);
+  for(const cradle of pair){assert.ok(contact(cradle,barrel));assert.ok(Math.abs(bounds(cradle).min.y+3.2)<1e-6);}
+ }
+ console.log('CIVITA-CELLAR-CRADLES-OK',cradles.length);
 }

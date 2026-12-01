@@ -382,7 +382,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  for(const [x,z] of [[-2.3,-2.3],[-1.5,-2.45],[-.7,-2.3]]){
   const barrel=b.cyl(.34,.34,.72,K.chestnut,x,y0+.46,z,'cantina-barrel',18);barrel.rotation.x=Math.PI/2;
   for(const k of [-.24,.24]){const hoop=b.cyl(.355,.355,.05,K.iron,x,y0+.46,z+k,'cantina-hoop',18);hoop.rotation.x=Math.PI/2;}
-  b.box(.62,.14,.16,K.chestnut,x,y0+.07,z,'cantina-chock');
+  for(const offset of [-.18,.18])b.box(.62,.14,.16,K.chestnut,x,y0+.07,z+offset,'cantina-chock');
  }
  for(let i=0;i<3;i++){b.cyl(.13,.17,.32,K.leafDark,-2.55+i*.34,y0+.17,-1.72,'cantina-demijohn');b.cyl(.03,.05,.14,K.leafDark,-2.55+i*.34,y0+.395,-1.72,'cantina-demijohn-neck');}
  const cantinaHit=b.box(1.45,2.1,.1,new THREE.MeshBasicMaterial({visible:false}),-1.5,y0+1.05,-1.14,'cantina-target');cantinaHit.castShadow=false;
