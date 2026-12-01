@@ -5,15 +5,17 @@ import assert from 'node:assert/strict';
 import {routeClearanceIndex,buildCivitaStreetFurnishing,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius} from '../web/civita-street-furnishing.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
-import {createCivitaCrowd,prepareNetwork,routeAroundWriterStair,obstacleLateralRoom,createObstacleIndex} from '../web/civita-crowd.js';
+import {createCivitaCrowd,prepareNetwork,sampleRoute,routeAroundWriterStair,obstacleLateralRoom,createObstacleIndex} from '../web/civita-crowd.js';
 import {anchorWriterHome,WRITER_STAIR_ENVELOPE} from '../web/civita-writer-home.js';
-import {decodeDem,createHeightSampler} from '../web/civita-measured-terrain.js';
+import {decodeDem,createHeightSampler,createTerrainSurfaceSampler} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 const file=n=>new URL('../web/data/'+n,import.meta.url);
 const data=JSON.parse(readFileSync(file('civita-dbt.json'),'utf8')),walks=JSON.parse(readFileSync(file('civita-walks.json'),'utf8'));
 const buf=g=>{const b=readFileSync(file(g.file));return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);};
-const heightAt=createHeightSampler(decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding));
+const inner=decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),outer=decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding);
+const heightAt=createHeightSampler(inner,outer),surfaceHeightAt=createTerrainSurfaceSampler(inner,outer);
+let missingSurface=false;const runtimeHeight=(x,z)=>missingSurface?NaN:surfaceHeightAt(x,z);
 const inside=(x,z,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;};
 const seg=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);};
 const gate=walks.passages[0],inPassage=(x,z)=>gate.axis.slice(1).some((b,i)=>seg(x,z,gate.axis[i],b)<gate.width_m/2+.05);
@@ -42,14 +44,20 @@ for(let i=0;i<walks.routes.length;i++){
  scan(after,(x,z)=>{const d=stairDistance(x,z);if(d<3){stairSamples++;minStair=Math.min(minStair,d);assert.ok(d>=.35,'route clears exterior stair and landing');assert.ok(!solid(x,z),'adjusted nearby segment does not cut through a surveyed wall');}});
 }
 assert.ok(oldCrossings>0&&stairSamples>0,'real stair overlap reproduced');
-const crowd=createCivitaCrowd(THREE,new THREE.Group(),adjusted.network,{maxPeople:110,heightAt,seated:[],seed:5});
+const crowd=createCivitaCrowd(THREE,new THREE.Group(),adjusted.network,{maxPeople:110,heightAt:runtimeHeight,seated:[],seed:5});
 assert.equal(crowd.count,110);
 crowd.update(1,0);
-let t=0,moved=0,inWall=0,samples=0,onBridge=0,inTown=0;const before=crowd.people.map(p=>[p.x,p.z]);
-for(let k=0;k<3000;k++){t+=.1;crowd.update(1,t);if(k%10)continue;for(const p of crowd.people){if(!p.visible||!p.moving)continue;samples++;assert.ok(Number.isFinite(p.x+p.y+p.z));if(p.x>-140&&solid(p.x,p.z))inWall++;assert.ok(stairDistance(p.x,p.z)>=.25,'walker body clears added stair');if(p.x<-126)onBridge++;else inTown++;}}
+let t=0,moved=0,inWall=0,samples=0,onBridge=0,inTown=0,deckContacts=0,groundContacts=0;const before=crowd.people.map(p=>[p.x,p.z]);
+for(let k=0;k<3000;k++){t+=.1;crowd.update(1,t);if(k%10)continue;for(const p of crowd.people){if(!p.visible||!p.moving)continue;samples++;assert.ok(Number.isFinite(p.x+p.y+p.z));const q=sampleRoute(p.party.route,p.party.at-p.back);const expected=q.y??surfaceHeightAt(p.x,p.z);assert.ok(Number.isFinite(expected)&&Math.abs(p.y-expected)<1e-8,'live ground or explicit deck contact');if(q.y!=null)deckContacts++;else groundContacts++;if(p.x>-140&&solid(p.x,p.z))inWall++;assert.ok(stairDistance(p.x,p.z)>=.25,'walker body clears added stair');if(p.x<-126)onBridge++;else inTown++;}}
 crowd.people.forEach((p,i)=>{if(Math.hypot(p.x-before[i][0],p.z-before[i][1])>1)moved++;});
 assert.ok(samples>5000);assert.equal(inWall,0,'nobody walks inside a building');assert.ok(onBridge>100&&inTown>1000);assert.ok(moved>30);
 console.log('CIVITA-WALKS-OK',JSON.stringify({routes:walks.routes.length,hubs:walks.hubs.length,checked,samples,onBridge,inTown,moved,offset:walks.osm_offset,gate:gate.length_m,oldCrossings,stairSamples,minStair,shiftedRoutes:adjusted.shiftedRoutes,modifiedRoutes:adjusted.modifiedRoutes}));
+
+assert.ok(deckContacts>0&&groundContacts>0,'both elevation branches exercised');
+const grounded=crowd.people.filter(p=>p.visible&&p.moving&&sampleRoute(p.party.route,p.party.at-p.back).y==null);
+assert.ok(grounded.length>0);missingSurface=true;crowd.update(1,t);assert.ok(grounded.every(p=>!p.visible&&!p.moving),'missing ground hides moving figures, not stale height');
+missingSurface=false;crowd.update(1,t);assert.ok(grounded.every(p=>p.visible&&p.moving),'valid height recovers the same agents');
+console.log('CIVITA-RUNTIME-SURFACE-WALK-OK',JSON.stringify({groundContacts,deckContacts,recovered:grounded.length}));
 
 // The Pages gate runs this independent contact regression as well.
 await import('./civita_furnishing_contact_probe.mjs');
@@ -90,7 +98,7 @@ for(const route of adjusted.network.routes)for(const [x,z,clear] of route.points
  candidates+=local.length;fullScans+=installed.obstacles.length;
 }
 assert.ok(candidates<fullScans/4,'spatial query materially reduces candidate checks');
-const actual=createCivitaCrowd(THREE,new THREE.Group(),adjusted.network,{maxPeople:110,heightAt,obstacles:installed.obstacles,seated:installed.seats,seed:5});
+const actual=createCivitaCrowd(THREE,new THREE.Group(),adjusted.network,{maxPeople:110,heightAt:surfaceHeightAt,obstacles:installed.obstacles,seated:installed.seats,seed:5});
 let movingSamples=0,standingSamples=0,minClearance=Infinity;
 for(let i=0;i<=1200;i++){
  actual.update(1,i*.1);

@@ -113,8 +113,8 @@ assert.ok(supportedStrips>0);console.log('CIVITA-RIDGE-STRIP-SUPPORT-OK',support
  assert.ok(Number.isNaN(surface(NaN,0))&&Number.isNaN(surface(4,4)));
  assert.ok(Number.isNaN(bilinear(NaN,0)));
  const realSurface=createTerrainSurfaceSampler(decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding));
- let maxDelta=0,samples=0;
- for(const v of data.volumes)for(const [x,z] of v.ring){const a=heightAt(x,z),b=realSurface(x,z);if(Number.isFinite(a)&&Number.isFinite(b)){maxDelta=Math.max(maxDelta,Math.abs(a-b));samples++;}}
+ let maxDelta=0,samples=0,worst=null;
+ for(const v of data.volumes)for(const [x,z] of v.ring){const a=heightAt(x,z),b=realSurface(x,z);if(Number.isFinite(a)&&Number.isFinite(b)){const delta=Math.abs(a-b);if(delta>maxDelta){maxDelta=delta;worst={volumeId:v.id,x,z,sourceY:a,surfaceY:b};}samples++;}}
  assert.ok(samples>1000&&Number.isFinite(maxDelta));
- console.log('CIVITA-RENDERED-SURFACE-OK',JSON.stringify({raySamples:n,realFootprintSamples:samples,maxDelta}));
+ console.log('CIVITA-RENDERED-SURFACE-OK',JSON.stringify({raySamples:n,realFootprintSamples:samples,maxDelta,worst}));
  }

@@ -204,7 +204,9 @@ export function createCivitaCrowd(THREE,parent,rawNetwork,{maxPeople=110,heightA
   m.lat+=(want-m.lat)*Math.min(1,dt*2.4);m.lat=Math.max(-room,Math.min(room,m.lat));
   // Right of travel is (dz,-dx) in this frame.
   const x=q.x+q.dz*m.lat,z=q.z-q.dx*m.lat,h=q.y??heightAt(x,z);
-  m.x=x;m.z=z;if(Number.isFinite(h))m.y=h;
+  // Missing terrain is not a valid previous-height contact. Retry the route next frame.
+  if(!Number.isFinite(h)){m.visible=false;m.moving=false;return;}
+  m.x=x;m.z=z;m.y=h;m.visible=true;
   const wantYaw=Math.atan2(q.dx,q.dz);let turn=((wantYaw-m.yaw+Math.PI)%TAU+TAU)%TAU-Math.PI;m.yaw+=turn*Math.min(1,dt*5);
   m.moving=true;m.phase+=party.speed*dt/STRIDE*TAU;
  }
@@ -311,7 +313,7 @@ export function createCivitaCrowd(THREE,parent,rawNetwork,{maxPeople=110,heightA
   if((tick++&1)===0)separate();
   for(let i=0;i<people.length;i++){
    const p=people[i];
-   if(p.visible)placeMember(p,dt);
+   if(p.visible||p.party.route)placeMember(p,dt);
    if(!p.visible){erase(i);continue;}
    if(p.moving){
     const s=Math.sin(p.phase),c=Math.cos(p.phase),amp=p.child?.5:.42;

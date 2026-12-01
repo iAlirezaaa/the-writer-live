@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {anchorWriterHome,buildWriterFacade,buildWriterHomeSection,buildWriterChimney,WRITER_HOME_PLAN,FOOTING_DEPTH,planGroundDoorFlight,groundDoorThreshold,slopedCoping} from '../web/civita-writer-home.js';
 import {wallFoot} from '../web/civita-buildings.js';
-import {decodeDem,createHeightSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
+import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 const file=n=>new URL('../web/data/'+n,import.meta.url);
@@ -243,3 +243,20 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.ok(ray.intersectObject(base,false).length>0);
  console.log('CIVITA-DOOR-ALIGNMENT-AND-OPEN-SINK-OK');
  }
+
+// MAYOR-104: compare actual terrain interpolation at the existing approach, without moving it.
+{
+ const surface=createTerrainSurfaceSampler(decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding));
+ const actualGround=(x,z)=>surface(...home.world(x,z))-home.groundRelativeM-3.2;
+ const f=facade.group.userData.groundDoorFlight,outerZ=f.outerZ,last=f.steps.at(-1)?.top??-3.2;
+ const drops=Array.from({length:37},(_,i)=>last-actualGround(-1.6-.89+1.78*i/36,outerZ));
+ assert.ok(drops.every(Number.isFinite));
+ console.log('CIVITA-RENDERED-ENTRY-EDGE',JSON.stringify({outerZ,minDrop:Math.min(...drops),maxDrop:Math.max(...drops),crossGrade:Math.max(...drops)-Math.min(...drops)}));
+ const bowl=sec('kitchen-bowl'),table=sec('kitchen-table'),fruit=section.group.children.filter(o=>o.name==='kitchen-fruit');
+ assert.ok(contact(bowl,table)&&contact(sec('kitchen-bread'),table));assert.equal(fruit.length,4);
+ section.group.updateMatrixWorld(true);
+ const ray=new THREE.Raycaster(new THREE.Vector3(bowl.position.x+.005,0,bowl.position.z+.005),new THREE.Vector3(0,-1,0));
+ const hit=ray.intersectObject(bowl,false)[0];assert.ok(hit&&Math.abs(hit.point.y-(bowl.position.y+.012))<1e-5,'open bowl has an inner floor, not a solid top');
+ for(const f of fruit){assert.ok(bounds(f).min.y<=bowl.position.y+.012+1e-6);assert.ok(Math.hypot(f.position.x-bowl.position.x,f.position.z-bowl.position.z)+.032<.128);}
+ console.log('CIVITA-OPEN-TABLEWARE-OK',fruit.length);
+}
