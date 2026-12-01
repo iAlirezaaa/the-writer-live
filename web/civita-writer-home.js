@@ -246,7 +246,8 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  for(let i=0;i<steps;i++){const x=footX-(i+.5)*run,y=footY+(i+1)*rise;b.box(run+.04,.07,sd+.06,K.peperino,x,y-.035,z+sd/2,'profferlo-tread');b.stone(run,rise,sd,x,y-.07-rise/2,z+sd/2,'profferlo-riser');}
  const wall=new THREE.Shape(),ph=.92;wall.moveTo(lx1,0);wall.lineTo(footX,footY);wall.lineTo(footX,footY+ph);wall.lineTo(lx1,ph);wall.closePath();
  b.extrude(wall,.2,K.tufa,z+sd-.2,'profferlo-parapet');
- const len=Math.hypot(footX-lx1,footY),coping=b.box(len,.08,.3,K.peperino,(footX+lx1)/2,footY/2+ph+.04,z+sd-.1,'profferlo-coping');coping.rotation.z=Math.atan2(footY,footX-lx1);
+ const cp=slopedCoping(lx1,footX,footY,ph);
+ const coping=b.box(cp.length,.08,.3,K.peperino,cp.x,cp.y,z+sd-.1,'profferlo-coping');coping.rotation.z=cp.angle;
  // Windows: the same as the neighbours', and where the rooms inside have them.
  townWindow(b,K,WINDOWS.upper[0],WINDOWS.upper[1],.92,1.5,z,'bath-window',{closed:true});
  townWindow(b,K,WINDOWS.kitchen[0],y0+WINDOWS.kitchen[1],.62,.86,z,'kitchen-window');
@@ -270,6 +271,12 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  clickArea.castShadow=false;
  entrance.userData.writerExterior=true;up.userData.writerExterior=true;clickArea.userData.writerExterior=true;
  return {group:g,entrance,clickArea};
+}
+
+// Offset the coping along the wall normal, not vertically; 5mm overlap prevents a floating sloped cap.
+export function slopedCoping(start,end,drop,parapetHeight){
+ const angle=Math.atan2(drop,end-start),offset=.035;
+ return {angle,length:Math.hypot(end-start,drop),x:(start+end)/2-Math.sin(angle)*offset,y:drop/2+parapetHeight+Math.cos(angle)*offset};
 }
 
 /* Shared interpretive threshold, visible in either exterior or cutaway, never both.
@@ -310,7 +317,14 @@ export function planGroundDoorFlight(groundAt,storey=STOREY){
  const finite=edgeSamples.every(s=>Number.isFinite(s.drop));
  const minEdgeDrop=finite?Math.min(...edgeSamples.map(s=>s.drop)):null,maxEdgeDrop=finite?Math.max(...edgeSamples.map(s=>s.drop)):null;
  const fullWidthVerified=terrainVerified&&finite&&minEdgeDrop>=-1e-8&&maxEdgeDrop<=.19+1e-8;
- return {steps,outerZ,outerGround,terrainVerified,fullWidthVerified,minEdgeDrop,maxEdgeDrop,centerDrop:last-outerGround[1],crossSlopeM:Math.max(...outerGround)-Math.min(...outerGround)};
+ // Evaluate contiguous clear width on the real edge, without flattening the DEM or treating a narrow slot as a safe route.
+ let current=0,maxApproachWidthM=0;
+ for(let i=1;i<edgeSamples.length;i++){
+  const acceptable=s=>Number.isFinite(s.drop)&&s.drop>=-1e-8&&s.drop<=.19+1e-8;
+  current=acceptable(edgeSamples[i-1])&&acceptable(edgeSamples[i])?current+edgeSamples[i].x-edgeSamples[i-1].x:0;
+  maxApproachWidthM=Math.max(maxApproachWidthM,current);
+ }
+ return {steps,outerZ,outerGround,terrainVerified,fullWidthVerified,minEdgeDrop,maxEdgeDrop,centerDrop:last-outerGround[1],crossSlopeM:Math.max(...outerGround)-Math.min(...outerGround),sampledClearEdgeWidthM:maxApproachWidthM,doorWidthEdgeVerified:maxApproachWidthM>=DOOR_W};
 }
 
 /* The house opened along its street wall, inside its own surveyed walls and under its own roof. */

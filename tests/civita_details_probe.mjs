@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaDetails,bridgeEdges,wallProfile} from '../web/civita-details.js';
+import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -72,3 +72,17 @@ for(const pier of piers){
 console.log('CIVITA-GATE-ARCH-AND-PIERS-OK',piers.length,gate.userData.pierGroundSamples);
 
 }
+
+ // MAYOR-100: shared offsets and end-face winding.
+ {
+ const half=.25, close=(a,b)=>assert.ok(Math.abs(a-b)<1e-9);
+ for(let i=0;i<360;i++){
+  const angle=i*Math.PI/180, v=[Math.cos(angle),Math.sin(angle)],next=[-v[1],v[0]];
+  const o=wallOffset(v,next,half);
+  close(o[0]*(-v[1])+o[1]*v[0],half);
+  close(o[0]*(-next[1])+o[1]*next[0],half);
+  assert.ok(Math.hypot(...wallOffset(v,[-v[0],-v[1]],half))<=2*half+1e-9);
+ }
+ const straight=wallOffset(null,[1,0],half);close(straight[0],0);close(straight[1],half);
+ console.log('CIVITA-WALL-MITER-OK',360);
+ }

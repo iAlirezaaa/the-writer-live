@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {anchorWriterHome,buildWriterFacade,buildWriterHomeSection,buildWriterChimney,WRITER_HOME_PLAN,FOOTING_DEPTH,planGroundDoorFlight,groundDoorThreshold} from '../web/civita-writer-home.js';
+import {anchorWriterHome,buildWriterFacade,buildWriterHomeSection,buildWriterChimney,WRITER_HOME_PLAN,FOOTING_DEPTH,planGroundDoorFlight,groundDoorThreshold,slopedCoping} from '../web/civita-writer-home.js';
 import {wallFoot} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -179,3 +179,22 @@ for(let i=0;i<vine.count;i++){
  assert.ok(Math.abs(leafPos.x-2.55)>.62/2+.24-1e-5||leafPos.y<-3.2+1.5-.24+1e-5||leafPos.y>-3.2+1.5+.86+.24-1e-5,'leaf clears kitchen opening '+i);
 }
 console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
+
+ // MAYOR-100: actual sloped cap lower face meets the modeled parapet plane.
+ {
+ const cp=facade.group.getObjectByName('profferlo-coping');
+ const wall=facade.group.getObjectByName('profferlo-parapet');
+ assert.ok(cp&&wall);
+ const slope=cp.rotation.z,normal=new THREE.Vector3(-Math.sin(slope),Math.cos(slope),0);
+ const a=cp.localToWorld(new THREE.Vector3(0,-.04,0));
+ const footY=home.groundAt(4.45,3.8);
+ const surface=facade.group.localToWorld(new THREE.Vector3((4.45-.15)/2,footY/2+.92,4.2));
+ assert.ok(Math.abs(a.sub(surface).dot(normal)+.005)<1e-6,'cap lower face overlaps parapet by 5 mm');
+ for(let i=0;i<100;i++){
+  const drop=-i*.08, c=slopedCoping(-.15,4.45,drop,.92);
+  assert.ok(Math.abs((c.x-2.15)*-Math.sin(c.angle)+(c.y-drop/2-.92)*Math.cos(c.angle)-.035)<1e-8);
+ }
+ assert.ok(flight.sampledClearEdgeWidthM<1.12&&!flight.doorWidthEdgeVerified);
+ assert.ok(planGroundDoorFlight(()=>-3.6).doorWidthEdgeVerified);
+ console.log('CIVITA-PROFFERLO-COPING-AND-EDGE-WIDTH-OK',flight.sampledClearEdgeWidthM);
+ }

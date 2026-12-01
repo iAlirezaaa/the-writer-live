@@ -27,17 +27,36 @@ export function wallProfile(point,heightAt,kind){
  return {top:(Number.isFinite(ground)?ground:point[2]||0)+1.25,bottom:(Number.isFinite(ground)?ground:point[2]||0)-.3};
 }
 
+// Shared bounded miters keep surveyed wall centre lines unchanged while closing corner seams.
+export function wallOffset(prev,next,half){
+ const n=v=>{const len=Math.hypot(...v);return len>=.05&&len<=60?[-v[1]/len,v[0]/len]:null;};
+ const a=prev&&n(prev),b=next&&n(next);
+ if(!a&&!b)return [0,0];
+ if(!a||!b)return (a||b).map(v=>v*half);
+ const sx=a[0]+b[0],sz=a[1]+b[1],l=Math.hypot(sx,sz);
+ if(l<1e-7)return b.map(v=>v*half);
+ const ux=sx/l,uz=sz/l,dot=ux*b[0]+uz*b[1],scale=Math.min(2*half,half/Math.max(.001,dot));
+ return [ux*scale,uz*scale];
+}
 function addWalls(strip,lines,heightAt,kind,width,bounds){
  for(const line of lines){
   if(!line.some(p=>p[0]>bounds[0]&&p[0]<bounds[2]&&p[1]>bounds[1]&&p[1]<bounds[3]))continue;
   for(let i=0;i<line.length-1;i++){
    const a=line[i],b=line[i+1],len=Math.hypot(b[0]-a[0],b[1]-a[1]);
    if(len<.05||len>60)continue;
-   const nx=-(b[1]-a[1])/len*width/2,nz=(b[0]-a[0])/len*width/2,A=wallProfile(a,heightAt,kind),B=wallProfile(b,heightAt,kind);
+   const A=wallProfile(a,heightAt,kind),B=wallProfile(b,heightAt,kind);
    if(![A.top,A.bottom,B.top,B.bottom].every(Number.isFinite))continue;
-   strip.quad([a[0]+nx,A.bottom,a[1]+nz],[b[0]+nx,B.bottom,b[1]+nz],[b[0]+nx,B.top,b[1]+nz],[a[0]+nx,A.top,a[1]+nz]);
-   strip.quad([b[0]-nx,B.bottom,b[1]-nz],[a[0]-nx,A.bottom,a[1]-nz],[a[0]-nx,A.top,a[1]-nz],[b[0]-nx,B.top,b[1]-nz]);
-   strip.quad([a[0]+nx,A.top,a[1]+nz],[b[0]+nx,B.top,b[1]+nz],[b[0]-nx,B.top,b[1]-nz],[a[0]-nx,A.top,a[1]-nz]);
+   const vector=(p,q)=>[q[0]-p[0],q[1]-p[1]];
+   const valid=(p,q)=>{if(!p||!q)return false;const l=Math.hypot(...vector(p,q)),P=wallProfile(p,heightAt,kind),Q=wallProfile(q,heightAt,kind);return l>=.05&&l<=60&&[P.top,P.bottom,Q.top,Q.bottom].every(Number.isFinite);};
+   const prev=valid(line[i-1],a),next=valid(b,line[i+2]),v=vector(a,b);
+   const [ax,az]=wallOffset(prev?vector(line[i-1],a):null,v,width/2);
+   const [bx,bz]=wallOffset(v,next?vector(b,line[i+2]):null,width/2);
+   const p=(q,x,z,y,s)=>[q[0]+x*s,y,q[1]+z*s];
+   const al=p(a,ax,az,A.bottom,1),ar=p(a,ax,az,A.bottom,-1),bl=p(b,bx,bz,B.bottom,1),br=p(b,bx,bz,B.bottom,-1);
+   const at=p(a,ax,az,A.top,1),au=p(a,ax,az,A.top,-1),bt=p(b,bx,bz,B.top,1),bu=p(b,bx,bz,B.top,-1);
+   strip.quad(al,bl,bt,at);strip.quad(br,ar,au,bu);strip.quad(at,bt,bu,au);
+   if(!prev)strip.quad(ar,al,at,au);
+   if(!next)strip.quad(bl,br,bu,bt);
   }
  }
 }
