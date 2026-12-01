@@ -1,4 +1,4 @@
-import {resolveRoof,roofHeightAt} from './civita-buildings.js?v=mayor095-v1';
+import {resolveRoof,roofEdgeSegments} from './civita-buildings.js?v=mayor096-v1';
 /* MAYOR-083: the small things in reference photographs of Civita.
  * Positions of named cafes and the well come from OSM; everything else is INTERPRETIVE dressing,
  * placed only on open ground and never recorded as surveyed.
@@ -122,12 +122,14 @@ export function cafeEaveRadius(layout,volumes,maxRadius=1.7,margin=.08){
    if(!wall)continue;
    const [ox,oz,cover]=wall,len=Math.hypot(b[0]-a[0],b[1]-a[1]);
    if(len<.4||cover!=null)continue;
-   // The rendered overhang quad in addRoofDetail uses these same endpoint heights.
-   if(Math.min(a[0],b[0])-2.3>x||Math.max(a[0],b[0])+2.3<x||Math.min(a[1],b[1])-2.3>z||Math.max(a[1],b[1])+2.3<z)continue;
-   const ha=roofHeightAt(roof,v.eave_y,...a),hb=roofHeightAt(roof,v.eave_y,...b);
-   const strip=out=>[a,b,[b[0]+ox*out,b[1]+oz*out],[a[0]+ox*out,a[1]+oz*out]];
-   limit(strip(.42),Math.min(ha,hb)-.07,Math.max(ha,hb)+.05);
-   if(Math.abs(ha-hb)<.05&&len>2){
+   // Match the rendered split edge; honor non-default canopy radius.
+    const reach=maxRadius+margin+.42*Math.max(1,Math.abs(ox),Math.abs(oz));
+    if(Math.min(a[0],b[0])-reach>x||Math.max(a[0],b[0])+reach<x||Math.min(a[1],b[1])-reach>z||Math.max(a[1],b[1])+reach<z)continue;
+    const segments=roofEdgeSegments(roof,v.eave_y,a,b);
+    const strip=(out,p=a,q=b)=>[p,q,[q[0]+ox*out,q[1]+oz*out],[p[0]+ox*out,p[1]+oz*out]];
+    for(const {p,q,hp,hq} of segments)limit(strip(.42,p,q),Math.min(hp,hq)-.07,Math.max(hp,hq)+.05);
+    const heights=segments.flatMap(({hp,hq})=>[hp,hq]);
+    if(Math.max(...heights)-Math.min(...heights)<.05&&len>2){
     limit(strip(.14),v.eave_y-.34,v.eave_y-.04);
     if(v.height_m>=8&&v.area_m2>=110)for(let f=1;f*3.05<v.height_m-2;f++)limit(strip(.07),v.base_y+f*3.05+.08,v.base_y+f*3.05+.22);
    }

@@ -8,7 +8,7 @@
  * Local frame in both builders: upper floor at y=0, ground floor at y=-3.2, room centre at the origin, street at +z.
  * The writer, the furniture and the room's click targets are never created or changed here.
  */
-import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor095-v1';
+import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor096-v1';
 export const WRITER_HOME_VOLUME_SUFFIX='6750-253';
 export const WRITER_HOME_PLAN=Object.freeze({
  source:'https://www.civitainstitute.org/496/lo-studio.html',
@@ -200,6 +200,14 @@ export function buildWriterChimney(THREE,parent,{chimneyY,roofAt=null}){
  return g;
 }
 
+/* Level plinth spans sampled ground under the interpretive doorstep pot. */
+export function groundPlanterSupport(groundAt,x,z,r=.20){
+ const heights=[];for(const dx of [-r,0,r])for(const dz of [-r,0,r]){
+  const y=groundAt(x+dx,z+dz);if(!Number.isFinite(y))return null;heights.push(y);
+ }
+ return {bottom:Math.min(...heights)-.04,top:Math.max(...heights)+.015,width:2*r};
+}
+
 /* What a passer-by sees on the surveyed street wall; the wall and roof behind it are the town's own.
  * Modelled on the houses in reference photographs: a stone stair against the wall, a landing carried on a
  * voussoir arch over the ground door, broad grey window frames, creeper. */
@@ -246,7 +254,9 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  b.box(.05,.05,.42,K.iron,lc+1.25,y0+2.3,z+.2,'lantern-arm');b.box(.15,.26,.15,K.iron,lc+1.25,y0+2.14,z+.38,'lantern');b.cyl(.019,.019,.035,K.iron,lc+1.25,y0+2.273,z+.38,'lantern-hanger');
  b.box(.26,.18,.02,K.ceramic,lc+1.15,y0+1.55,z+.02,'house-number-tile');
  for(const [x,flower] of [[lx0+.5,true],[lc,false],[lx1-.5,true]]){b.cyl(.14,.1,.2,K.clay,x,1.1,z+ld-.12,'landing-pot');b.ball(.17,flower?K.geranium:K.leaf,x,1.28,z+ld-.12,'landing-plant');}
- b.cyl(.2,.15,.36,K.clay,lx1+.5,ground(lx1+.5,z+1.3)+.18,z+1.3,'door-pot');b.ball(.27,K.leafDark,lx1+.5,ground(lx1+.5,z+1.3)+.54,z+1.3,'door-plant');
+ const potX=lx1+.5,potZ=z+1.3,plinth=groundPlanterSupport(ground,potX,potZ),potY=plinth?.top??ground(potX,potZ);
+ if(plinth)b.stone(plinth.width,plinth.top-plinth.bottom,plinth.width,potX,(plinth.top+plinth.bottom)/2,potZ,'door-pot-plinth');
+ b.cyl(.2,.15,.36,K.clay,potX,potY+.18-.002,potZ,'door-pot');b.ball(.27,K.leafDark,potX,potY+.54-.002,potZ,'door-plant');
  // Creeper over the far end of the wall.
  const r=seeded(431),list=[];
  for(let i=0;i<1500;i++){const x=1.95+r()*1.15,h=r();const top=storey*(.72+.28*Math.sin(x*5))*1.95;const y=y0+h*top;if(y<y0+.4+Math.max(0,(footX-x)*0)&&false)continue;list.push([x,y,z+.06+r()*.1]);}
@@ -279,12 +289,13 @@ export function planGroundDoorFlight(groundAt,storey=STOREY){
  const initial=groundAt(x,z+1);
  if(!Number.isFinite(initial))return {steps:[],terrainVerified:false};
  let n=0,gap=0,outerZ=z+.325,terrainVerified=false;
- if(initial<y){
+ const firstGround=groundAt(x,outerZ);
+ if(initial<y||(Number.isFinite(firstGround)&&firstGround<y)){
   for(let k=1;k<=6;k++){
    const at=edge(k),g=groundAt(x,at),d=y-g;
    if(Number.isFinite(g)&&d>0&&d/k<=.19+1e-9){n=k;gap=d;outerZ=at;terrainVerified=true;break;}
   }
-  if(!n){n=Math.min(6,Math.ceil((y-initial)/.19));gap=y-initial;outerZ=edge(n);}
+  if(!n){gap=y-Math.min(initial,Number.isFinite(firstGround)?firstGround:initial);n=Math.min(6,Math.ceil(gap/.19));outerZ=edge(n);}
  }else{terrainVerified=Number.isFinite(groundAt(x,outerZ))&&groundAt(x,outerZ)>=y;}
  const steps=Array.from({length:n},(_,i)=>({x,z:z+.2+i*.24,top:y-i*gap/n}));
  const outerGround=[x-.89,x,x+.89].map(px=>groundAt(px,outerZ));

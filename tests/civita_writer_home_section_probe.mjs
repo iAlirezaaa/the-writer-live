@@ -107,6 +107,9 @@ assert.equal(flight.fullWidthVerified,false);assert.ok(flight.minEdgeDrop<0&&fli
 assert.equal(planGroundDoorFlight(()=>-3.6).fullWidthVerified,true);
 assert.equal(planGroundDoorFlight(()=>NaN).terrainVerified,false);
 assert.equal(planGroundDoorFlight(()=>-3.2).steps.length,0);
+const firstEdgeFlight=planGroundDoorFlight((x,z)=>z<3.7?-3.34:-3.1);
+assert.equal(firstEdgeFlight.steps.length,1);assert.ok(firstEdgeFlight.terrainVerified);
+assert.ok(firstEdgeFlight.centerDrop>0&&firstEdgeFlight.centerDrop<=.19);
 console.log('CIVITA-ENTRY-GRADE-AND-THRESHOLD',JSON.stringify(flight));
 console.log('CIVITA-SINGLE-ENTRY-FLIGHT-OK',entrySteps.length);
 
@@ -144,3 +147,8 @@ const jars=section.group.children.filter(o=>o.name==='kitchen-jar');assert.equal
 for(const jar of jars)assert.ok(contact(jar,shelf));
 assert.ok(burners.some(b=>contact(sec('kitchen-pot'),b)));
 console.log('CIVITA-KITCHEN-SUPPORT-OK',brackets.length,jars.length);
+
+// MAYOR-096: planter support across the actual DEM.
+const plinth=fac('door-pot-plinth'),pot=fac('door-pot');assert.ok(plinth&&pot&&contact(plinth,pot));
+const pb=bounds(plinth);for(const dx of [-.2,0,.2])for(const dz of [-.2,0,.2]){const y=home.groundAt(plinth.position.x+dx,plinth.position.z+dz);assert.ok(pb.min.y<=y+1e-6&&pb.max.y>=y-1e-6);}
+console.log('CIVITA-PLANTER-PLINTH-OK');

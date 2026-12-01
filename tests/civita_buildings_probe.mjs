@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,ridgeInteriorIntervals} from '../web/civita-buildings.js';
+import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,ridgeInteriorIntervals,roofEdgeSegments} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
@@ -54,6 +54,16 @@ for(const v of data.volumes){
  }
 }
 console.log('CIVITA-RIDGE-INTERVALS-OK',{ridgeSegments,splitVolumes});
+let gableEdges=0;
+for(const v of data.volumes){
+ const roof=resolveRoof(v);
+ for(let i=0;i<v.ring.length;i++){
+  const a=v.ring[i],b=v.ring[(i+1)%v.ring.length],segments=roofEdgeSegments(roof,v.eave_y,a,b);
+  if(segments.length===2){gableEdges++;assert.ok(Math.abs(segments[0].hq-(v.eave_y+roof.slope*roof.dmax))<1e-6);assert.equal(segments[0].u1,segments[1].u0);}
+  for(const {p,q,hp,hq} of segments)assert.ok(Math.abs(roofHeightAt(roof,v.eave_y,(p[0]+q[0])/2,(p[1]+q[1])/2)-(hp+hq)/2)<1e-6);
+ }
+}
+assert.ok(gableEdges>0);console.log('CIVITA-GABLE-EAVES-OK',gableEdges);
 
 const parent=new THREE.Group(),site={x:83,z:-41};
 const model=buildCivitaBuildings(THREE,parent,data,heightAt,{site});

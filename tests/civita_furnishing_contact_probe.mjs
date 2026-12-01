@@ -70,4 +70,7 @@ assert.equal(cafeEaveRadius({x:2,z:-.7,y:0},[eaveFixture],1.42),0);
 assert.equal(cafeEaveRadius({x:2,z:-1.5,y:0},[{...eaveFixture,walls:[[0,-1,3],...eaveFixture.walls.slice(1)]}],1.42),1.42);
 for(let j=0;j<200;j++){const z=-.5-j*.015,r=cafeEaveRadius({x:2,z,y:0},[eaveFixture]),e=Math.min(1.7,Math.max(0,-z-.42-.08));assert.ok(Math.abs(r-(e>=.65?e:0))<1e-8);}
 for(let j=0;j<360;j++){const yaw=j*Math.PI/180,flag=flagAttachment(12,7,yaw);assert.ok(Math.abs(Math.hypot(flag.x-.4*Math.cos(yaw)-12,flag.z+.4*Math.sin(yaw)-7)-.01)<1e-9);}
+const gable={...eaveFixture,eave_y:1,roof:{ridge:[2,2,1,0],dmax:2,slope:.8}};
+assert.ok(cafeEaveRadius({x:-1.5,z:2,y:0},[gable],1.42)<1.42);
+assert.ok(cafeEaveRadius({x:2,z:-3,y:0},[eaveFixture],3)<3);
 console.log('CIVITA-EAVE-AND-FLAG-OK');

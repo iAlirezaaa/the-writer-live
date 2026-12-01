@@ -278,6 +278,20 @@ export function ridgeInteriorIntervals(ring,ridge){
  return out;
 }
 
+/* Split a gable edge at the ridge so rendered overhang and clearance follow the roof. */
+export function roofEdgeSegments(roof,eave,a,b){
+ const [cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx;
+ const sa=(a[0]-cx)*nx+(a[1]-cz)*nz,sb=(b[0]-cx)*nx+(b[1]-cz)*nz;
+ const cuts=[0];if(sa*sb<0)cuts.push(sa/(sa-sb));cuts.push(1);
+ const len=Math.hypot(b[0]-a[0],b[1]-a[1]),out=[];
+ const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+ for(let i=1;i<cuts.length;i++){
+  const lo=cuts[i-1],hi=cuts[i],p=at(lo),q=at(hi);
+  out.push({p,q,hp:roofHeightAt(roof,eave,...p),hq:roofHeightAt(roof,eave,...q),u0:lo*len/1.6,u1:hi*len/1.6});
+ }
+ return out;
+}
+
 /* Tile overhang, ridge, cornice, chimneys and downpipes. Forms from photographs; none of this is surveyed. */
 function addRoofDetail(roofs,trim,v,roof,extras){
  if(v.height_m<2.2)return;
@@ -286,11 +300,13 @@ function addRoofDetail(roofs,trim,v,roof,extras){
  ring.forEach((a,i)=>{
   const b=ring[(i+1)%ring.length],len=Math.hypot(b[0]-a[0],b[1]-a[1]),[ox,oz,cover]=v.walls[i];
   if(len<.4||cover!=null)return;
-  const ha=roofHeightAt(roof,v.eave_y,a[0],a[1]),hb=roofHeightAt(roof,v.eave_y,b[0],b[1]),o=.42,drop=.07,u=len/1.6;
-  const A=[a[0],ha+.05,a[1]],B=[b[0],hb+.05,b[1]],C=[b[0]+ox*o,hb-drop,b[1]+oz*o],D=[a[0]+ox*o,ha-drop,a[1]+oz*o];
-  roofs.quad(A,B,C,D,[0,0],[u,0],[u,.26],[0,.26]);
-  // A moulded course under the eave, and string courses on the big palaces.
-  if(Math.abs(ha-hb)<.05&&len>2){
+  const segments=roofEdgeSegments(roof,v.eave_y,a,b),o=.42,drop=.07;
+   for(const {p,q,hp,hq,u0,u1} of segments){
+    const A=[p[0],hp+.05,p[1]],B=[q[0],hq+.05,q[1]],C=[q[0]+ox*o,hq-drop,q[1]+oz*o],D=[p[0]+ox*o,hp-drop,p[1]+oz*o];
+    roofs.quad(A,B,C,D,[u0,0],[u1,0],[u1,.26],[u0,.26]);
+   }
+   const heights=segments.flatMap(({hp,hq})=>[hp,hq]);
+   if(Math.max(...heights)-Math.min(...heights)<.05&&len>2){
    const band=(y,h,out)=>{const P=[a[0]+ox*out,y,a[1]+oz*out],Q=[b[0]+ox*out,y,b[1]+oz*out],R=[b[0]+ox*out,y+h,b[1]+oz*out],S=[a[0]+ox*out,y+h,a[1]+oz*out];trim.quad(P,Q,R,S,[0,0],[1,0],[1,1],[0,1]);trim.quad([a[0],y+h,a[1]],[b[0],y+h,b[1]],R,S,[0,0],[1,0],[1,1],[0,1]);trim.quad([a[0],y,a[1]],[b[0],y,b[1]],Q,P,[0,0],[1,0],[1,1],[0,1]);};
    band(v.eave_y-.34,.3,.14);
    if(big)for(let f=1;f*FLOOR_H<v.height_m-2;f++)band(v.base_y+f*FLOOR_H+.08,.14,.07);
