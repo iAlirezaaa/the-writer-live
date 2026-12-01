@@ -7,12 +7,12 @@ import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivit
 import {attachCivitaVectors} from './civita-osm-render.js';
 import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor093-v1';
-import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor102';
+import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor103';
 import {buildCivitaStreetFurnishing} from './civita-street-furnishing.js?v=mayor097-v2';
 import {bridgeEdges} from './civita-details.js?v=mayor102';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
-import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor084-v4';
+import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor103';
 import {buildCivitaBuildings} from './civita-buildings.js?v=mayor097-v2';
 import {buildCivitaDetails} from './civita-details.js?v=mayor102';
 
@@ -77,7 +77,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    // The OSM snapshot can arrive first with its small fallback crowd; the survey replaces it.
    removePopulation();
    populationFurnishing=furnishing;
-   const {data,heightAt}=measuredWorld;
+   const {data}=measuredWorld,heightAt=measuredWorld.surfaceHeightAt||measuredWorld.heightAt;
    const seats=furnishing.seats;
    if(walks){
      const adjusted=furnishingWalks|| (writerHome?routeAroundWriterStair(walks,writerHome,data.volumes,WRITER_STAIR_ENVELOPE):{network:walks,modifiedRoutes:0,shiftedRoutes:0});

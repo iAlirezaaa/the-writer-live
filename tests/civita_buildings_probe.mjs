@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments} from '../web/civita-buildings.js';
-import {decodeDem,createHeightSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
+import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,terrainInnerHole,terrainGeometry,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 const file=n=>new URL('../web/data/'+n,import.meta.url);
@@ -96,3 +96,25 @@ const capInside=(ring,x,z)=>{let c=false;for(let i=0,j=ring.length-1;i<ring.leng
 let supportedStrips=0;
 for(const v of data.volumes){const [cx,cz,dx,dz]=v.roof.ridge,n=Math.hypot(dx,dz);for(const [a,b] of ridgeSupportedIntervals(v.ring,v.roof.ridge)){supportedStrips++;for(let i=0;i<=20;i++)for(const w of [-.13,-.065,0,.065,.13]){const t=a+(b-a)*i/20;assert.ok(capInside(v.ring,cx+dx*t-dz/n*w,cz+dz*t+dx/n*w),'full cap support '+v.id);}}}
 assert.ok(supportedStrips>0);console.log('CIVITA-RIDGE-STRIP-SUPPORT-OK',supportedStrips);
+
+ // MAYOR-103: compare actual ray intersections to the rendered terrain sampler.
+ {
+ const inner={cols:3,rows:3,step:1,extent:[0,0,2,2],heights:new Float32Array([0,0,0,0,4,0,0,0,0])};
+ const outer={cols:5,rows:5,step:1,extent:[-1,-1,3,3],heights:new Float32Array(25).fill(-2)};
+ const surface=createTerrainSurfaceSampler(inner,outer),bilinear=createHeightSampler(inner,outer);
+ const meshes=[new THREE.Mesh(terrainGeometry(THREE,inner),new THREE.MeshBasicMaterial({side:THREE.DoubleSide})),new THREE.Mesh(terrainGeometry(THREE,outer,terrainInnerHole(inner)),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}))];
+ meshes[1].position.y=-.05;for(const m of meshes)m.updateMatrixWorld(true);
+ let n=0;
+ for(let x=-.9;x<2.95;x+=.19)for(let z=-.9;z<2.95;z+=.23){
+  const hit=new THREE.Raycaster(new THREE.Vector3(x,10,z),new THREE.Vector3(0,-1,0)).intersectObjects(meshes,false)[0];
+  assert.ok(hit&&Math.abs(hit.point.y-surface(x,z))<1e-6,'mesh contact '+x+','+z);n++;
+ }
+ assert.ok(Math.abs(surface(.5,.5)-bilinear(.5,.5))>.9);
+ assert.ok(Number.isNaN(surface(NaN,0))&&Number.isNaN(surface(4,4)));
+ assert.ok(Number.isNaN(bilinear(NaN,0)));
+ const realSurface=createTerrainSurfaceSampler(decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding));
+ let maxDelta=0,samples=0;
+ for(const v of data.volumes)for(const [x,z] of v.ring){const a=heightAt(x,z),b=realSurface(x,z);if(Number.isFinite(a)&&Number.isFinite(b)){maxDelta=Math.max(maxDelta,Math.abs(a-b));samples++;}}
+ assert.ok(samples>1000&&Number.isFinite(maxDelta));
+ console.log('CIVITA-RENDERED-SURFACE-OK',JSON.stringify({raySamples:n,realFootprintSamples:samples,maxDelta}));
+ }

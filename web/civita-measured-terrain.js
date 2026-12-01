@@ -27,7 +27,7 @@ export function decodeDem(buffer,grid,encoding){
 
 function bilinear(g,x,z){
  const u=(x-g.extent[0])/g.step,v=(z-g.extent[1])/g.step;
- if(u<0||v<0||u>g.cols-1||v>g.rows-1)return null;
+ if(!Number.isFinite(u)||!Number.isFinite(v)||u<0||v<0||u>g.cols-1||v>g.rows-1)return null;
  const i=Math.min(g.cols-2,Math.floor(u)),j=Math.min(g.rows-2,Math.floor(v)),a=u-i,b=v-j,c=g.cols,h=g.heights;
  return (1-b)*((1-a)*h[j*c+i]+a*h[j*c+i+1])+b*((1-a)*h[(j+1)*c+i]+a*h[(j+1)*c+i+1]);
 }
@@ -36,6 +36,36 @@ export function createHeightSampler(inner,outer){
  return (x,z)=>{
   const a=bilinear(inner,x,z);if(a!==null)return a;
   const b=bilinear(outer,x,z);return b!==null?b:NaN;
+ };
+}
+
+/* Rendered surface uses the b-c triangle diagonal, not bilinear interpolation.
+ * Keep source interpolation separate. Match outer mesh cutout and 5cm offset. */
+export function terrainInnerHole(inner){
+ const m=inner.step,e=inner.extent;
+ return [e[0]+m,e[1]+m,e[2]-m,e[3]-m];
+}
+function meshCellHeight(g,x,z,hole){
+ const u=(x-g.extent[0])/g.step,v=(z-g.extent[1])/g.step;
+ if(!Number.isFinite(u)||!Number.isFinite(v)||u<0||v<0||u>g.cols-1||v>g.rows-1)return NaN;
+ const i=Math.min(g.cols-2,Math.floor(u)),j=Math.min(g.rows-2,Math.floor(v));
+ let best=-Infinity;
+ for(const k of [i,i-1])for(const l of [j,j-1]){
+  if(k<0||l<0)continue;
+  const a=u-k,b=v-l;if(a<0||a>1||b<0||b>1)continue;
+  const X=g.extent[0]+k*g.step,Z=g.extent[1]+l*g.step;
+  if(hole&&X>=hole[0]&&X+g.step<=hole[2]&&Z>=hole[1]&&Z+g.step<=hole[3])continue;
+  const n=l*g.cols+k,h=g.heights,A=h[n],B=h[n+1],C=h[n+g.cols],D=h[n+g.cols+1];
+  const y=a+b<=1?A+(B-A)*a+(C-A)*b:D+(C-D)*(1-a)+(B-D)*(1-b);
+  if(Number.isFinite(y))best=Math.max(best,y);
+ }
+ return best===-Infinity?NaN:best;
+}
+export function createTerrainSurfaceSampler(inner,outer){
+ const hole=terrainInnerHole(inner);
+ return (x,z)=>{
+  const a=meshCellHeight(inner,x,z,null),b=meshCellHeight(outer,x,z,hole)-.05;
+  return Number.isFinite(a)?(Number.isFinite(b)?Math.max(a,b):a):b;
  };
 }
 
@@ -153,12 +183,11 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  }));
  const inner=decodeDem(innerBuf,data.dem.inner,data.dem.encoding);
  const outer=decodeDem(outerBuf,data.dem.outer,data.dem.encoding);
- const heightAt=createHeightSampler(inner,outer);
+ const heightAt=createHeightSampler(inner,outer),surfaceHeightAt=createTerrainSurfaceSampler(inner,outer);
  const loader=new THREE.TextureLoader();
  const layer=new THREE.Group();layer.name='civita-measured-terrain';
  layer.userData={source:CIVITA_DBT_ATTRIBUTION,measured:true,scale:'1:5000',surveyYear:2014};
- const margin=inner.step;
- const hole=[inner.extent[0]+margin,inner.extent[1]+margin,inner.extent[2]-margin,inner.extent[3]-margin];
+ const hole=terrainInnerHole(inner);
  for(const [grid,cut,name] of [[outer,hole,'outer'],[inner,null,'inner']]){
   const material=terrainMaterial(THREE,streetY);
   const mesh=new THREE.Mesh(terrainGeometry(THREE,grid,cut),material);
@@ -174,5 +203,5 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  horizon.rotation.x=-Math.PI/2;horizon.position.set(-200,-150,0);horizon.name='civita-horizon-land';layer.add(horizon);
  parent.add(layer);
  onStatus('زمین از نقشهٔ اندازه‌گیری‌شدهٔ منطقهٔ لاتزیو ساخته شد');
- return {layer,data,heightAt};
+ return {layer,data,heightAt,surfaceHeightAt};
 }

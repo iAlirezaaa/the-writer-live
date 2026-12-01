@@ -225,3 +225,21 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.ok(contact(mount,wall),'backing enters side masonry');
  console.log('CIVITA-FACADE-DEM-AND-MIRROR-MOUNT-OK');
  }
+
+ // MAYOR-103: require the aligned doorway, not merely a broad strip.
+ {
+ const offCenter=planGroundDoorFlight((x,z)=>x< -1.95?-4.1:-3.6);
+ assert.ok(offCenter.sampledClearEdgeWidthM>=1.12);
+ assert.equal(offCenter.doorWidthAligned,false);
+ assert.equal(offCenter.doorWidthEdgeVerified,false);
+ assert.equal(planGroundDoorFlight(()=>-3.6).doorWidthEdgeVerified,true);
+ const base=sec('kitchen-sink'),drain=sec('kitchen-sink-drain'),rims=section.group.children.filter(o=>o.name==='kitchen-sink-rim');
+ assert.equal(rims.length,4);
+ assert.ok(contact(base,sec('kitchen-counter-top'))&&contact(base,drain));
+ for(const rim of rims){assert.ok(contact(base,rim));assert.ok(bounds(rim).max.y>bounds(base).max.y+.05);}
+ section.group.updateMatrixWorld(true);
+ const ray=new THREE.Raycaster(new THREE.Vector3(base.position.x,0,base.position.z),new THREE.Vector3(0,-1,0));
+ assert.equal(ray.intersectObjects(rims,false).length,0);
+ assert.ok(ray.intersectObject(base,false).length>0);
+ console.log('CIVITA-DOOR-ALIGNMENT-AND-OPEN-SINK-OK');
+ }

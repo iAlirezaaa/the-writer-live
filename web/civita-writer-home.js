@@ -317,6 +317,10 @@ export function planGroundDoorFlight(groundAt,storey=STOREY){
  // Centre success is not whole-width walkability.
  const edgeSamples=Array.from({length:37},(_,i)=>{const px=x-.89+1.78*i/36;return {x:px,drop:last-groundAt(px,outerZ)};});
  const finite=edgeSamples.every(s=>Number.isFinite(s.drop));
+ // A wide strip on the downhill side does not by itself align with the centred doorway.
+ const doorSamples=[x-DOOR_W/2,...edgeSamples.filter(s=>Math.abs(s.x-x)<DOOR_W/2).map(s=>s.x),x+DOOR_W/2]
+  .map(px=>last-groundAt(px,outerZ));
+ const alignedDoorWidth=doorSamples.every(d=>Number.isFinite(d)&&d>=-1e-8&&d<=.19+1e-8);
  const minEdgeDrop=finite?Math.min(...edgeSamples.map(s=>s.drop)):null,maxEdgeDrop=finite?Math.max(...edgeSamples.map(s=>s.drop)):null;
  const fullWidthVerified=terrainVerified&&finite&&minEdgeDrop>=-1e-8&&maxEdgeDrop<=.19+1e-8;
  // Evaluate contiguous clear width on the real edge, without flattening the DEM or treating a narrow slot as a safe route.
@@ -326,7 +330,7 @@ export function planGroundDoorFlight(groundAt,storey=STOREY){
   current=acceptable(edgeSamples[i-1])&&acceptable(edgeSamples[i])?current+edgeSamples[i].x-edgeSamples[i-1].x:0;
   maxApproachWidthM=Math.max(maxApproachWidthM,current);
  }
- return {steps,outerZ,outerGround,terrainVerified,fullWidthVerified,minEdgeDrop,maxEdgeDrop,centerDrop:last-outerGround[1],crossSlopeM:Math.max(...outerGround)-Math.min(...outerGround),sampledClearEdgeWidthM:maxApproachWidthM,doorWidthEdgeVerified:terrainVerified&&finite&&maxApproachWidthM>=DOOR_W-1e-8};
+ return {steps,outerZ,outerGround,terrainVerified,fullWidthVerified,minEdgeDrop,maxEdgeDrop,centerDrop:last-outerGround[1],crossSlopeM:Math.max(...outerGround)-Math.min(...outerGround),sampledClearEdgeWidthM:maxApproachWidthM,doorWidthAligned:alignedDoorWidth,doorWidthEdgeVerified:terrainVerified&&finite&&alignedDoorWidth};
 }
 
 /* The house opened along its street wall, inside its own surveyed walls and under its own roof. */
@@ -405,7 +409,14 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  const counterLeft=cx-.85,counterRight=cx+.52-.28-.025,counterW=counterRight-counterLeft,counterX=(counterRight+counterLeft)/2;
  b.stone(counterW,.9,.6,counterX,y0+.45,-2.55,'kitchen-counter');
  b.box(counterW+.025,.07,.66,K.peperino,counterX-.0125,y0+.93,-2.55,'kitchen-counter-top');
- b.box(.5,.05,.38,K.ceramic,cx-.42,y0+.96,-2.55,'kitchen-sink');
+ // Open, shallow ceramic basin above uncut stone worktop; interpretive, not measured.
+ const sinkX=cx-.42,sinkZ=-2.55,sinkW=.5,sinkD=.38,rim=.035;
+ b.box(sinkW,.025,sinkD,K.ceramic,sinkX,y0+.9705,sinkZ,'kitchen-sink');
+ for(const s of [-1,1]){
+  b.box(rim,.075,sinkD,K.ceramic,sinkX+s*(sinkW-rim)/2,y0+1.015,sinkZ,'kitchen-sink-rim');
+  b.box(sinkW-2*rim,.075,rim,K.ceramic,sinkX,y0+1.015,sinkZ+s*(sinkD-rim)/2,'kitchen-sink-rim');
+ }
+ b.cyl(.025,.025,.006,K.iron,sinkX,y0+.984,sinkZ,'kitchen-sink-drain');
  b.cyl(.02,.02,.26,K.copper,cx-.42,y0+1.085,-2.72,'kitchen-tap');
  b.cyl(.018,.018,.18,K.copper,cx-.42,y0+1.2,-2.64,'kitchen-tap-spout').rotation.x=Math.PI/2;
  b.cyl(.018,.018,.065,K.copper,cx-.42,y0+1.175,-2.55,'kitchen-tap-nozzle');
