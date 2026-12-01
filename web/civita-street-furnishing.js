@@ -152,7 +152,17 @@ function batch(THREE,geometry,material,items,name,{shadow=true,color=null}={}){
  mesh.frustumCulled=false;mesh.castShadow=shadow;mesh.receiveShadow=true;mesh.name=name;return mesh;
 }
 
-export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[],windows=[],passages=[],walkNetwork=null}={}){
+// Ground-contact fixtures keep their visible height above the highest sampled ground.
+ // Extend downward across the footprint rather than balancing on its centre.
+export function fixtureGroundSpan(surfaceHeightAt,x,z,r,visibleHeight){
+ const samples=[];
+ for(const dx of [-r,0,r])for(const dz of [-r,0,r]){
+  const h=surfaceHeightAt(x+dx,z+dz);if(!Number.isFinite(h))return null;samples.push(h);
+ }
+ const bottom=Math.min(...samples)-.025,top=Math.max(...samples)+visibleHeight;
+ return {bottom,top,y:(top+bottom)/2,sy:top-bottom};
+}
+export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[],windows=[],passages=[],walkNetwork=null,surfaceHeightAt=heightAt}={}){
  const layer=new THREE.Group();layer.name='civita-street-furnishing';
  layer.userData={interpretive:true,physicalCollider:false,namedPlacesSource:'OpenStreetMap ODbL'};
  const random=rng(7741);
@@ -180,25 +190,25 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
    const a=path.points[i],b=path.points[i+1],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!len)continue;
    const nx=-(b[1]-a[1])/len,nz=(b[0]-a[0])/len;
    while(run<len){
-    const t=run/len,side=bollards.length%2?1:-1,x=a[0]+(b[0]-a[0])*t+nx*side*3.2,z=a[1]+(b[1]-a[1])*t+nz*side*3.2,g=heightAt(x,z);
-    if(Number.isFinite(g)&&x>-75&&x<170&&!blocked(x,z,.6)&&available(x,z,.3)){bollards.push({x,y:g+.5,z});reserve(x,z,.3);}
+    const t=run/len,side=bollards.length%2?1:-1,x=a[0]+(b[0]-a[0])*t+nx*side*3.2,z=a[1]+(b[1]-a[1])*t+nz*side*3.2,span=fixtureGroundSpan(surfaceHeightAt,x,z,.2,1);
+    if(span&&x>-75&&x<170&&!blocked(x,z,.6)&&available(x,z,.3)){bollards.push({x,z,...span});reserve(x,z,.3);}
     run+=7.5;
    }
    run-=len;
   }
  }
  layer.add(batch(THREE,new THREE.CylinderGeometry(.17,.2,1,10),stone,bollards,'civita-piazza-bollards'),
-  batch(THREE,new THREE.SphereGeometry(.17,10,6,0,Math.PI*2,0,Math.PI/2),stone,bollards.map(b=>({...b,y:b.y+.5})),'civita-piazza-bollard-caps'));
+  batch(THREE,new THREE.SphereGeometry(.17,10,6,0,Math.PI*2,0,Math.PI/2),stone,bollards.map(b=>({x:b.x,z:b.z,y:b.top})),'civita-piazza-bollard-caps'));
  counts.bollards=bollards.length;
 
  // Flag poles at the church end of the piazza, with the town's coloured banners.
  const flagBase=[[-5,-6.5],[2,-3]],flagColors=[0x2f8f4e,0xc4322b,0xe7c94c,0x2f6ea8];
  const poles=[],flags=[];
  flagBase.forEach(([x,z],i)=>{
-  let spot=null;for(let r=0;r<=5&&!spot;r+=.8)for(let a=0;a<12&&!spot;a++){const px=x+Math.cos(a*.5236)*r,pz=z+Math.sin(a*.5236)*r;if(!blocked(px,pz,1.3)&&Number.isFinite(heightAt(px,pz))&&available(px,pz,.2))spot=[px,pz];}
-  if(!spot)return;const g=heightAt(...spot);reserve(...spot,.2);
-  poles.push({x:spot[0],y:g+4.2,z:spot[1],sy:8.4});
-  flags.push({...flagAttachment(spot[0],spot[1],.2),y:g+7.4,color:flagColors[i%4]});
+  let spot=null;for(let r=0;r<=5&&!spot;r+=.8)for(let a=0;a<12&&!spot;a++){const px=x+Math.cos(a*.5236)*r,pz=z+Math.sin(a*.5236)*r;if(!blocked(px,pz,1.3)&&fixtureGroundSpan(surfaceHeightAt,px,pz,.05,8.4)&&available(px,pz,.2))spot=[px,pz];}
+  if(!spot)return;const span=fixtureGroundSpan(surfaceHeightAt,...spot,.05,8.4);if(!span)return;reserve(...spot,.2);
+  poles.push({x:spot[0],z:spot[1],...span});
+  flags.push({...flagAttachment(spot[0],spot[1],.2),y:span.top-1,color:flagColors[i%4]});
  });
  const flagGeo=new THREE.PlaneGeometry(.8,1.9,8,6);{const p=flagGeo.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,Math.sin(p.getX(i)*4+p.getY(i)*1.5)*.09*Math.max(0,(p.getX(i)+.4)/.8));flagGeo.computeVertexNormals();}
  const cloth=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.85,side:THREE.DoubleSide});

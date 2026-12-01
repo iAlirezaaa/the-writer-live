@@ -5,9 +5,9 @@ import { openExplorer } from "./explorer.js?v=graph-structure-v1";
 import { initObjects, inspect, closeInspect, setTHREE } from "./objects.js?v=city-districts-20261108-v1";
 import { buildNotebook } from "./nb3d.js";
 import { initPanels } from "./panels.js";
-import { buildTown, nightLighting, STREET_Y } from "./town.js?v=city-civita-measured-20261201-v39";
+import { buildTown, nightLighting, STREET_Y } from "./town.js?v=city-civita-measured-20261201-v40";
 import {clampCivitaTarget} from "./civita-geo.mjs?v=civita-main-20261110-v1";
-import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor109";
+import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor110";
 import {buildCivitaWriterExterior} from "./civita-writer-house.js?v=civita-house-20261110-v1";
 import {loadCivitaWriterParcel} from "./civita-writer-location.js?v=civita-location-20261111-v2";
 import { createCivitaWeatherService, civitaWeatherLabel } from "./civita-environment.js?v=civita-environment-20261110-v1";
@@ -1360,7 +1360,7 @@ function rebuildWriterExterior(level=0){
   const [w,d]=writerHouseDimensions(level);
   // With the survey loaded the walls and roof are the town's own; only the street front is added.
   const exterior=writerParcelSite?.home
-    ? buildWriterFacade(THREE,writerExterior,{groundAt:writerParcelSite.home.groundAt,drop:Math.max(0,writerParcelSite.home.groundRelativeM-writerParcelSite.home.streetRelativeM)})
+    ? buildWriterFacade(THREE,writerExterior,{groundAt:writerParcelSite.home.surfaceGroundAt,drop:Math.max(0,writerParcelSite.home.groundRelativeM-writerParcelSite.home.streetRelativeM)})
     : buildCivitaWriterExterior(THREE,writerExterior,{
         roomWidth:w,roomDepth:d,streetY:STREET_Y+writerGroundOffset,parentOffsetY:writerExterior.position.y
       });
@@ -1449,7 +1449,7 @@ void Promise.all([loadCivitaWriterParcel(), town.surveyReady]).then(([parcel,sur
   // The OSM parcel gives the neighbourhood; the surveyed wing beside it gives the real walls, height and ground.
   let site=parcel;
   if(survey){
-    const home=anchorWriterHome(survey.data,survey.heightAt);
+    const home=anchorWriterHome(survey.data,survey.heightAt,survey.surfaceHeightAt||survey.heightAt);
     const sx=Math.sin(home.yawRadians),cx=Math.cos(home.yawRadians);
     site={...parcel,x:home.x,z:home.z,yawRadians:home.yawRadians,groundRelativeM:home.groundRelativeM,home};
     const local=(x,y,z)=>[home.x+x*cx+z*sx,STREET_Y+home.groundRelativeM+3.2+y,home.z-x*sx+z*cx];

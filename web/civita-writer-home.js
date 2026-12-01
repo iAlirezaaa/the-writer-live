@@ -26,7 +26,7 @@ const CHIMNEY=[-2.3,-.2],WINDOWS={upper:[1.05,.95],kitchen:[2.55,1.5]};
 export const FOOTING_DEPTH=4.2;
 
 /* Picks the street wall of the surveyed wing and returns the placement of the 6x6 room behind it. */
-export function anchorWriterHome(data,heightAt){
+export function anchorWriterHome(data,heightAt,surfaceHeightAt=heightAt){
  const volume=data?.volumes?.find(v=>String(v.id).endsWith(WRITER_HOME_VOLUME_SUFFIX));
  if(!volume)throw new Error('Surveyed writer building missing');
  let edge=null;
@@ -48,6 +48,8 @@ export function anchorWriterHome(data,heightAt){
  return {volumeId:volume.id,x,z,yawRadians:yaw,groundRelativeM:base,streetRelativeM:street,chimneyY,
   // Ground under a local point, in the local frame (upper floor = 0).
   groundAt:(lx,lz)=>heightAt(...world(lx,lz))-base-STOREY,
+  // The source datum anchors the protected room; the rendered mesh controls exterior contacts.
+  surfaceGroundAt:(lx,lz)=>surfaceHeightAt(...world(lx,lz))-base-STOREY,
   roofAt:(lx,lz)=>roofHeightAt(resolveRoof(volume),volume.eave_y,...world(lx,lz))-base-STOREY,
   facade:{a:edge.a,b:edge.b,lengthM:edge.len,ox:edge.ox,oz:edge.oz},eaveRelativeM:volume.eave_y,baseRelativeM:volume.base_y,heightM:volume.height_m,
   roof:volume.roof,world,measuredVolume:true,houseIdentityVerified:false};

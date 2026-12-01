@@ -317,3 +317,25 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.ok(Math.abs(bb.min.y-sec('ground-bath-tile-floor').position.y)<.005,'WC foot on tile');
  console.log('CIVITA-HOLLOW-WC-OK');
 }
+
+ // MAYOR-110: rendered ground drives the real exterior without moving the authored floor.
+{
+ const surface=createTerrainSurfaceSampler(decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding));
+ const rendered=anchorWriterHome(data,heightAt,surface);
+ assert.equal(rendered.groundRelativeM,home.groundRelativeM);
+ assert.equal(rendered.yawRadians,home.yawRadians);
+ const built=buildWriterFacade(THREE,new THREE.Group(),{groundAt:rendered.surfaceGroundAt,drop:home.groundRelativeM-home.streetRelativeM});
+ const plan=planGroundDoorFlight(rendered.surfaceGroundAt);
+ assert.deepEqual(built.group.userData.groundDoorFlight.steps,plan.steps);
+ assert.equal(built.group.userData.groundDoorFlight.renderUsesFallback,false);
+ assert.equal(plan.fullWidthVerified,false,'cross-grade remains unresolved');
+ const steps=built.group.children.filter(o=>o.name==='profferlo-tread');
+ const foot=rendered.surfaceGroundAt(4.45,3.8),rise=-foot/steps.length;
+ assert.ok(Math.abs(bounds(steps[0]).max.y-(foot+rise))<1e-6);
+ const fake=anchorWriterHome(data,heightAt,()=>NaN);
+ assert.equal(fake.groundRelativeM,home.groundRelativeM);
+ assert.ok(Number.isNaN(fake.surfaceGroundAt(0,0)));
+ assert.equal(planGroundDoorFlight(fake.surfaceGroundAt).terrainVerified,false);
+ assert.match(world,/groundAt:writerParcelSite\.home\.surfaceGroundAt/);
+ console.log('CIVITA-HOUSE-RENDERED-GROUND-OK',JSON.stringify({steps:plan.steps.length,outerZ:plan.outerZ,crossGrade:plan.crossSlopeM,stairTreads:steps.length}));
+}

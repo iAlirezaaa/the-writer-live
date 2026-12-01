@@ -7,8 +7,8 @@ import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivit
 import {attachCivitaVectors} from './civita-osm-render.js';
 import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor104';
-import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor109';
-import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-furnishing.js?v=mayor097-v2';
+import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor110';
+import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-furnishing.js?v=mayor110';
 import {bridgeEdges} from './civita-details.js?v=mayor107';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
@@ -112,7 +112,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      const [odx,odz]=walks?.osm_offset||[0,0],source=measuredWorld.data;
      const aligned={...source,places:source.places.map(p=>({...p,x:p.x+odx,z:p.z+odz})),paths:source.paths.map(p=>({...p,points:p.points.map(q=>[q[0]+odx,q[1]+odz,...q.slice(2)])}))};
      furnishingWalks=walks?(writerHome?routeAroundWriterStair(walks,writerHome,source.volumes,WRITER_STAIR_ENVELOPE):{network:walks,modifiedRoutes:0,shiftedRoutes:0}):null;
-     furnishing=buildCivitaStreetFurnishing(THREE,measuredLayer,aligned,measuredWorld.heightAt,{doors:buildingModel.doors,windows:buildingModel.windows,passages:walks?.passages||[],walkNetwork:furnishingWalks?.network});
+     furnishing=buildCivitaStreetFurnishing(THREE,measuredLayer,aligned,measuredWorld.heightAt,{doors:buildingModel.doors,windows:buildingModel.windows,passages:walks?.passages||[],walkNetwork:furnishingWalks?.network,surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt});
      group.userData.cityBuild.furnishingCounts=furnishing.counts;
    }catch(error){furnishing=null;group.userData.cityBuild.furnishingStatus='failed: '+String(error.message).slice(0,100);}
    try{

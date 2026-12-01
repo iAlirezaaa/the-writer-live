@@ -2,7 +2,7 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
-import {routeClearanceIndex,buildCivitaStreetFurnishing,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,buildCivitaStreetFurnishing,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan} from '../web/civita-street-furnishing.js';
 import {buildCivitaDetails} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
@@ -70,7 +70,7 @@ assert.ok(Math.abs(obstacleLateralRoom(0,0,3,[{x:2,z:0,r:.5}])-1.15)<1e-9);
 assert.equal(obstacleLateralRoom(0,0,3,[{x:.2,z:0,r:.5}]),0);
 const furnitureModel=buildCivitaBuildings(THREE,new THREE.Group(),data,heightAt,{home,passages:walks.passages||[]});
 const [odx,odz]=walks.osm_offset,aligned={...data,places:data.places.map(q=>({...q,x:q.x+odx,z:q.z+odz})),paths:data.paths.map(q=>({...q,points:q.points.map(v=>[v[0]+odx,v[1]+odz,...v.slice(2)])}))};
-const installed=buildCivitaStreetFurnishing(THREE,new THREE.Group(),aligned,heightAt,{doors:furnitureModel.doors,windows:furnitureModel.windows,passages:walks.passages||[],walkNetwork:adjusted.network});
+const installed=buildCivitaStreetFurnishing(THREE,new THREE.Group(),aligned,heightAt,{doors:furnitureModel.doors,windows:furnitureModel.windows,passages:walks.passages||[],walkNetwork:adjusted.network,surfaceHeightAt});
 const routeClear=routeClearanceIndex(adjusted.network);
 const segments=adjusted.network.routes.flatMap(q=>q.points.slice(1).map((b,i)=>[q.points[i],b]));
 assert.ok(installed.terraces.length>0);
@@ -131,3 +131,25 @@ assert.ok(installed.terraces.length>=5,'do not regress the prior installed terra
 console.log('CIVITA-DYNAMIC-FURNITURE-OK',JSON.stringify({movingSamples,standingSamples,minClearance,candidates,fullScans,terraces:installed.terraces.map(t=>({name:t.name,compact:t.compact,yaw:t.yaw,displacementM:t.displacementM}))}));
 
 console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>({name:t.name,footprintRadius:cafeCanopyRadius(t.x,t.z,aligned.volumes),eaveRadius:t.canopyRadius}))));
+
+ // MAYOR-110: fixture base reaches all sampled rendered ground corners, top stays level.
+{
+ const synthetic=(x,z)=>.2*x-.1*z;
+ const span=fixtureGroundSpan(synthetic,0,0,.2,1);
+ assert.ok(Math.abs(span.bottom-(-.085))<1e-9);
+ assert.ok(Math.abs(span.top-1.06)<1e-9);
+ assert.equal(fixtureGroundSpan((x,z)=>x>0?NaN:0,0,0,.2,1),null);
+ const matrix=new THREE.Matrix4(),position=new THREE.Vector3(),rotation=new THREE.Quaternion(),scale=new THREE.Vector3();
+ let contacts=0;
+ for(const [name,r,h] of [['civita-piazza-bollards',.2,1],['civita-flag-poles',.05,8.4]]){
+  const mesh=installed.layer.getObjectByName(name);assert.ok(mesh);
+  for(let i=0;i<mesh.count;i++){
+   mesh.getMatrixAt(i,matrix);matrix.decompose(position,rotation,scale);
+   const s=fixtureGroundSpan(surfaceHeightAt,position.x,position.z,r,h);
+   assert.ok(s);assert.ok(Math.abs(position.y-scale.y/2-s.bottom)<1e-4);
+   assert.ok(Math.abs(position.y+scale.y/2-s.top)<1e-4);contacts++;
+  }
+ }
+ assert.ok(contacts>0);
+ console.log('CIVITA-RENDERED-FIXTURE-BASES-OK',contacts);
+}
