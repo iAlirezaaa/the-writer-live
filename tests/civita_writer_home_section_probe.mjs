@@ -339,3 +339,19 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.match(world,/groundAt:writerParcelSite\.home\.surfaceGroundAt/);
  console.log('CIVITA-HOUSE-RENDERED-GROUND-OK',JSON.stringify({steps:plan.steps.length,outerZ:plan.outerZ,crossGrade:plan.crossSlopeM,stairTreads:steps.length}));
 }
+
+ // MAYOR-111: fixtures attach to the ceiling and retain the existing light positions.
+{
+ const groups=['ground-light-canopy','ground-light-stem','ground-light-shade','ground-light-cap'].map(n=>section.group.children.filter(o=>o.name===n));
+ for(const list of groups)assert.equal(list.length,3);
+ const ceiling=section.group.getObjectByName('ground-ceiling-tiles').position.y;
+ for(let i=0;i<3;i++){
+  const [canopy,stem,shade,cap]=groups.map(g=>bounds(g[i]));
+  assert.ok(Math.abs(canopy.max.y-ceiling)<1e-6);
+  assert.ok(stem.max.y>=canopy.min.y&&stem.min.y<=cap.max.y);
+  assert.ok(cap.min.y<=shade.max.y&&cap.max.y>=shade.max.y);
+  const l=section.group.children.find(o=>o.isPointLight&&Math.abs(o.position.x-groups[2][i].position.x)<1e-8&&Math.abs(o.position.z-groups[2][i].position.z)<1e-8);
+  assert.ok(l&&Math.abs(shade.min.y-l.position.y-.03)<1e-6);
+ }
+ console.log('CIVITA-GROUND-LIGHTS-CONTACT-OK',3);
+}

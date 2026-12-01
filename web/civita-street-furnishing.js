@@ -162,6 +162,20 @@ export function fixtureGroundSpan(surfaceHeightAt,x,z,r,visibleHeight){
  const bottom=Math.min(...samples)-.025,top=Math.max(...samples)+visibleHeight;
  return {bottom,top,y:(top+bottom)/2,sy:top-bottom};
 }
+// Keep the door-derived top and plan; only extend the support downward.
+// Missing coverage and buried treads are explicitly not walkability evidence.
+export function stoopGroundSupport(surfaceHeightAt,{x,z,y,yaw=0,sx,sy,sz}){
+ const top=y+sy/2,originalBottom=y-sy/2,c=Math.cos(yaw),s=Math.sin(yaw);
+ const samples=[];
+ for(let i=0;i<=4;i++)for(let j=0;j<=2;j++){
+  const dx=sx*(i/4-.5),dz=sz*(j/2-.5);
+  const ground=surfaceHeightAt(x+c*dx+s*dz,z-s*dx+c*dz);
+  if(Number.isFinite(ground))samples.push(ground);
+ }
+ const bottom=samples.length?Math.min(originalBottom,Math.min(...samples)-.025):originalBottom;
+ return {y:(top+bottom)/2,sy:top-bottom,top,bottom,covered:samples.length===15,
+  validSamples:samples.length,buried:samples.some(g=>g>top+1e-8)};
+}
 export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[],windows=[],passages=[],walkNetwork=null,surfaceHeightAt=heightAt}={}){
  const layer=new THREE.Group();layer.name='civita-street-furnishing';
  layer.userData={interpretive:true,physicalCollider:false,namedPlacesSource:'OpenStreetMap ODbL'};
@@ -282,8 +296,16 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
   const footprints=[0,1,2].map(i=>{const out=.5+i*.32;return {x:d.x+Math.sin(d.yaw)*out,z:d.z+Math.cos(d.yaw)*out,r:Math.hypot((1.5+i*.2)/2,.17)};});
   if(!footprints.every(o=>available(o.x,o.z,o.r)))return false;reserved.push(...footprints);return true;
  });
- const treads=[];
- stoopDoors.forEach(d=>{for(let i=0;i<3;i++){const out=.5+i*.32;treads.push({x:d.x+Math.sin(d.yaw)*out,y:d.y-.08-i*.13,z:d.z+Math.cos(d.yaw)*out,yaw:d.yaw,sx:1.5+i*.2,sy:.14,sz:.34});}});
+ const treads=[];let extended=0,missing=0,buried=0;
+ stoopDoors.forEach(d=>{for(let i=0;i<3;i++){
+  const out=.5+i*.32,old={x:d.x+Math.sin(d.yaw)*out,y:d.y-.08-i*.13,z:d.z+Math.cos(d.yaw)*out,yaw:d.yaw,sx:1.5+i*.2,sy:.14,sz:.34};
+  const support=stoopGroundSupport(surfaceHeightAt,old);
+  if(support.sy>old.sy+1e-8)extended++;
+  if(!support.covered)missing++;
+  if(support.buried)buried++;
+  treads.push({...old,...support});
+ }});
+ counts.stoopTreadsExtended=extended;counts.stoopTreadsUnverified=missing;counts.stoopTreadsBuried=buried;
  layer.add(batch(THREE,new THREE.BoxGeometry(1,1,1),darkStone,treads,'civita-door-stoops'));
  counts.stoops=stoopDoors.length;
 

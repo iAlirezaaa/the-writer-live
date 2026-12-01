@@ -488,6 +488,16 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  washbasin(bx-.45,.74,bz+.2,.18,.12,'upper-basin');b.cyl(.05,.08,.76,K.ceramic,bx-.45,.38,bz+.2,'upper-basin-pedestal');
  basinTap(bx-.45,.86,bz+.2,'upper-basin-tap',.18);
  b.box(.14,.035,.045,K.copper,bx+.75,.8,bz+.45,'upper-shower-bracket');
+ // Interpretive luminaires at existing ground-floor light locations.
+ // Keep existing photometry and the protected upper study unchanged.
+ for(const [x,y,z] of [[-1.5,y0+2.5,.8],[1,y0+2.4,-.3],[2.45,y0+2.3,1.9]]){
+  const ceiling=-.273,shadeTop=y+.21,stemBottom=shadeTop-.005,stemTop=ceiling-.045;
+  b.cyl(.085,.085,.05,K.iron,x,ceiling-.025,z,'ground-light-canopy');
+  b.cyl(.012,.012,stemTop-stemBottom,K.iron,x,(stemTop+stemBottom)/2,z,'ground-light-stem');
+  const shade=new THREE.Mesh(new THREE.CylinderGeometry(.045,.135,.18,20,1,true),K.copper);
+  shade.name='ground-light-shade';shade.position.set(x,y+.12,z);shade.castShadow=shade.receiveShadow=true;g.add(shade);
+  b.cyl(.045,.045,.015,K.iron,x,shadeTop-.005,z,'ground-light-cap');
+ }
  for(const [x,y,z,i] of [[-1.5,y0+2.5,.8,6],[1,y0+2.4,-.3,5],[2.45,y0+2.3,1.9,2],[-1.5,y0+1.7,-2.2,2.5]]){
   const l=new THREE.PointLight(0xffc48a,i,7,1.8);l.position.set(x,y,z);l.castShadow=false;g.add(l);
  }

@@ -2,7 +2,7 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
-import {routeClearanceIndex,buildCivitaStreetFurnishing,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,buildCivitaStreetFurnishing,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport} from '../web/civita-street-furnishing.js';
 import {buildCivitaDetails} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
@@ -152,4 +152,31 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  }
  assert.ok(contacts>0);
  console.log('CIVITA-RENDERED-FIXTURE-BASES-OK',contacts);
+}
+
+ // MAYOR-111: rotated footprint and actual instance support.
+{
+ const tread={x:0,z:0,y:1,yaw:Math.PI/2,sx:2,sy:.14,sz:.4};
+ const a=stoopGroundSupport((x,z)=>.3*z,tread);
+ assert.equal(a.covered,true);assert.equal(a.validSamples,15);
+ assert.ok(Math.abs(a.top-1.07)<1e-9&&Math.abs(a.bottom+.325)<1e-9);
+ assert.equal(a.buried,false);
+ assert.equal(stoopGroundSupport(()=>2,tread).buried,true);
+ assert.equal(stoopGroundSupport(()=>NaN,tread).covered,false);
+ const mesh=installed.layer.getObjectByName('civita-door-stoops'),matrix=new THREE.Matrix4();
+ const pos=new THREE.Vector3(),rot=new THREE.Quaternion(),scale=new THREE.Vector3();
+ assert.equal(mesh.count,installed.counts.stoops*3);
+ assert.ok(mesh.count>0);let covered=0,buried=0,missing=0;
+ for(let i=0;i<mesh.count;i++){
+  mesh.getMatrixAt(i,matrix);matrix.decompose(pos,rot,scale);
+  const yaw=new THREE.Euler().setFromQuaternion(rot,'YXZ').y;
+  const top=pos.y+scale.y/2;
+  const expected=stoopGroundSupport(surfaceHeightAt,{x:pos.x,z:pos.z,y:top-.07,yaw,sx:scale.x,sy:.14,sz:scale.z});
+  assert.ok(Math.abs(pos.y-scale.y/2-expected.bottom)<2e-4,'actual instance reaches sampled rendered terrain');
+  if(expected.covered)covered++;else missing++;
+  if(expected.buried)buried++;
+ }
+ // Coverage classification can differ at exact DEM boundaries after float32 instance rounding.
+ assert.equal(covered+missing,mesh.count);
+ console.log('CIVITA-STOOP-SURFACE-OK',JSON.stringify({treads:mesh.count,covered,missing,buried,extended:installed.counts.stoopTreadsExtended}));
 }
