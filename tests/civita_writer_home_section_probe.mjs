@@ -152,3 +152,10 @@ console.log('CIVITA-KITCHEN-SUPPORT-OK',brackets.length,jars.length);
 const plinth=fac('door-pot-plinth'),pot=fac('door-pot');assert.ok(plinth&&pot&&contact(plinth,pot));
 const pb=bounds(plinth);for(const dx of [-.2,0,.2])for(const dz of [-.2,0,.2]){const y=home.groundAt(plinth.position.x+dx,plinth.position.z+dz);assert.ok(pb.min.y<=y+1e-6&&pb.max.y>=y-1e-6);}
 console.log('CIVITA-PLANTER-PLINTH-OK');
+
+// MAYOR-097: actual mesh contact for the kitchen rail and cellar vessels.
+const rail=sec('kitchen-rail'),railBrackets=section.group.children.filter(o=>o.name==='kitchen-rail-bracket');
+assert.equal(railBrackets.length,2);for(const bracket of railBrackets){assert.ok(contact(bracket,rail));assert.ok(contact(bracket,rock));}
+const bottles=section.group.children.filter(o=>o.name==='cantina-demijohn');assert.equal(bottles.length,3);
+for(const bottle of bottles){assert.ok(bounds(bottle).min.y<=stoneFloor.position.y+1e-6);const neck=section.group.children.find(o=>o.name==='cantina-demijohn-neck'&&Math.abs(o.position.x-bottle.position.x)<1e-8);assert.ok(neck&&contact(bottle,neck));}
+console.log('CIVITA-RAIL-AND-CELLAR-CONTACT-OK');

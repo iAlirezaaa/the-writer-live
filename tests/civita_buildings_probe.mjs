@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,ridgeInteriorIntervals,roofEdgeSegments} from '../web/civita-buildings.js';
+import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
@@ -88,3 +88,11 @@ assert.equal(homed.homeLayer.getObjectByName('civita-chimneys').count,0,'the hou
 assert.ok(homed.homeLayer.getObjectByName('civita-window-lintels'),'home windows sit in the home layer');
 assert.equal(model.layer.userData.heightsMeasured,true);assert.equal(model.layer.userData.roofsAndOpeningsInterpretive,true);
 console.log('CIVITA-BUILDINGS-OK',JSON.stringify(model.counts));
+
+// MAYOR-097: full-width cap support, including an off-centre courtyard notch.
+const notch=[[0,0],[6,0],[6,6],[3.2,6],[3.2,3.05],[2.8,3.05],[2.8,6],[0,6]];
+assert.equal(ridgeSupportedIntervals(notch,[0,3,1,0]).length,2);
+const capInside=(ring,x,z)=>{let c=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c;}return c};
+let supportedStrips=0;
+for(const v of data.volumes){const [cx,cz,dx,dz]=v.roof.ridge,n=Math.hypot(dx,dz);for(const [a,b] of ridgeSupportedIntervals(v.ring,v.roof.ridge)){supportedStrips++;for(let i=0;i<=20;i++)for(const w of [-.13,-.065,0,.065,.13]){const t=a+(b-a)*i/20;assert.ok(capInside(v.ring,cx+dx*t-dz/n*w,cz+dz*t+dx/n*w),'full cap support '+v.id);}}}
+assert.ok(supportedStrips>0);console.log('CIVITA-RIDGE-STRIP-SUPPORT-OK',supportedStrips);

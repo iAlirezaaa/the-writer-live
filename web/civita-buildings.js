@@ -278,6 +278,25 @@ export function ridgeInteriorIntervals(ring,ridge){
  return out;
 }
 
+/* Full-width supported cap intervals; conservative near irregular gables and courtyard notches. */
+export function ridgeSupportedIntervals(ring,ridge,halfWidth=.13){
+ const [cx,cz,dx,dz]=ridge,norm=Math.hypot(dx,dz);
+ if(!Number.isFinite(norm)||norm<1e-8||!Number.isFinite(halfWidth)||halfWidth<=0)return [];
+ const eps=.005/norm;
+ const local=ring.map(([x,z])=>[((x-cx)*dx+(z-cz)*dz)/(norm*norm),((z-cz)*dx-(x-cx)*dz)/norm]);
+ let intervals=ridgeInteriorIntervals(ring,ridge);
+ // Subtract every boundary fragment's projection inside the full cap strip.
+ for(let i=0;i<local.length;i++){
+  const [a,s]=local[i],[b,u]=local[(i+1)%local.length],d=u-s;
+  let l=0,h=1;
+  if(Math.abs(d)<1e-10){if(Math.abs(s)>halfWidth+1e-9)continue;}
+  else{const v=(-halfWidth-s)/d,w=(halfWidth-s)/d;l=Math.max(0,Math.min(v,w));h=Math.min(1,Math.max(v,w));if(l>h)continue;}
+  const p=a+(b-a)*l,q=a+(b-a)*h,lo=Math.min(p,q)-eps,hi=Math.max(p,q)+eps;
+  intervals=intervals.flatMap(([x,y])=>hi<=x||lo>=y?[[x,y]]:[[x,Math.min(y,lo)],[Math.max(x,hi),y]].filter(([m,n])=>n-m>1e-8));
+ }
+ return intervals;
+}
+
 /* Split a gable edge at the ridge so rendered overhang and clearance follow the roof. */
 export function roofEdgeSegments(roof,eave,a,b){
  const [cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx;
@@ -315,11 +334,12 @@ function addRoofDetail(roofs,trim,v,roof,extras){
  });
  // Ridge cap along the part of the ridge over this footprint.
  const along=ring.map(p=>(p[0]-cx)*dx+(p[1]-cz)*dz),t0=Math.min(...along),t1=Math.max(...along),top=v.eave_y+roof.slope*roof.dmax+.04;
- for(const [lo,hi] of ridgeInteriorIntervals(ring,roof.ridge)){
+ for(const [lo,hi] of ridgeSupportedIntervals(ring,roof.ridge)){
   if(hi-lo<=1)continue;
   const P=t=>[cx+dx*t,cz+dz*t],a=P(lo),b=P(hi),w=.13,u=(hi-lo)/1.6;
-  roofs.quad([a[0]+nx*w,top-.05,a[1]+nz*w],[b[0]+nx*w,top-.05,b[1]+nz*w],[b[0],top+.09,b[1]],[a[0],top+.09,a[1]],[0,.3],[u,.3],[u,.42],[0,.42]);
-  roofs.quad([a[0],top+.09,a[1]],[b[0],top+.09,b[1]],[b[0]-nx*w,top-.05,b[1]-nz*w],[a[0]-nx*w,top-.05,a[1]-nz*w],[0,.42],[u,.42],[u,.3],[0,.3]);
+  const lip=top-roof.slope*w-.005; // 5mm overlap with modeled tile surface.
+  roofs.quad([a[0]+nx*w,lip,a[1]+nz*w],[b[0]+nx*w,lip,b[1]+nz*w],[b[0],top+.09,b[1]],[a[0],top+.09,a[1]],[0,.3],[u,.3],[u,.42],[0,.42]);
+  roofs.quad([a[0],top+.09,a[1]],[b[0],top+.09,b[1]],[b[0]-nx*w,lip,b[1]-nz*w],[a[0]-nx*w,lip,a[1]-nz*w],[0,.42],[u,.42],[u,.3],[0,.3]);
  }
  // Chimneys, near the ridge, more on larger houses.
  if(v.area_m2>30&&v.height_m>=4.5){

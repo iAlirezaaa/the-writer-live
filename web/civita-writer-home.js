@@ -8,7 +8,7 @@
  * Local frame in both builders: upper floor at y=0, ground floor at y=-3.2, room centre at the origin, street at +z.
  * The writer, the furniture and the room's click targets are never created or changed here.
  */
-import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor096-v1';
+import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor097-v1';
 export const WRITER_HOME_VOLUME_SUFFIX='6750-253';
 export const WRITER_HOME_PLAN=Object.freeze({
  source:'https://www.civitainstitute.org/496/lo-studio.html',
@@ -357,7 +357,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
   for(const k of [-.24,.24]){const hoop=b.cyl(.355,.355,.05,K.iron,x,y0+.46,z+k,'cantina-hoop',18);hoop.rotation.x=Math.PI/2;}
   b.box(.62,.14,.16,K.chestnut,x,y0+.07,z,'cantina-chock');
  }
- for(let i=0;i<3;i++){b.cyl(.13,.17,.32,K.leafDark,-2.55+i*.34,y0+.18,-1.72,'cantina-demijohn');b.cyl(.03,.05,.14,K.leafDark,-2.55+i*.34,y0+.41,-1.72,'cantina-demijohn-neck');}
+ for(let i=0;i<3;i++){b.cyl(.13,.17,.32,K.leafDark,-2.55+i*.34,y0+.17,-1.72,'cantina-demijohn');b.cyl(.03,.05,.14,K.leafDark,-2.55+i*.34,y0+.40,-1.72,'cantina-demijohn-neck');}
  const cantinaHit=b.box(1.45,2.1,.1,new THREE.MeshBasicMaterial({visible:false}),-1.5,y0+1.05,-1.14,'cantina-target');cantinaHit.castShadow=false;
  targets.push([cantinaHit,'p-care','سردابِ سنگی: بایگانی خانه']);
  // Living room: peperino fireplace under the chimney, chairs before it.
@@ -392,6 +392,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  for(const [dx,dz] of [[-.14,-.12],[.14,-.12],[-.14,.12],[.14,.12]])b.cyl(.08,.08,.02,K.soot,cx+.52+dx,y0+.93,-2.55+dz,'kitchen-burner');
  b.cyl(.14,.12,.17,K.copper,cx+.38,y0+1.024,-2.67,'kitchen-pot');
  b.box(1.5,.03,.03,K.iron,cx,y0+2.05,-2.78,'kitchen-rail');
+ for(const s of [-1,1])b.box(.045,.045,.16,K.iron,cx+s*.68,y0+2.05,-2.84,'kitchen-rail-bracket');
  for(let i=0;i<5;i++){b.box(.012,.2,.012,K.iron,cx-.56+i*.28,y0+1.94,-2.78,'pan-hook');b.cyl(.12-i*.012,.1-i*.012,.05,K.copper,cx-.56+i*.28,y0+1.8,-2.76,'hanging-pan').rotation.x=Math.PI/2;}
  b.box(1.6,.05,.22,K.chestnut,cx,y0+2.4,-2.78,'kitchen-shelf');
  // Wall-mounted timber brackets bridge the gap to the rear masonry.
