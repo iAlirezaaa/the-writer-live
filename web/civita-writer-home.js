@@ -243,7 +243,7 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  townWindow(b,K,WINDOWS.upper[0],WINDOWS.upper[1],.92,1.5,z,'bath-window',{closed:true});
  townWindow(b,K,WINDOWS.kitchen[0],y0+WINDOWS.kitchen[1],.62,.86,z,'kitchen-window');
  // Lantern, house tile, pots on the coping and the steps.
- b.box(.05,.05,.42,K.iron,lc+1.25,y0+2.3,z+.2,'lantern-arm');b.box(.15,.26,.15,K.iron,lc+1.25,y0+2.14,z+.38,'lantern');
+ b.box(.05,.05,.42,K.iron,lc+1.25,y0+2.3,z+.2,'lantern-arm');b.box(.15,.26,.15,K.iron,lc+1.25,y0+2.14,z+.38,'lantern');b.cyl(.019,.019,.035,K.iron,lc+1.25,y0+2.273,z+.38,'lantern-hanger');
  b.box(.26,.18,.02,K.ceramic,lc+1.15,y0+1.55,z+.02,'house-number-tile');
  for(const [x,flower] of [[lx0+.5,true],[lc,false],[lx1-.5,true]]){b.cyl(.14,.1,.2,K.clay,x,1.1,z+ld-.12,'landing-pot');b.ball(.17,flower?K.geranium:K.leaf,x,1.28,z+ld-.12,'landing-plant');}
  b.cyl(.2,.15,.36,K.clay,lx1+.5,ground(lx1+.5,z+1.3)+.18,z+1.3,'door-pot');b.ball(.27,K.leafDark,lx1+.5,ground(lx1+.5,z+1.3)+.54,z+1.3,'door-plant');
@@ -374,7 +374,9 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  b.stone(counterW,.9,.6,counterX,y0+.45,-2.55,'kitchen-counter');
  b.box(counterW+.025,.07,.66,K.peperino,counterX-.0125,y0+.93,-2.55,'kitchen-counter-top');
  b.box(.5,.05,.38,K.ceramic,cx-.42,y0+.96,-2.55,'kitchen-sink');
- b.cyl(.02,.02,.26,K.copper,cx-.42,y0+1.1,-2.72,'kitchen-tap');
+ b.cyl(.02,.02,.26,K.copper,cx-.42,y0+1.085,-2.72,'kitchen-tap');
+ b.cyl(.018,.018,.18,K.copper,cx-.42,y0+1.2,-2.64,'kitchen-tap-spout').rotation.x=Math.PI/2;
+ b.cyl(.018,.018,.065,K.copper,cx-.42,y0+1.175,-2.55,'kitchen-tap-nozzle');
  b.box(.56,.9,.56,K.iron,cx+.52,y0+.46,-2.55,'kitchen-stove');
  for(const [dx,dz] of [[-.14,-.12],[.14,-.12],[-.14,.12],[.14,.12]])b.cyl(.08,.08,.02,K.soot,cx+.52+dx,y0+.93,-2.55+dz,'kitchen-burner');
  b.cyl(.14,.12,.17,K.copper,cx+.38,y0+1.03,-2.67,'kitchen-pot');
@@ -401,7 +403,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  b.box(bw-.06,.02,bd-.06,K.tileWall,bx,.02,bz,'upper-bath-floor');
  b.box(.76,.1,.76,K.ceramic,bx+.36,.06,bz+.1,'upper-shower-tray');
  b.cyl(.015,.015,1.9,K.copper,bx+.7,.98,bz+.45,'upper-shower-riser');b.box(.26,.02,.02,K.copper,bx+.58,1.92,bz+.45,'upper-shower-arm');b.cyl(.08,.1,.03,K.copper,bx+.46,1.9,bz+.45,'upper-shower-head');
- b.cyl(.18,.08,.12,K.ceramic,bx-.45,.8,bz+.2,'upper-basin');b.cyl(.05,.08,.72,K.ceramic,bx-.45,.37,bz+.2,'upper-basin-pedestal');
+ b.cyl(.18,.08,.12,K.ceramic,bx-.45,.8,bz+.2,'upper-basin');b.cyl(.05,.08,.76,K.ceramic,bx-.45,.38,bz+.2,'upper-basin-pedestal');
  for(const [x,y,z,i] of [[-1.5,y0+2.5,.8,6],[1,y0+2.4,-.3,5],[2.45,y0+2.3,1.9,2],[-1.5,y0+1.7,-2.2,2.5]]){
   const l=new THREE.PointLight(0xffc48a,i,7,1.8);l.position.set(x,y,z);l.castShadow=false;g.add(l);
  }

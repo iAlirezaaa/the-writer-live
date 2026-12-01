@@ -2,7 +2,7 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
-import {routeClearanceIndex,buildCivitaStreetFurnishing,planCafeTerrace,cafeCanopyRadius} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,buildCivitaStreetFurnishing,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius} from '../web/civita-street-furnishing.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
 import {createCivitaCrowd,prepareNetwork,routeAroundWriterStair,obstacleLateralRoom,createObstacleIndex} from '../web/civita-crowd.js';
@@ -65,7 +65,7 @@ const installed=buildCivitaStreetFurnishing(THREE,new THREE.Group(),aligned,heig
 const routeClear=routeClearanceIndex(adjusted.network);
 const segments=adjusted.network.routes.flatMap(q=>q.points.slice(1).map((b,i)=>[q.points[i],b]));
 assert.ok(installed.terraces.length>0);
-for(const t of installed.terraces){assert.equal(t.canopyRadius,cafeCanopyRadius(t.x,t.z,aligned.volumes));}
+for(const t of installed.terraces){const footprintRadius=cafeCanopyRadius(t.x,t.z,aligned.volumes);assert.equal(t.canopyRadius,cafeEaveRadius(t,aligned.volumes,footprintRadius));assert.ok(t.canopyRadius<=footprintRadius);}
 assert.equal(installed.counts.parasols+installed.counts.unshadedTerraces,installed.terraces.length);
 const parasolMesh=installed.layer.getObjectByName('civita-parasols'),parasolMatrix=new THREE.Matrix4();
 assert.equal(parasolMesh.count,installed.counts.parasols);
@@ -106,3 +106,5 @@ for(let i=0;i<=1200;i++){
 assert.ok(movingSamples>1000&&standingSamples>0);
 assert.ok(installed.terraces.length>=5,'do not regress the prior installed terrace count');
 console.log('CIVITA-DYNAMIC-FURNITURE-OK',JSON.stringify({movingSamples,standingSamples,minClearance,candidates,fullScans,terraces:installed.terraces.map(t=>({name:t.name,compact:t.compact,yaw:t.yaw,displacementM:t.displacementM}))}));
+
+console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>({name:t.name,footprintRadius:cafeCanopyRadius(t.x,t.z,aligned.volumes),eaveRadius:t.canopyRadius}))));

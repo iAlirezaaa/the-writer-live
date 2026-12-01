@@ -124,3 +124,14 @@ for(const [name,tile] of [['ground-ceiling-joist','ground-ceiling-tiles'],['uppe
  for(const m of section.group.children.filter(m=>m.name===name))assert.ok(bounds(m).max.y>=y-1e-6&&bounds(m).min.y<y);
 }
 console.log('CIVITA-HARDWARE-AND-SUPPORT-OK');
+
+// MAYOR-094: real mesh contact for new fixture joints.
+const contact=(a,b)=>bounds(a).intersectsBox(bounds(b));
+const sec=n=>section.group.getObjectByName(n),fac=n=>facade.group.getObjectByName(n);
+assert.ok(contact(sec('kitchen-tap'),sec('kitchen-counter-top')));
+assert.ok(contact(sec('kitchen-tap'),sec('kitchen-tap-spout')));
+assert.ok(contact(sec('kitchen-tap-spout'),sec('kitchen-tap-nozzle')));
+assert.ok(contact(sec('upper-basin'),sec('upper-basin-pedestal')));
+assert.ok(contact(fac('lantern-arm'),fac('lantern-hanger')));
+assert.ok(contact(fac('lantern-hanger'),fac('lantern')));
+console.log('CIVITA-HOUSE-FIXTURE-CONTACT-OK');

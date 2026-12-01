@@ -1,3 +1,4 @@
+import {resolveRoof,roofHeightAt} from './civita-buildings.js?v=mayor087-v1';
 /* MAYOR-083: the small things in reference photographs of Civita.
  * Positions of named cafes and the well come from OSM; everything else is INTERPRETIVE dressing,
  * placed only on open ground and never recorded as surveyed.
@@ -95,6 +96,47 @@ export function cafeCanopyRadius(x,z,volumes,maxRadius=1.7,margin=.08){
  // Keep tables and seats even when no useful shade fits.
  return radius>=.65?radius:0;
 }
+/* MAYOR-094: conservatively bound the generated roof/trim projection at canopy height.
+ * This is model clearance, not surveyed roof geometry. */
+export function cafeEaveRadius(layout,volumes,maxRadius=1.7,margin=.08){
+ const {x,z,y}=layout;
+ if(![x,z,y,maxRadius,margin].every(Number.isFinite)||maxRadius<0||margin<0)return 0;
+ const low=y+2.15,high=y+2.75;
+ let clearance=maxRadius+margin;
+ const limit=(ring,minY,maxY)=>{
+  if(maxY<low-margin||minY>high+margin)return;
+  let inside=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+   const a=ring[j],b=ring[i],dx=b[0]-a[0],dz=b[1]-a[1];
+   if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+   const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
+   clearance=Math.min(clearance,Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz));
+  }
+  if(inside)clearance=0;
+ };
+ for(const v of volumes){
+  if(v.height_m<2.2||!v.roof?.ridge||!v.walls||!Array.isArray(v.ring))continue;
+  const roof=resolveRoof(v);
+  for(let i=0;i<v.ring.length;i++){
+   const a=v.ring[i],b=v.ring[(i+1)%v.ring.length],wall=v.walls[i];
+   if(!wall)continue;
+   const [ox,oz,cover]=wall,len=Math.hypot(b[0]-a[0],b[1]-a[1]);
+   if(len<.4||cover!=null)continue;
+   // The rendered overhang quad in addRoofDetail uses these same endpoint heights.
+   if(Math.min(a[0],b[0])-2.3>x||Math.max(a[0],b[0])+2.3<x||Math.min(a[1],b[1])-2.3>z||Math.max(a[1],b[1])+2.3<z)continue;
+   const ha=roofHeightAt(roof,v.eave_y,...a),hb=roofHeightAt(roof,v.eave_y,...b);
+   const strip=out=>[a,b,[b[0]+ox*out,b[1]+oz*out],[a[0]+ox*out,a[1]+oz*out]];
+   limit(strip(.42),Math.min(ha,hb)-.07,Math.max(ha,hb)+.05);
+   if(Math.abs(ha-hb)<.05&&len>2){
+    limit(strip(.14),v.eave_y-.34,v.eave_y-.04);
+    if(v.height_m>=8&&v.area_m2>=110)for(let f=1;f*3.05<v.height_m-2;f++)limit(strip(.07),v.base_y+f*3.05+.08,v.base_y+f*3.05+.22);
+   }
+  }
+ }
+ const radius=Math.max(0,Math.min(maxRadius,clearance-margin));
+ return radius>=.65?radius:0;
+}
+export function flagAttachment(x,z,yaw,width=.8){const offset=width/2-.01;return {x:x+Math.cos(yaw)*offset,z:z-Math.sin(yaw)*offset,yaw};}
 export function terraceObstacles(layout){
  return [{x:layout.x,z:layout.z,r:.08},...layout.tables.map(t=>({x:t.x,z:t.z,r:.36})),...layout.chairs.map(t=>({x:t.x,z:t.z,r:.38}))];
 }
@@ -154,9 +196,9 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
   let spot=null;for(let r=0;r<=5&&!spot;r+=.8)for(let a=0;a<12&&!spot;a++){const px=x+Math.cos(a*.5236)*r,pz=z+Math.sin(a*.5236)*r;if(!blocked(px,pz,1.3)&&Number.isFinite(heightAt(px,pz))&&available(px,pz,.2))spot=[px,pz];}
   if(!spot)return;const g=heightAt(...spot);reserve(...spot,.2);
   poles.push({x:spot[0],y:g+4.2,z:spot[1],sy:8.4});
-  flags.push({x:spot[0]+.42,y:g+7.4,z:spot[1],yaw:.2,color:flagColors[i%4]});
+  flags.push({...flagAttachment(spot[0],spot[1],.2),y:g+7.4,color:flagColors[i%4]});
  });
- const flagGeo=new THREE.PlaneGeometry(.8,1.9,8,6);{const p=flagGeo.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,Math.sin(p.getX(i)*4+p.getY(i)*1.5)*.09);flagGeo.computeVertexNormals();}
+ const flagGeo=new THREE.PlaneGeometry(.8,1.9,8,6);{const p=flagGeo.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,Math.sin(p.getX(i)*4+p.getY(i)*1.5)*.09*Math.max(0,(p.getX(i)+.4)/.8));flagGeo.computeVertexNormals();}
  const cloth=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.85,side:THREE.DoubleSide});
  layer.add(batch(THREE,new THREE.CylinderGeometry(.035,.05,1,8),iron,poles,'civita-flag-poles'),
   batch(THREE,flagGeo,cloth,flags,'civita-flags',{color:it=>it.color}));
@@ -188,7 +230,7 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
    }
    if(layout)break;
   }
-  if(layout){terraces.push({name:place.name,sourceId:place.id??null,sourceX:place.x,sourceZ:place.z,displacementM:Math.hypot(layout.x-place.x,layout.z-place.z),canopyRadius:cafeCanopyRadius(layout.x,layout.z,data.volumes),...layout});reserved.push(...terraceObstacles(layout));}
+  if(layout){terraces.push({name:place.name,sourceId:place.id??null,sourceX:place.x,sourceZ:place.z,displacementM:Math.hypot(layout.x-place.x,layout.z-place.z),canopyRadius:cafeEaveRadius(layout,data.volumes,cafeCanopyRadius(layout.x,layout.z,data.volumes)),...layout});reserved.push(...terraceObstacles(layout));}
  }
  const parasols=[],parasolPoles=[],tables=[],tableLegs=[],chairs=[],chairLegs=[];
  terraces.forEach(t=>{

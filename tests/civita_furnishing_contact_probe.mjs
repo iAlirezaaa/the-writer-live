@@ -1,6 +1,6 @@
 /* MAYOR-089: unit/terrain regressions for interpretive furniture support and chimney roof contact. */
 import assert from 'node:assert/strict';
-import {planCafeTerrace,cafeParasolSupport,cafeCanopyRadius} from '../web/civita-street-furnishing.js';
+import {planCafeTerrace,cafeParasolSupport,cafeCanopyRadius,cafeEaveRadius,flagAttachment} from '../web/civita-street-furnishing.js';
 import {chimneyStackSpan,anchorWriterHome} from '../web/civita-writer-home.js';
 import {decodeDem,createHeightSampler} from '../web/civita-measured-terrain.js';
 import {readFileSync} from 'node:fs';
@@ -61,3 +61,13 @@ assert.ok(Math.abs(cafeCanopyRadius(-1,2,square)-.92)<1e-9);
 assert.ok(Math.abs(cafeCanopyRadius(-1,-1,square)-(Math.SQRT2-.08))<1e-9);
 assert.equal(cafeCanopyRadius(-3,-3,square),1.7);
 assert.equal(cafeCanopyRadius(NaN,0,square),0);
+
+// MAYOR-094: exact projected roof strip and attached flag edge.
+const eaveFixture={"ring":[[0,0],[4,0],[4,4],[0,4]],"walls":[[0,-1,null],[1,0,null],[0,1,null],[-1,0,null]],"height_m":3,"base_y":0,"eave_y":2.5,"area_m2":16,"roof":{"ridge":[2,2,1,0],"dmax":2,"slope":0.2}};
+assert.ok(Math.abs(cafeEaveRadius({x:2,z:-1.5,y:0},[eaveFixture],1.42)-1)<1e-9);
+assert.equal(cafeEaveRadius({x:2,z:-1.5,y:-5},[eaveFixture],1.42),1.42);
+assert.equal(cafeEaveRadius({x:2,z:-.7,y:0},[eaveFixture],1.42),0);
+assert.equal(cafeEaveRadius({x:2,z:-1.5,y:0},[{...eaveFixture,walls:[[0,-1,3],...eaveFixture.walls.slice(1)]}],1.42),1.42);
+for(let j=0;j<200;j++){const z=-.5-j*.015,r=cafeEaveRadius({x:2,z,y:0},[eaveFixture]),e=Math.min(1.7,Math.max(0,-z-.42-.08));assert.ok(Math.abs(r-(e>=.65?e:0))<1e-8);}
+for(let j=0;j<360;j++){const yaw=j*Math.PI/180,flag=flagAttachment(12,7,yaw);assert.ok(Math.abs(Math.hypot(flag.x-.4*Math.cos(yaw)-12,flag.z+.4*Math.sin(yaw)-7)-.01)<1e-9);}
+console.log('CIVITA-EAVE-AND-FLAG-OK');
