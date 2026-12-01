@@ -202,3 +202,21 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  }
  console.log('CIVITA-WELL-AND-STOOP-CLASSIFICATION-OK',JSON.stringify({categories,wellSupported:!!support,wellSupport: support}));
 }
+
+// MAYOR-113: installed café legs and poles must reach the rendered ground, not just the DEM interpolator.
+{
+ const m=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();
+ let contacts=0,maxSourceDelta=0;
+ for(const name of ['civita-cafe-table-legs','civita-cafe-chair-legs','civita-parasol-poles']){
+  const mesh=installed.layer.getObjectByName(name);assert.ok(mesh);
+  for(let i=0;i<mesh.count;i++){
+   mesh.getMatrixAt(i,m);m.decompose(p,q,s);
+   const h=surfaceHeightAt(p.x,p.z);
+   assert.ok(Number.isFinite(h));
+   assert.ok(Math.abs(p.y-s.y/2-(h-.015))<2e-4,name+' ground contact');
+   maxSourceDelta=Math.max(maxSourceDelta,Math.abs(h-heightAt(p.x,p.z)));contacts++;
+  }
+ }
+ assert.ok(contacts>0);
+ console.log('CIVITA-CAFE-RENDERED-CONTACT-OK',JSON.stringify({contacts,maxSourceDelta,terraces:installed.terraces.length}));
+}

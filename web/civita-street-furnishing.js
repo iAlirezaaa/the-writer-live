@@ -251,7 +251,8 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
     const x=place.x+Math.cos(a*.5236)*r,z=place.z+Math.sin(a*.5236)*r;
     if(terraces.some(t=>Math.hypot(t.x-x,t.z-z)<3.8))continue;
     for(const yaw of [0,Math.PI/2,Math.PI/4,-Math.PI/4,Math.PI]){
-     const candidate=planCafeTerrace(x,z,heightAt,blocked,{yaw,compact});
+     // Support the installed furniture on the actual rendered triangles, not the source interpolator.
+     const candidate=planCafeTerrace(x,z,surfaceHeightAt,blocked,{yaw,compact});
      if(candidate&&terraceObstacles(candidate).every(o=>available(o.x,o.z,o.r))){layout=candidate;break;}
     }
    }

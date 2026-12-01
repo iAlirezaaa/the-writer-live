@@ -370,3 +370,14 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  }
  console.log('CIVITA-CELLAR-CRADLES-OK',cradles.length);
 }
+
+// MAYOR-113: all four burners contact the stove and the pot rests on its own burner.
+{
+ const stoveTop=bounds(stove).max.y;
+ for(const burner of burners)assert.ok(Math.abs(stoveTop-bounds(burner).min.y-.005)<1e-6);
+ const pot=section.group.getObjectByName('kitchen-pot');
+ const burner=burners.find(b=>Math.hypot(b.position.x-pot.position.x,b.position.z-pot.position.z)<1e-8);
+ assert.ok(burner);
+ assert.ok(Math.abs(bounds(burner).max.y-bounds(pot).min.y-.001)<1e-6);
+ console.log('CIVITA-STOVE-CONTACT-OK',burners.length);
+}

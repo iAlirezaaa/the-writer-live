@@ -423,8 +423,8 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  b.cyl(.018,.018,.18,K.copper,cx-.42,y0+1.2,-2.64,'kitchen-tap-spout').rotation.x=Math.PI/2;
  b.cyl(.018,.018,.065,K.copper,cx-.42,y0+1.175,-2.55,'kitchen-tap-nozzle');
  b.box(.56,.9,.56,K.iron,cx+.52,y0+.46,-2.55,'kitchen-stove');
- for(const [dx,dz] of [[-.14,-.12],[.14,-.12],[-.14,.12],[.14,.12]])b.cyl(.08,.08,.02,K.soot,cx+.52+dx,y0+.93,-2.55+dz,'kitchen-burner');
- b.cyl(.14,.12,.17,K.copper,cx+.38,y0+1.024,-2.67,'kitchen-pot');
+ for(const [dx,dz] of [[-.14,-.12],[.14,-.12],[-.14,.12],[.14,.12]])b.cyl(.08,.08,.02,K.soot,cx+.52+dx,y0+.915,-2.55+dz,'kitchen-burner');
+ b.cyl(.14,.12,.17,K.copper,cx+.38,y0+1.009,-2.67,'kitchen-pot');
  b.box(1.5,.03,.03,K.iron,cx,y0+2.05,-2.78,'kitchen-rail');
  for(const s of [-1,1])b.box(.045,.045,.16,K.iron,cx+s*.68,y0+2.05,-2.84,'kitchen-rail-bracket');
  for(let i=0;i<5;i++){b.box(.012,.2,.012,K.iron,cx-.56+i*.28,y0+1.94,-2.78,'pan-hook');b.cyl(.12-i*.012,.1-i*.012,.05,K.copper,cx-.56+i*.28,y0+1.8,-2.76,'hanging-pan').rotation.x=Math.PI/2;}
