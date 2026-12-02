@@ -509,6 +509,6 @@ console.log('CIVITA-WELL-INWARD-LINING-OK');
  for(const [x,z] of [[.515,0],[-.515,0],[0,.11],[0,-.11]])assert.ok(Math.abs(ray(x,z).point.y-.1)<1e-6,'window-box rim');
  const bb=new THREE.Box3().setFromObject(shell);assert.ok(Math.abs(bb.max.x-.525)<1e-6&&Math.abs(bb.min.y+.1)<1e-6&&Math.abs(bb.max.z-.12)<1e-6);
  const a=new THREE.Matrix4(),b=new THREE.Matrix4(),pa=new THREE.Vector3(),pb=new THREE.Vector3();
- for(let i=0;i<boxes.count;i++){boxes.getMatrixAt(i,a);soil.getMatrixAt(i,b);pa.setFromMatrixPosition(a);pb.setFromMatrixPosition(b);assert.ok(Math.abs(pa.x-pb.x)<1e-6&&Math.abs(pa.z-pb.z)<1e-6&&Math.abs(pa.y-pb.y-.005)<1e-5);}
+ for(let i=0;i<boxes.count;i++){boxes.getMatrixAt(i,a);soil.getMatrixAt(i,b);pa.setFromMatrixPosition(a);pb.setFromMatrixPosition(b);const tol=Math.max(1e-5,2**(Math.floor(Math.log2(Math.max(1,Math.abs(pa.y),Math.abs(pb.y))))-22));assert.ok(Math.abs(pa.x-pb.x)<1e-6&&Math.abs(pa.z-pb.z)<1e-6&&Math.abs(pa.y-pb.y-.005)<tol,`soil centre offset ${pa.y-pb.y}, tolerance ${tol}`);}
  console.log('CIVITA-WINDOW-BOX-CAVITY-OK',boxes.count);
 }
