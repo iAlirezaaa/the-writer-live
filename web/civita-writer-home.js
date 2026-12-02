@@ -500,7 +500,8 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  const bz=2.35,bx=1.05,bw=1.6,bd=1.2;
  b.limed(bw,1.05,.1,bx,.525,bz-bd/2,'upper-bath-screen');
  for(const s of [-1,1])b.limed(.1,1.05,bd,bx+s*bw/2,.525,bz,'upper-bath-screen');
- b.box(bw-.06,.02,bd-.06,K.tileWall,bx,.02,bz,'upper-bath-floor');
+ // Extend tile backing to structural boards; preserve visible top and authored room floor.
+ b.box(bw-.06,.095,bd-.06,K.tileWall,bx,-.0175,bz,'upper-bath-floor');
  // Recessed shower tray, with a low perimeter lip and separate drain.
  const tx=bx+.36,tz=bz+.1;
  b.box(.76,.032,.76,K.ceramic,tx,.044,tz,'upper-shower-tray');

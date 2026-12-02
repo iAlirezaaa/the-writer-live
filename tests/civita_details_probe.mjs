@@ -205,7 +205,27 @@ console.log('CIVITA-GATE-ARCH-AND-PIERS-OK',piers.length,gate.userData.pierGroun
   const ray=new THREE.Raycaster(new THREE.Vector3(cap.position.x,cap.position.y+2,cap.position.z),new THREE.Vector3(0,-1,0));
   const dh=ray.intersectObject(deck,false)[0],uh=ray.intersectObject(under,false)[0];
   const top=cap.position.y+.325;
-  assert.ok(dh&&uh&&top>uh.point.y+.005&&top<dh.point.y-.5,'cap meets underside, not walking surface '+pier);
+  assert.ok(dh&&uh&&top<uh.point.y&&top<dh.point.y-.5,'flat cap below deck '+pier);
+  let finite=0,missing=0;
+  for(let u=0;u<=8;u++)for(let v=0;v<=8;v++){
+   const point=cap.localToWorld(new THREE.Vector3((u/8-.5)*2.8,.325,(v/8-.5)*cap.geometry.parameters.depth));
+   const hit=new THREE.Raycaster(point.clone().add(new THREE.Vector3(0,3,0)),new THREE.Vector3(0,-1,0)).intersectObject(under,false)[0];
+   if(hit){finite++;assert.ok(hit.point.y>=top+.014,'sampled cap clearance '+pier);}else missing++;
+  }
+  assert.equal(finite,cap.userData.undersideSamples);assert.equal(missing,cap.userData.undersideMissing);
+  const seats=d.layer.children.filter(o=>o.name==='civita-bridge-bearing-seat-'+pier);
+  assert.equal(seats.length,2);
+  for(const seat of seats){
+   assert.equal(seat.userData.interpretive,true);
+   const a=seat.geometry.attributes.position;let high=0,low=0;
+   for(let j=0;j<a.count;j++){
+    const p=new THREE.Vector3().fromBufferAttribute(a,j);
+    if(Math.abs(p.y-(top-.01))<1e-4){low++;continue;}
+    const hit=new THREE.Raycaster(p.clone().add(new THREE.Vector3(0,2,0)),new THREE.Vector3(0,-1,0)).intersectObject(under,false)[0];
+    assert.ok(hit&&Math.abs(p.y-hit.point.y-.01)<1e-4,'seat corner meets underside '+pier);high++;
+   }
+   assert.ok(high>0&&low>0);
+  }
   for(let i=columnStart;i<columnStart+columnCount;i++){
    columns.getMatrixAt(i,m);m.decompose(p,q,s);
    const local=cap.worldToLocal(p.clone());
@@ -217,3 +237,5 @@ console.log('CIVITA-GATE-ARCH-AND-PIERS-OK',piers.length,gate.userData.pierGroun
  assert.equal(connected,columns.count);
  console.log('CIVITA-MEASURED-PIER-CAPS-OK',caps.length,connected,caps.map(c=>c.userData.columnCount));
 }
+
+console.log('CIVITA-BRIDGE-BEARING-SEATS-OK',d.layer.children.filter(o=>o.name.startsWith('civita-bridge-bearing-seat-')).length);

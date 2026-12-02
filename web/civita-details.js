@@ -171,7 +171,19 @@ function buildBridge(THREE,layer,data,heightAt){
   const tx=dx/len,tz=dz/len,nx=tz,nz=-tx;
   // ENEA §2: cap dimensions for piers 1–9; short-cap thickness and
   // column offsets are interpretive, not a measured support survey.
-  const length=large?3.25:1,width=2.8,depth=.65,top=deckY-.78,bottom=top-depth;
+  const length=large?3.25:1,width=2.8,depth=.65;
+  // Preserve flat cap dimensions and the surveyed sloping deck; seats are interpretive.
+  underMesh.updateMatrixWorld(true);
+  const underside=(side,along)=>{
+   const ray=new THREE.Raycaster(new THREE.Vector3(x+nx*side+tx*along,deckY+2,z+nz*side+tz*along),new THREE.Vector3(0,-1,0));
+   return ray.intersectObject(underMesh,false)[0]?.point.y;
+  };
+  const samples=[];let missing=0;
+  for(let u=0;u<=8;u++)for(let v=0;v<=8;v++){
+   const h=underside((u/8-.5)*width,(v/8-.5)*length);
+   if(Number.isFinite(h))samples.push(h);else missing++;
+  }
+  const top=samples.length?Math.min(...samples)-.015:deckY-.78,bottom=top-depth;
   const offsets=large?[[-.55,-.70],[.55,-.70],[-.55,.70],[.55,.70]]:[[-.56,0],[.56,0]];
   const countBefore=columns.length;
   for(const [side,along] of offsets){
@@ -182,7 +194,22 @@ function buildBridge(THREE,layer,data,heightAt){
   cap.name='civita-bridge-pier-cap-'+k;cap.position.set(x,top-depth/2,z);cap.rotation.y=Math.atan2(tx,tz);
   cap.castShadow=cap.receiveShadow=true;
   cap.userData={pier:k,approximateStation:true,shortDepthAssumed:!large,columnOffsetsAssumed:true,columnStart:countBefore,columnCount:columns.length-countBefore};
+  cap.userData.undersideSamples=samples.length;cap.userData.undersideMissing=missing;
   layer.add(cap);
+  // Two geometric bearing-seat proxies; NOT measured lead pads.
+  for(const side of [-.55,.55]){
+   const points=[[side-.16,-.18],[side+.16,-.18],[side+.16,.18],[side-.16,.18]];
+   const heights=points.map(([u,v])=>underside(u,v));
+   if(heights.some(h=>!Number.isFinite(h)||h<top))continue;
+   const at=(u,v,h)=>[x+nx*u+tx*v,h,z+nz*u+tz*v];
+   const low=points.map(([u,v])=>at(u,v,top-.01)),high=points.map(([u,v],j)=>at(u,v,heights[j]+.01));
+   const seat=new Strip();
+   seat.quad(...high);seat.quad(...[...low].reverse());
+   for(let j=0;j<4;j++){const n=(j+1)%4;seat.quad(low[j],low[n],high[n],high[j]);}
+   const mesh=new THREE.Mesh(seat.geometry(THREE),concrete);
+   mesh.name='civita-bridge-bearing-seat-'+k;mesh.userData={pier:k,interpretive:true,side};
+   mesh.castShadow=mesh.receiveShadow=true;layer.add(mesh);
+  }
  }
  const col=new THREE.InstancedMesh(new THREE.CylinderGeometry(.25,.25,1,10),concrete,columns.length);
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),p=new THREE.Vector3(),s=new THREE.Vector3();

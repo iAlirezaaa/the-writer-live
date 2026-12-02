@@ -503,3 +503,12 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.ok(Math.abs(rug.max.y-stoneFloor.position.y-.0155)<1e-6);
  console.log('CIVITA-LIVING-RUG-BEARING-OK',1);
 }
+
+// MAYOR-124: tile backing reaches boards, visible top stays constant.
+{
+ const tile=bounds(sec('upper-bath-floor')),boards=bounds(sec('upper-floor-boards'));
+ assert.ok(Math.abs(tile.max.y-.03)<1e-6);
+ assert.ok(Math.abs(boards.max.y-tile.min.y-.005)<1e-6);
+ assert.ok(tile.intersectsBox(boards));
+ console.log('CIVITA-UPPER-BATH-BACKING-OK',1);
+}
