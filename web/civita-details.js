@@ -450,7 +450,10 @@ function buildOpenGate(THREE,layer,heightAt,passage,wallMap=null){
 /* Wall lanterns along the mapped lanes, planters by some doors. */
 // Interpretive planters use the visible ground, not the nearby door sill.
 export function doorPlanterSupport(heightAt,x,z,r=.24){
- const samples=[heightAt(x,z),...Array.from({length:8},(_,i)=>heightAt(x+r*Math.cos(i*Math.PI/4),z+r*Math.sin(i*Math.PI/4)))];
+ // Sample the interior as well as the perimeter; a centre and eight edge points can miss a local ridge.
+ if(!Number.isFinite(r)||r<=0)return null;
+ const samples=[heightAt(x,z)];
+ for(const f of [.5,1])for(let i=0;i<16;i++)samples.push(heightAt(x+r*f*Math.cos(i*Math.PI/8),z+r*f*Math.sin(i*Math.PI/8)));
  if(!samples.every(Number.isFinite))return null;
  const lo=Math.min(...samples),hi=Math.max(...samples);
  if(hi-lo>.4)return null; // do not invent a tall pedestal on steep terrain

@@ -643,3 +643,20 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  assert.ok(rim&&Math.abs(rim.point.y-bb.max.y)<1e-5,'copper pot rim');
  console.log('CIVITA-KITCHEN-POT-CAVITY-OK');
 }
+
+// MAYOR-135: five shallow open pans retain their back bearing and original front plane.
+{
+ section.group.updateMatrixWorld(true);
+ const pans=section.group.children.filter(o=>o.name==='hanging-pan'),hooks=section.group.children.filter(o=>o.name==='pan-hook');
+ assert.equal(pans.length,5);assert.equal(hooks.length,5);
+ for(const [i,pan] of pans.entries()){
+  const r=.12-i*.012,bb=bounds(pan),p=pan.position;
+  assert.ok(Math.abs(bb.max.z-p.z-.025)<1e-6&&Math.abs(bb.min.z-p.z+.025)<1e-6);
+  assert.ok(bb.intersectsBox(bounds(hooks[i])),'pan hook bearing');
+  const hit=(x,y)=>new THREE.Raycaster(new THREE.Vector3(x,y,p.z+.5),new THREE.Vector3(0,0,-1)).intersectObject(pan,false)[0];
+  const centre=hit(p.x+.003,p.y),rim=hit(p.x,p.y-r+.004);
+  assert.ok(centre&&Math.abs(centre.point.z-(p.z-.013))<1e-5,'open pan cavity');
+  assert.ok(rim&&Math.abs(rim.point.z-(p.z+.025))<1e-5,'pan rim');
+ }
+ console.log('CIVITA-HANGING-PAN-CAVITIES-OK',5);
+}

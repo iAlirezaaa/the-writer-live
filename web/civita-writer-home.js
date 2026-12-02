@@ -504,7 +504,14 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  potMesh.name='kitchen-pot';potMesh.position.set(cx+.38,y0+1.009,-2.67);potMesh.castShadow=potMesh.receiveShadow=true;g.add(potMesh);
  b.box(1.5,.03,.03,K.iron,cx,y0+2.05,-2.78,'kitchen-rail');
  for(const s of [-1,1])b.box(.045,.045,.16,K.iron,cx+s*.68,y0+2.05,-2.84,'kitchen-rail-bracket');
- for(let i=0;i<5;i++){b.box(.012,.2,.012,K.iron,cx-.56+i*.28,y0+1.94,-2.78,'pan-hook');b.cyl(.12-i*.012,.1-i*.012,.05,K.copper,cx-.56+i*.28,y0+1.8,-2.76,'hanging-pan').rotation.x=Math.PI/2;}
+ // Interpretive shallow copper pans: keep the previous 14-sided exterior and hook bearing.
+ for(let i=0;i<5;i++){
+  const x=cx-.56+i*.28,r=.12-i*.012,base=.1-i*.012;
+  b.box(.012,.2,.012,K.iron,x,y0+1.94,-2.78,'pan-hook');
+  const profile=[[0,-.025],[base,-.025],[r,.025],[r-.008,.025],[base-.008,-.013],[0,-.013]];
+  const pan=new THREE.Mesh(new THREE.LatheGeometry(profile.map(([a,y])=>new THREE.Vector2(a,y)),14),K.copper);
+  pan.name='hanging-pan';pan.position.set(x,y0+1.8,-2.76);pan.rotation.x=Math.PI/2;pan.castShadow=pan.receiveShadow=true;g.add(pan);
+ }
  b.box(1.6,.05,.22,K.chestnut,cx,y0+2.4,-2.78,'kitchen-shelf');
  // Wall-mounted timber brackets bridge the gap to the rear masonry.
  for(const s of [-1,1])b.box(.07,.20,.23,K.chestnut,cx+s*.64,y0+2.28,-2.8,'kitchen-shelf-bracket');

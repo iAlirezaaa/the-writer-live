@@ -322,3 +322,14 @@ assert.equal(firstStairTop({complete:true,max:null}),.175);
 assert.equal(firstStairTop({complete:true,max:.2}),.175);
 assert.ok(Math.abs(firstStairTop({complete:true,max:.181})-.186)<1e-8);
 console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
+
+// MAYOR-135: a ridge or missing height on the inner ring must not be skipped.
+{
+ let n=0;assert.deepEqual(doorPlanterSupport(()=>{n++;return 0;},0,0),{bottom:-.04,top:.012});assert.equal(n,33);
+ const inner=(x,z)=>Math.hypot(x-.12,z)<.005;
+ assert.ok(Math.abs(doorPlanterSupport((x,z)=>inner(x,z)?.2:0,0,0).top-.212)<1e-9);
+ assert.equal(doorPlanterSupport((x,z)=>inner(x,z)?NaN:0,0,0),null);
+ assert.equal(doorPlanterSupport((x,z)=>inner(x,z)?.5:0,0,0),null);
+ assert.equal(doorPlanterSupport(()=>0,0,0,0),null);
+ console.log('CIVITA-PLANTER-INNER-RING-OK',33);
+}
