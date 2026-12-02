@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: civita-city-browser
+  group: civita-city-browser-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   chromium:

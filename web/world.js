@@ -1340,6 +1340,10 @@ for (const node of interiorSceneObjects) writerInteriorWorldRoot.add(node);
 // character are lowered to STREET_Y.
 writerInteriorWorldRoot.add(baseWriterRoomShell);
 writerInteriorWorldRoot.add(expandedWriterRoomShell);
+// These authored practicals predate citySceneBaseline, just like the shells.
+// Keep their local fixture coordinates with the relocated room. Hiding the room
+// also excludes its point-light shadow cube from outdoor rendering.
+writerInteriorWorldRoot.add(deskLight,floorLampLight,ceilingLight,bedLight,nightLight);
 writerInteriorWorldRoot.updateMatrixWorld(true);
 // Dynamic room props created later must use the same grounded coordinate frame.
 writerMeshParent = writerInteriorWorldRoot;
@@ -1935,7 +1939,7 @@ function setView(name) {
     const polar = Math.acos(THREE.MathUtils.clamp(offset.y / Math.max(.001, distance), -1, 1));
     controls.maxPolarAngle = Math.max(controls.maxPolarAngle, polar + .015);
   }
-  const names = { piazza: "میدان سان دوناتو", gate: "دروازهٔ سانتا ماریا", bridge: "پل سیویتا", cliffs: "صخره‌ها و دره", east: "شرق شهر و باغ شاعر", cars: "ماشین‌های شهر", town: "سیویتا دی بانیورجو", civita: "سیویتا از بالا", publisher: "دفتر ناشر", bookstore: "کتاب‌فروشی", building: "ساختمان نویسنده", overview: "اتاق نویسنده", follow: "همراه نویسنده", desk: "میز کار", window: "پنجره", library: "کتابخانهٔ خانه" };
+  const names = { piazza: "میدان سان دوناتو", gate: "دروازهٔ سانتا ماریا", bridge: "پل سیویتا", cliffs: "صخره‌ها و دره", east: "شرق شهر و باغ شاعر", home: "جلوی خانهٔ نویسنده", cars: "ماشین‌های شهر", town: "سیویتا دی بانیورجو", civita: "سیویتا از بالا", publisher: "دفتر ناشر", bookstore: "کتاب‌فروشی", building: "ساختمان نویسنده", overview: "اتاق نویسنده", follow: "همراه نویسنده", desk: "میز کار", window: "پنجره", library: "کتابخانهٔ خانه" };
   $("location-label").textContent = names[name] || "اتاق نویسنده";
   observerUI?.syncView(name);
   camMoving = true;
@@ -2219,8 +2223,9 @@ function animate() {
     celestial.target.position.copy(controls.target);
     celestial.position.copy(controls.target).addScaledVector(lightDir, 450);
   } else {
-    celestial.target.position.set(0, 0, 0);
-    celestial.position.copy(lightDir).multiplyScalar(30);
+    writerInteriorWorldRoot.getWorldPosition(celestial.target.position);
+    celestial.target.position.y += 1.2;
+    celestial.position.copy(celestial.target.position).addScaledVector(lightDir, 30);
   }
   celestial.target.updateMatrixWorld();
   celestial.color.setHex(day > 0.2 ? 0xfff1d6 : 0x9fb6e0);
@@ -2991,7 +2996,9 @@ $("town-search")?.addEventListener("input",()=>{
 if(new URLSearchParams(location.search).get("cityqa")==="1"){
 Object.defineProperty(window,"__civitaQA",{value:()=>{
   const b=town.group.userData.cityBuild;
-  return {ready:b.buildingStatus==="ready"&&b.publicRealmStatus==="ready",buildingStatus:b.buildingStatus??null,publicRealmStatus:b.publicRealmStatus??null,detailStatus:b.detailStatus??null,populationStatus:b.populationStatus??null,buildings:b.measuredBuildingCount||0,paving:b.publicRealmCounts??null,details:b.detailCounts??null,furnishing:b.furnishingCounts??null,walkers:b.ambientPedestrianCount||0,facadeRecesses:b.facadeRecesses??null,gardens:b.gardenCounts??null,gardenStatus:b.gardenStatus??null,view:sceneSpace,moving:camMoving,previewHour,frame:renderer.info.render.frame,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,camera:camera.position.toArray(),target:controls.target.toArray(),paused:qaPaused,frames:{...frameTiming},tour:{active:Boolean(cityTour),id:cityTour?.tour.spec.id??null,progress:cityTour?cityTour.distance/cityTour.tour.total:null}};
+  const lighting={pointLights:0,shadowLights:0,roomLightsFollowHome:[deskLight,floorLampLight,ceilingLight,bedLight,nightLight].every(light=>light.parent===writerInteriorWorldRoot)};
+  scene.traverseVisible(o=>{if(o.isPointLight)lighting.pointLights++;if(o.isLight&&o.castShadow)lighting.shadowLights++;});
+  return {ready:b.buildingStatus==="ready"&&b.publicRealmStatus==="ready",buildingStatus:b.buildingStatus??null,publicRealmStatus:b.publicRealmStatus??null,detailStatus:b.detailStatus??null,populationStatus:b.populationStatus??null,buildings:b.measuredBuildingCount||0,paving:b.publicRealmCounts??null,details:b.detailCounts??null,furnishing:b.furnishingCounts??null,walkers:b.ambientPedestrianCount||0,facadeRecesses:b.facadeRecesses??null,gardens:b.gardenCounts??null,gardenStatus:b.gardenStatus??null,view:sceneSpace,moving:camMoving,previewHour,frame:renderer.info.render.frame,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,camera:camera.position.toArray(),target:controls.target.toArray(),paused:qaPaused,lighting,renderCountersIncludeShadows:false,frames:{...frameTiming},tour:{active:Boolean(cityTour),id:cityTour?.tour.spec.id??null,progress:cityTour?cityTour.distance/cityTour.tour.total:null}};
 }});
 Object.defineProperty(window,"__civitaQAControl",{value:Object.freeze({
   pause(){qaPaused=true;if(animationFrame!==null)cancelAnimationFrame(animationFrame);animationFrame=null;renderer.render(scene,camera);return true;},

@@ -56,7 +56,7 @@
   "schema": 1,
   "script_version": 2,
   "city_geometry_sync": {
-    "private_source_commit": "00fae28afeb4fe55b57a0c0424115fde7c5a52ba",
+    "private_source_commit": "2ed19346777426113463f05c22fd7a8e7e70a81c",
     "paths": [
       ".github/scripts/verify_live_sync.py",
       ".github/workflows/civita-city-browser.yml",
@@ -88,7 +88,7 @@
       "web/town.js",
       "web/world.js"
     ],
-    "verification": "MAYOR-141: real facade raycasts, exact forest transform/culling checks, licensed garden/DEM/support/disposal, existing building/detail/walk/tour and protected room/export gates pass. Actual Chromium desktop/mobile/tour/night images will be reviewed on city/mayor141-visible-completion before main release. Source totals are not visual completeness.",
+    "verification": "MAYOR-141: facade, forest, source garden, protected room/export tests passed. Room-local lighting/shadow ownership repaired; scene-only actual-light assertions added. Full Chromium review runs compare first candidate and lighting revision before main release. Visual acceptance pending.",
     "garden_source": {
       "source_id": "way/692742596",
       "version": 1,
