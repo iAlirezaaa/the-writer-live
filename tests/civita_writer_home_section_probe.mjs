@@ -660,3 +660,16 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  }
  console.log('CIVITA-HANGING-PAN-CAVITIES-OK',5);
 }
+
+// MAYOR-136: all six shelf vessels have open rims and remain supported.
+{
+ section.group.updateMatrixWorld(true);
+ const jars=section.group.children.filter(o=>o.name==='kitchen-jar');assert.equal(jars.length,6);
+ for(const jar of jars){const p=jar.position,bb=bounds(jar);
+  const ray=(x,z)=>new THREE.Raycaster(new THREE.Vector3(x,p.y+.5,z),new THREE.Vector3(0,-1,0)).intersectObject(jar,false)[0];
+  assert.ok(Math.abs(ray(p.x+.005,p.z).point.y-(p.y-.046))<1e-5,'jar cavity floor');
+  assert.ok(Math.abs(ray(p.x,p.z+.085).point.y-(p.y+.06))<1e-5,'jar rim');
+  assert.ok(Math.abs(bb.max.y-p.y-.06)<1e-6&&Math.abs(bb.min.y-p.y+.06)<1e-6&&contact(jar,shelf));
+ }
+ console.log('CIVITA-SHELF-JAR-CAVITIES-OK',jars.length);
+}

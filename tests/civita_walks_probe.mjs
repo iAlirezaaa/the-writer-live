@@ -498,3 +498,17 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  }
 }
 console.log('CIVITA-WELL-INWARD-LINING-OK');
+
+// MAYOR-136: open window-box shell, unchanged instance transforms and recessed soil.
+{
+ const boxes=installed.layer.getObjectByName('civita-window-boxes'),soil=installed.layer.getObjectByName('civita-window-box-soil');
+ assert.ok(boxes.count>0);assert.equal(soil.count,boxes.count);
+ const shell=new THREE.Mesh(boxes.geometry,boxes.material);shell.updateMatrixWorld(true);
+ const ray=(x,z)=>new THREE.Raycaster(new THREE.Vector3(x,.5,z),new THREE.Vector3(0,-1,0)).intersectObject(shell,false)[0];
+ assert.ok(Math.abs(ray(0,0).point.y+.075)<1e-6,'window-box cavity floor');
+ for(const [x,z] of [[.515,0],[-.515,0],[0,.11],[0,-.11]])assert.ok(Math.abs(ray(x,z).point.y-.1)<1e-6,'window-box rim');
+ const bb=new THREE.Box3().setFromObject(shell);assert.ok(Math.abs(bb.max.x-.525)<1e-6&&Math.abs(bb.min.y+.1)<1e-6&&Math.abs(bb.max.z-.12)<1e-6);
+ const a=new THREE.Matrix4(),b=new THREE.Matrix4(),pa=new THREE.Vector3(),pb=new THREE.Vector3();
+ for(let i=0;i<boxes.count;i++){boxes.getMatrixAt(i,a);soil.getMatrixAt(i,b);pa.setFromMatrixPosition(a);pb.setFromMatrixPosition(b);assert.ok(Math.abs(pa.x-pb.x)<1e-6&&Math.abs(pa.z-pb.z)<1e-6&&Math.abs(pa.y-pb.y-.005)<1e-5);}
+ console.log('CIVITA-WINDOW-BOX-CAVITY-OK',boxes.count);
+}

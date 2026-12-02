@@ -169,6 +169,17 @@ function batch(THREE,geometry,material,items,name,{shadow=true,color=null}={}){
  mesh.frustumCulled=false;mesh.castShadow=shadow;mesh.receiveShadow=true;mesh.name=name;return mesh;
 }
 
+// MAYOR-136: one closed, open-top terracotta shell, shared by all instances.
+export function windowBoxGeometry(THREE){
+ const ring=(x,y,z)=>[[-x,y,-z],[-x,y,z],[x,y,z],[x,y,-z]];
+ const ob=ring(.525,-.1,.12),ot=ring(.525,.1,.12),ib=ring(.505,-.075,.10),it=ring(.505,.1,.10);
+ const pos=[],uv=[];
+ const quad=(a,b,c,d)=>{for(const v of [a,b,c,a,c,d])pos.push(...v);uv.push(0,0,1,0,1,1,0,0,1,1,0,1);};
+ for(let i=0;i<4;i++){const j=(i+1)%4;quad(ob[i],ob[j],ot[j],ot[i]);quad(ib[j],ib[i],it[i],it[j]);quad(ot[i],ot[j],it[j],it[i]);}
+ quad(ob[3],ob[2],ob[1],ob[0]);quad(...ib);
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();g.computeBoundingBox();return g;
+}
+
 // Ground-contact fixtures keep their visible height above the highest sampled ground.
  // Extend downward across the footprint rather than balancing on its centre.
 export function fixtureGroundSpan(surfaceHeightAt,x,z,r,visibleHeight){
@@ -599,7 +610,8 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  }));
  layer.add(batch(THREE,new THREE.BoxGeometry(1,1,1),iron,boxBrackets,'civita-window-box-brackets'));
  const flowers=boxes.flatMap(w=>[-.3,0,.3].map(k=>{const p=out(w,.3,.1);return {...p,x:p.x+Math.cos(w.yaw)*k,z:p.z-Math.sin(w.yaw)*k,sx:.9+random()*.5,kind:random()};}));
- layer.add(batch(THREE,new THREE.BoxGeometry(1.05,.2,.24),terracotta,boxes.map(w=>out(w,.28,-.1)),'civita-window-boxes'),
+ layer.add(batch(THREE,windowBoxGeometry(THREE),terracotta,boxes.map(w=>out(w,.28,-.1)),'civita-window-boxes'),
+  batch(THREE,new THREE.BoxGeometry(1.0102,.140,.2002),new THREE.MeshStandardMaterial({color:0x554335,roughness:1}),boxes.map(w=>out(w,.28,-.105)),'civita-window-box-soil'),
   batch(THREE,new THREE.IcosahedronGeometry(.17,0),white,flowers,'civita-window-flowers',{color:it=>it.kind<.55?0xb5332e:it.kind<.75?0xd86a8a:0x48683a}));
  const rails=balconies.flatMap(w=>{const base=out(w,.62,.0),items=[];for(let k=-3;k<=3;k++)items.push({x:base.x+Math.cos(w.yaw)*k*.2,y:base.y+.42,z:base.z-Math.sin(w.yaw)*k*.2,yaw:w.yaw,sx:.025,sy:.84,sz:.025});return items;});
  const slabs=balconies.map(w=>({...out(w,.36,-.04),sx:1.5,sy:.09,sz:.74}));

@@ -515,7 +515,12 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  b.box(1.6,.05,.22,K.chestnut,cx,y0+2.4,-2.78,'kitchen-shelf');
  // Wall-mounted timber brackets bridge the gap to the rear masonry.
  for(const s of [-1,1])b.box(.07,.20,.23,K.chestnut,cx+s*.64,y0+2.28,-2.8,'kitchen-shelf-bracket');
- for(let i=0;i<6;i++)b.cyl(.09,.09,.12,i%2?K.clay:K.ceramic,cx-.65+i*.26,y0+2.484,-2.78,'kitchen-jar');
+ // Open shelf vessels: unchanged 14-sided exterior, shelf contact and material.
+ const jarProfile=[[0,-0.06],[0.09,-0.06],[0.09,0.06],[0.081,0.06],[0.081,-0.046],[0,-0.046]].map(([r,y])=>new THREE.Vector2(r,y));
+ for(let i=0;i<6;i++){
+  const jar=new THREE.Mesh(new THREE.LatheGeometry(jarProfile,14),i%2?K.clay:K.ceramic);
+  jar.name='kitchen-jar';jar.position.set(cx-.65+i*.26,y0+2.484,-2.78);jar.castShadow=jar.receiveShadow=true;g.add(jar);
+ }
  b.box(1,.06,1.5,K.chestnut,cx,y0+.76,-.5,'kitchen-table');
  for(const sx of [-1,1])for(const sz of [-1,1])b.box(.07,.74-kitchenBase,.07,K.chestnut,cx+sx*.42,y0+(.74+kitchenBase)/2,-.5+sz*.66,'kitchen-table-leg');
  // Open ceramic shell: bottom, outer wall, lip, inner wall and basin floor.
