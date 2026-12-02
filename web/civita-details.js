@@ -164,11 +164,25 @@ function buildBridge(THREE,layer,data,heightAt){
  // 14 spans, 13 piers: four columns on the first nine from the Civita end, two on the last four (ENEA).
  const columns=[];
  for(let k=1;k<=13;k++){
-  const i=Math.round(k*84/14),a=L[i],b=R[i],n=k<=9?4:2;
-  for(let c=0;c<n;c++){
-   const t=n===2?(c?.72:.28):(c+.5)/n,x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t,top=a[2]+(b[2]-a[2])*t-.75,g=heightAt(x,z);
-   if(Number.isFinite(g)&&g<top-.3)columns.push({x,z,top,bottom:g-1});
+  const i=Math.round(k*84/14),a=L[i],b=R[i],large=k<=9;
+  const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,deckY=(a[2]+b[2])/2;
+  const dx=L[i+1][0]+R[i+1][0]-L[i-1][0]-R[i-1][0],dz=L[i+1][1]+R[i+1][1]-L[i-1][1]-R[i-1][1],len=Math.hypot(dx,dz);
+  if(len<1e-8)continue;
+  const tx=dx/len,tz=dz/len,nx=tz,nz=-tx;
+  // ENEA §2: cap dimensions for piers 1–9; short-cap thickness and
+  // column offsets are interpretive, not a measured support survey.
+  const length=large?3.25:1,width=2.8,depth=.65,top=deckY-.78,bottom=top-depth;
+  const offsets=large?[[-.55,-.70],[.55,-.70],[-.55,.70],[.55,.70]]:[[-.56,0],[.56,0]];
+  const countBefore=columns.length;
+  for(const [side,along] of offsets){
+   const cx=x+nx*side+tx*along,cz=z+nz*side+tz*along,g=heightAt(cx,cz),columnTop=bottom+.02;
+   if(Number.isFinite(g)&&g<columnTop-.3)columns.push({x:cx,z:cz,top:columnTop,bottom:g-1,pier:k});
   }
+  const cap=new THREE.Mesh(new THREE.BoxGeometry(width,depth,length),concrete);
+  cap.name='civita-bridge-pier-cap-'+k;cap.position.set(x,top-depth/2,z);cap.rotation.y=Math.atan2(tx,tz);
+  cap.castShadow=cap.receiveShadow=true;
+  cap.userData={pier:k,approximateStation:true,shortDepthAssumed:!large,columnOffsetsAssumed:true,columnStart:countBefore,columnCount:columns.length-countBefore};
+  layer.add(cap);
  }
  const col=new THREE.InstancedMesh(new THREE.CylinderGeometry(.25,.25,1,10),concrete,columns.length);
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),p=new THREE.Vector3(),s=new THREE.Vector3();

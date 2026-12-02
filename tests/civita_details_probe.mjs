@@ -187,3 +187,33 @@ console.log('CIVITA-GATE-ARCH-AND-PIERS-OK',piers.length,gate.userData.pierGroun
  }
  console.log('CIVITA-LANE-LANTERN-CAGES-OK',bulbs.count,cage.count);
  }
+
+// MAYOR-123: active measured bridge caps, not the hidden OSM fallback.
+{
+ const caps=d.layer.children.filter(o=>o.name.startsWith('civita-bridge-pier-cap-'));
+ const columns=d.layer.getObjectByName('civita-bridge-columns'),under=d.layer.getObjectByName('civita-bridge-beams'),deck=d.layer.getObjectByName('civita-bridge-deck');
+ assert.equal(caps.length,13);
+ d.layer.updateMatrixWorld(true);
+ let connected=0;
+ const m=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();
+ for(const cap of caps){
+  const {pier,columnStart,columnCount,shortDepthAssumed}=cap.userData;
+  assert.equal(cap.geometry.parameters.width,2.8);
+  assert.equal(cap.geometry.parameters.depth,pier<=9?3.25:1);
+  assert.equal(shortDepthAssumed,pier>9);
+  assert.equal(columnCount,pier<=9?4:2);
+  const ray=new THREE.Raycaster(new THREE.Vector3(cap.position.x,cap.position.y+2,cap.position.z),new THREE.Vector3(0,-1,0));
+  const dh=ray.intersectObject(deck,false)[0],uh=ray.intersectObject(under,false)[0];
+  const top=cap.position.y+.325;
+  assert.ok(dh&&uh&&top>uh.point.y+.005&&top<dh.point.y-.5,'cap meets underside, not walking surface '+pier);
+  for(let i=columnStart;i<columnStart+columnCount;i++){
+   columns.getMatrixAt(i,m);m.decompose(p,q,s);
+   const local=cap.worldToLocal(p.clone());
+   assert.ok(Math.abs(local.x)+.25<1.4&&Math.abs(local.z)+.25<cap.geometry.parameters.depth/2);
+   assert.ok(Math.abs(p.y+s.y/2-(cap.position.y-.325)-.02)<1e-4);
+   connected++;
+  }
+ }
+ assert.equal(connected,columns.count);
+ console.log('CIVITA-MEASURED-PIER-CAPS-OK',caps.length,connected,caps.map(c=>c.userData.columnCount));
+}

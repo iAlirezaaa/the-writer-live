@@ -495,3 +495,11 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.ok(tiles.intersectsBox(wall));
  console.log('CIVITA-BATH-TILE-BEARING-OK',1);
  }
+
+// MAYOR-123: preserve visible rug height and support it on the finished stone.
+{
+ const rug=bounds(sec('living-rug'));
+ assert.ok(Math.abs(stoneFloor.position.y-rug.min.y-.0045)<1e-6);
+ assert.ok(Math.abs(rug.max.y-stoneFloor.position.y-.0155)<1e-6);
+ console.log('CIVITA-LIVING-RUG-BEARING-OK',1);
+}

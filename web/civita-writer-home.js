@@ -427,7 +427,8 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
   for(const s of [-1,1]){c.box(.1,.28,.62,K.chestnut,s*.34,.5,0,'chair-arm');for(const t of [-1,1])c.box(.06,.293,.06,K.chestnut,s*.28,.1535,t*.24,'chair-leg');}
  }
  b.cyl(.3,.3,.05,K.chestnut,-.98,y0+.48,.9,'side-table');b.cyl(.04,.08,.453,K.chestnut,-.98,y0+.2335,.9,'side-table-leg');
- const rug=b.box(1.8,.015,2.3,K.cloth,-1.6,y0+.02,.95,'living-rug');rug.castShadow=false;
+ // Keep the rug top unchanged and embed the underside 4.5mm into the finished stone.
+ const rug=b.box(1.8,.02,2.3,K.cloth,-1.6,y0+.0175,.95,'living-rug');rug.castShadow=false;
  // Kitchen: stone counter against the rock, stove, table, copper on a rail.
  const cx=.98;
  // Leave the stove bay open: previously the stone and its worktop filled the stove volume.
