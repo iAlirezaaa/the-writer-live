@@ -557,3 +557,16 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  }
  console.log('CIVITA-GROUND-FINISH-EDGES-OK',2);
 }
+
+// MAYOR-128: close the visible stone edge into the existing footing, not the floor top.
+{
+ section.group.updateMatrixWorld(true);
+ const backing=sec('ground-stone-floor-backing'),foot=sec('house-footing');
+ const bb=bounds(backing),fb=bounds(foot),tb=bounds(stoneFloor);
+ assert.ok(Math.abs(bb.max.y-tb.max.y)<1e-6);
+ assert.ok(Math.abs(fb.max.y-bb.min.y-.005)<1e-6);
+ assert.ok(Math.abs(bb.max.x-tb.max.x)<1e-6&&Math.abs(bb.min.z-tb.min.z)<1e-6);
+ assert.deepEqual(backing.geometry.groups.map(q=>q.materialIndex),[0,1,4,5]);
+ assert.equal(WRITER_HOME_PLAN.surveyedInterior,false);
+ console.log('CIVITA-GROUND-STONE-BEARING-OK',.005);
+}

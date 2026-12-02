@@ -439,3 +439,14 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  for(const p of profiles){const q=p.freeSpaceApproach;assert.ok(q&&q.visited<=231);if(q.status==='sampled-grid-contact'){assert.ok(q.distance<=6&&q.points.every(pt=>pt.every(Number.isFinite)));}}
  console.log('CIVITA-STOOP-FREE-SPACE-DIAGNOSTICS-OK',JSON.stringify(installed.counts.stoopFreeSpaceApproaches));
 }
+
+// MAYOR-128: radial clearance is insufficient when neighbouring samples disagree.
+{
+ const p={doorX:0,doorZ:0,yaw:0,entryStrip:{status:'sampled-candidate',width:.8,offset:0,tops:[.65]}};
+ const uneven=(x,z)=>Math.abs(x-.4)<1e-6&&Math.abs(z-1.31)<1e-6?.51:.6;
+ assert.equal(sampleStoopFreeSpace(uneven,p,()=>true).status,'grid-start-rejected');
+ assert.equal(sampleStoopFreeSpace((x,z)=>.6+.1*x,p,()=>true).status,'sampled-grid-contact');
+ assert.equal(sampleStoopFreeSpace(()=>.6,{...p,entryStrip:{...p.entryStrip,tops:null}},()=>true).status,'invalid-strip');
+ assert.equal(sampleStoopFreeSpace(()=>.6,{...p,doorX:NaN},()=>true).status,'invalid-strip');
+ console.log('CIVITA-STOOP-PAIRWISE-GRADE-OK',4);
+}

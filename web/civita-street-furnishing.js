@@ -316,22 +316,28 @@ export function sampleLateralStoopApproach(surfaceHeightAt,profile,nearRoute,blo
 // MAYOR-127: opt-in bounded diagnostic, never an installed or accessible path.
 // Four-connected 0.4m grid; sample a swept full-width disk every 0.1m.
 export function sampleStoopFreeSpace(surfaceHeightAt,profile,nearRoute,blocked=()=>false){
- const strip=profile.entryStrip;
+ const strip=profile?.entryStrip;
  if(strip?.status!=='sampled-candidate')return {status:'not-candidate',visited:0};
- const w=strip.width,top=strip.tops.at(-1),yaw=profile.yaw,c=Math.cos(yaw),s=Math.sin(yaw),step=.4,eps=1e-8,grade=.25;
- if(!Number.isFinite(w)||w<=0||!Number.isFinite(top)||!Number.isFinite(yaw))return {status:'invalid-strip',visited:0};
+ const w=strip.width,top=Array.isArray(strip.tops)?strip.tops.at(-1):undefined,yaw=profile.yaw,c=Math.cos(yaw),s=Math.sin(yaw),step=.4,eps=1e-8,grade=.25;
+ if(![w,top,yaw,strip.offset,profile.doorX,profile.doorZ].every(Number.isFinite)||w<=0)return {status:'invalid-strip',visited:0};
  const ox=profile.doorX+c*strip.offset+s*1.31,oz=profile.doorZ-s*strip.offset+c*1.31;
  const point=(i,j)=>[ox+c*i*step+s*j*step,oz-s*i*step+c*j*step];
  const offsets=[[0,0]];
  for(let ring=1;ring<=2;ring++)for(let k=0;k<8*ring;k++){
   const a=k*Math.PI/(4*ring),radius=w*ring/4; offsets.push([Math.cos(a)*radius,Math.sin(a)*radius]);
  }
+ // A radial centre test alone misses steep steps between adjacent samples.
+ const pairs=[];
+ for(let i=0;i<offsets.length;i++)for(let j=i+1;j<offsets.length;j++){
+  const dist=Math.hypot(offsets[i][0]-offsets[j][0],offsets[i][1]-offsets[j][1]);
+  pairs.push([i,j,dist*grade+eps]);
+ }
  const cache=new Map();
  function disk(x,z){
   const key=x.toFixed(6)+','+z.toFixed(6);if(cache.has(key))return cache.get(key);
   const hs=[];
   for(const [dx,dz] of offsets){const px=x+dx,pz=z+dz,h=surfaceHeightAt(px,pz);if(!Number.isFinite(h)||blocked(px,pz)){cache.set(key,null);return null;}hs.push(h);}
-  const center=hs[0],result=hs.every((h,i)=>Math.abs(h-center)<=Math.hypot(...offsets[i])*grade+eps)?hs:null;
+  const result=pairs.every(([i,j,limit])=>Math.abs(hs[i]-hs[j])<=limit)?hs:null;
   cache.set(key,result);return result;
  }
  const start=disk(ox,oz);

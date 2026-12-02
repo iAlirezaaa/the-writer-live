@@ -360,11 +360,14 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  const floor=(w,d,mat,x,z,y=y0,name='')=>{const f=new THREE.Mesh(new THREE.PlaneGeometry(w,d),mat);f.rotation.x=-Math.PI/2;f.position.set(x,y+.012,z);f.receiveShadow=true;f.name=name;g.add(f);return f;};
  // Preserve the authored UV/top plane; add only vertical finish edges down
  // 5mm into stone. No duplicate coplanar top or bottom triangles.
- const finishFloor=(w,d,mat,x,z,name)=>{
-  const f=floor(w,d,mat,x,z,y0+.012,name);
-  const backing=b.box(w,.017,d,mat,x,f.position.y-.0085,z,name+'-backing');
+ const addFloorEdges=(f,w,d,mat,depth)=>{
+  const backing=b.box(w,depth,d,mat,f.position.x,f.position.y-depth/2,f.position.z,f.name+'-backing');
   backing.material=Array(6).fill(mat);
   backing.geometry.groups=backing.geometry.groups.filter(q=>q.materialIndex!==2&&q.materialIndex!==3);
+ };
+ const finishFloor=(w,d,mat,x,z,name)=>{
+  const f=floor(w,d,mat,x,z,y0+.012,name);
+  addFloorEdges(f,w,d,mat,.017);
   return f;
  };
  // Footing in the rock; the lane falls away in front, so it shows there as a plinth.
@@ -404,7 +407,10 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  const roofTiles=floor(6.4,6.4,K.cotto,0,0,H+.08);roofTiles.rotation.x=Math.PI/2;roofTiles.name='upper-ceiling-tiles';
  for(let i=0;i<7;i++)b.box(.15,.23,6.23,K.chestnut,-2.7+i*.9,H-.015,-.065,'upper-ceiling-rafter');
  for(let i=0;i<3;i++)b.box(6.36,.26,.26,K.chestnut,0,H-.2,-2.2+i*2.2,'upper-ceiling-beam');
- floor(5.9,6,K.flags,0,0,y0,'ground-stone-floor');
+ // Top remains y0+.012; footing ends at y0-.020. Fill the 32mm visible edge
+ // and embed 5mm without duplicating the stone top triangles.
+ const groundStone=floor(5.9,6,K.flags,0,0,y0,'ground-stone-floor');
+ addFloorEdges(groundStone,5.9,6,K.flags,.037);
  // Ground floor: bare stone below, limewash worn thin; rooms open into each other through stone arches.
  // Close the 40mm gap to the underside of the upper boards with 5mm bearing.
  const top=-.255,wallH=top-y0;
