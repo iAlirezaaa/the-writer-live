@@ -478,3 +478,23 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  for(const p of profiles)assert.ok(p.steppedApproach&&p.steppedApproach.visited<=8);
  console.log('CIVITA-STOOP-STEPPED-APPROACH-OK',JSON.stringify(installed.counts.stoopSteppedApproaches));
 }
+
+// MAYOR-130: inspect the actual inner masonry and dark surface in the installed named well.
+{
+ const well=installed.layer.getObjectByName('civita-well');well.updateMatrixWorld(true);
+ const liner=well.getObjectByName('civita-well-inner-masonry'),water=well.getObjectByName('civita-well-dark-surface'),outer=well.getObjectByName('civita-well-masonry');
+ assert.ok(liner&&water&&outer);assert.equal(liner.material.side,THREE.BackSide);
+ const lb=new THREE.Box3().setFromObject(liner),wb=new THREE.Box3().setFromObject(water);
+ assert.ok(lb.min.y<wb.min.y&&lb.max.y>wb.max.y);
+ assert.ok(Math.abs(lb.max.y-well.position.y-.92)<1e-6);
+ const p=liner.geometry.parameters,t=(water.position.y-(liner.position.y-p.height/2))/p.height;
+ const inner=p.radiusBottom+(p.radiusTop-p.radiusBottom)*t;
+ assert.ok(Math.abs(water.geometry.parameters.radius-inner-.005)<1e-8);
+ assert.ok(water.geometry.parameters.radius<outer.geometry.parameters.radiusTop);
+ for(let i=0;i<16;i++){
+  const a=i*Math.PI/8,dir=new THREE.Vector3(Math.sin(a),0,Math.cos(a));
+  const hit=new THREE.Raycaster(new THREE.Vector3(well.position.x,well.position.y+.65,well.position.z),dir).intersectObject(liner,false);
+  assert.ok(hit.length>0,'inner well face is visible from inside');
+ }
+}
+console.log('CIVITA-WELL-INWARD-LINING-OK');

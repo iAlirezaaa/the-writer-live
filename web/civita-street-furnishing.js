@@ -535,7 +535,15 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
     well.userData.renderedSupportVerified=Boolean(support);counts.wellRenderedSupport=Boolean(support);well.name='civita-well';well.position.set(spot[0],g,spot[1]);layer.add(well);reserve(...spot,1.1);counts.wellRouteConflict=!safe(...spot,1.1);
    const add=(geo,mat,x,y,z,rz=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.z=rz;m.castShadow=m.receiveShadow=true;well.add(m);return m;};
    add(new THREE.CylinderGeometry(.82,.9,.9-bottom,16,1,true),stone,0,(.9+bottom)/2,0).name='civita-well-masonry';add(new THREE.TorusGeometry(.82,.09,8,20),darkStone,0,.92,0).rotation.x=Math.PI/2;
-   add(new THREE.CircleGeometry(.76,16),new THREE.MeshStandardMaterial({color:0x101412,roughness:.3}),0,.42,0).rotation.x=-Math.PI/2;
+   // The outer cylinder is front-sided; a viewer looking into it previously saw no inner masonry.
+   // Interpretive 85mm lining, inward-facing, seated into the existing coping and dark surface.
+   const linerBottom=.41,linerTop=.92,linerTopRadius=.735;
+   const linerBottomRadius=.82+.08*(.9-linerBottom)/(.9-bottom)-.085;
+   const linerMaterial=stone.clone();linerMaterial.side=THREE.BackSide;
+   add(new THREE.CylinderGeometry(linerTopRadius,linerBottomRadius,linerTop-linerBottom,16,1,true),linerMaterial,0,(linerTop+linerBottom)/2,0).name='civita-well-inner-masonry';
+   const waterY=.42,waterRadius=linerBottomRadius+(linerTopRadius-linerBottomRadius)*(waterY-linerBottom)/(linerTop-linerBottom)+.005;
+   const water=add(new THREE.CircleGeometry(waterRadius,16),new THREE.MeshStandardMaterial({color:0x101412,roughness:.3}),0,waterY,0);
+   water.rotation.x=-Math.PI/2;water.name='civita-well-dark-surface';
    for(const s of [-1,1])add(new THREE.BoxGeometry(.06,1.9,.06),iron,s*.78,1.8,0);
    add(new THREE.TorusGeometry(.78,.03,6,18,Math.PI),iron,0,2.74,0).name='civita-well-iron-arch';
    add(new THREE.CylinderGeometry(.09,.09,.22,10),iron,0,3.3,0).name='civita-well-pulley';

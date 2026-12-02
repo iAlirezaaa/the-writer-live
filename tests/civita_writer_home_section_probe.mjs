@@ -585,3 +585,14 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  }
 }
 console.log('CIVITA-WRITER-SOLID-DOOR-LEAVES-OK',2);
+
+// MAYOR-130: extend the existing decorative hood to the structural board underside.
+{
+ const hood=sec('fireplace-hood'),mantel=sec('fireplace-mantel'),boards=sec('upper-floor-boards');
+ assert.ok(hood&&mantel&&boards);
+ const hb=bounds(hood),mb=bounds(mantel),bb=bounds(boards);
+ assert.ok(Math.abs(hb.min.y-(-3.2+1.51))<1e-6,'mantel joint retained');
+ assert.ok(mb.max.y-hb.min.y>.004&&contact(hood,mantel));
+ assert.ok(Math.abs(hb.max.y-bb.min.y-.005)<1e-6&&contact(hood,boards));
+}
+console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
