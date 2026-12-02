@@ -257,6 +257,62 @@ export function sampleStoopApproach(surfaceHeightAt,profile,nearRoute,blocked=()
  }
  return {status:'no-route-within-3m'};
 }
+// Diagnostic only: two full-width legs and a sampled swept turning disk.
+export function sampleLateralStoopApproach(surfaceHeightAt,profile,nearRoute,blocked=()=>false){
+ const strip=profile.entryStrip;
+ if(strip?.status!=='sampled-candidate')return {status:'not-candidate'};
+ const width=strip.width,yaw=profile.yaw,c=Math.cos(yaw),s=Math.sin(yaw);
+ const origin=[profile.doorX+c*strip.offset+s*1.31,profile.doorZ-s*strip.offset+c*1.31],grade=.25,eps=1e-8;
+ function cross(x,z,a){
+  const hs=[];
+  for(let k=0;k<=8;k++){
+   const u=width*(k/8-.5),px=x+Math.cos(a)*u,pz=z-Math.sin(a)*u,h=surfaceHeightAt(px,pz);
+   if(!Number.isFinite(h)||blocked(px,pz))return null;
+   hs.push(h);
+  }
+  return Math.max(...hs)-Math.min(...hs)<=width*grade+eps?hs:null;
+ }
+ const start=cross(...origin,yaw);
+ if(!start||start.some(h=>strip.tops.at(-1)-h< -eps||strip.tops.at(-1)-h>.19+eps))return {status:'no-sampled-dogleg',attempts:0};
+ let attempts=0,best=null;
+ for(const lead of [.4,.8]){
+  const turn=[origin[0]+s*lead,origin[1]+c*lead];
+  let prev=start,valid=true;
+  for(let j=1;j<=Math.round(lead/.1);j++){
+   const h=cross(origin[0]+s*j*.1,origin[1]+c*j*.1,yaw);
+   if(!h||h.some((v,k)=>Math.abs(v-prev[k])>.1*grade+eps)){valid=false;break;}prev=h;
+  }
+  if(!valid)continue;
+  const center=surfaceHeightAt(...turn);
+  if(!Number.isFinite(center)||blocked(...turn))continue;
+  for(let ring=1;ring<=4&&valid;ring++){
+   const radius=width*ring/8;
+   for(let i=0;i<32;i++){
+    const a=i*Math.PI/16,x=turn[0]+radius*Math.cos(a),z=turn[1]+radius*Math.sin(a),h=surfaceHeightAt(x,z);
+    if(!Number.isFinite(h)||blocked(x,z)||Math.abs(h-center)>radius*grade+eps){valid=false;break;}
+   }
+  }
+  if(!valid)continue;
+  for(const deg of [-60,-45,-30,30,45,60]){
+   attempts++;
+   const a=yaw+deg*Math.PI/180,dx=Math.sin(a),dz=Math.cos(a);
+   let last=cross(...turn,a);
+   if(!last)continue;
+   for(let j=1;j<=Math.round((3-lead)/.1);j++){
+    const distance=j*.1,x=turn[0]+dx*distance,z=turn[1]+dz*distance,h=cross(x,z,a);
+    if(!h||h.some((v,k)=>Math.abs(v-last[k])>.1*grade+eps))break;
+    if(nearRoute(x,z)){
+     const result={status:'sampled-dogleg-contact',lead,turn,angleDeg:deg,distance:lead+distance,x,z};
+     if(!best||result.distance<best.distance)best=result;
+     break;
+    }
+    last=h;
+   }
+  }
+ }
+ return best?{...best,attempts}:{status:'no-sampled-dogleg',attempts};
+}
+
 // Conservative modeled aperture clearance for the rotating ivy disks. Opening
 // metadata is interpretive; protect the pane/leaf, not a claimed surveyed opening.
 export function ivyApertureIndex(doors,windows){
@@ -508,15 +564,18 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  parent.add(layer);
  // Evaluate candidate continuations only after every furnishing reservation is known.
  const groundRoutes=walkNetwork?routeClearanceIndex({routes:walkNetwork.routes.filter(r=>!r.deck)}):null;
- const approachCounts={};
+ const approachCounts={},lateralCounts={};
  gradeProfiles.forEach((profile,i)=>{
   if(profile.entryStrip?.status!=='sampled-candidate')return;
   const own=new Set(stoopReservations.get(stoopDoors[i])||[]);
   const approach=groundRoutes?sampleStoopApproach(surfaceHeightAt,profile,(x,z)=>!groundRoutes(x,z,.15),
    (x,z)=>blocked(x,z,0)||reserved.some(o=>!own.has(o)&&Math.hypot(x-o.x,z-o.z)<o.r+.08)):{status:'no-network'};
   profile.approach=approach;approachCounts[approach.status]=(approachCounts[approach.status]||0)+1;
+   const lateral=groundRoutes&&approach.status!=='sampled-route-contact'?sampleLateralStoopApproach(surfaceHeightAt,profile,(x,z)=>!groundRoutes(x,z,.15),
+    (x,z)=>blocked(x,z,0)||reserved.some(o=>!own.has(o)&&Math.hypot(x-o.x,z-o.z)<o.r+.08)):{status:groundRoutes?'direct-contact':'no-network'};
+   profile.lateralApproach=lateral;lateralCounts[lateral.status]=(lateralCounts[lateral.status]||0)+1;
  });
- counts.stoopApproaches=approachCounts;
+ counts.stoopApproaches=approachCounts;counts.stoopLateralApproaches=lateralCounts;
  // What a walker has to step around.
  const obstacles=reserved;
  counts.routeClearanceChecked=Boolean(walkNetwork);

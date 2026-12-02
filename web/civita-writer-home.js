@@ -397,9 +397,10 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  for(let i=0;i<3;i++)b.box(6.36,.26,.26,K.chestnut,0,H-.2,-2.2+i*2.2,'upper-ceiling-beam');
  floor(5.9,6,K.flags,0,0,y0,'ground-stone-floor');
  // Ground floor: bare stone below, limewash worn thin; rooms open into each other through stone arches.
- b.stone(.1,H-.3,6,-2.95,y0+(H-.3)/2,0,'ground-wall-left');b.stone(.1,H-.3,6,2.95,y0+(H-.3)/2,0,'ground-wall-right');
- b.stone(5.9,H-.3,.1,0,y0+(H-.3)/2,-2.95,'ground-wall-rock');
- const top=y0+H-.3;
+ // Close the 40mm gap to the underside of the upper boards with 5mm bearing.
+ const top=-.255,wallH=top-y0;
+ b.stone(.1,wallH,6,-2.95,y0+wallH/2,0,'ground-wall-left');b.stone(.1,wallH,6,2.95,y0+wallH/2,0,'ground-wall-right');
+ b.stone(5.9,wallH,.1,0,y0+wallH/2,-2.95,'ground-wall-rock');
  const cross=(x,z0,z1,az,aw,name)=>{const w=new THREE.Group();w.position.set(x,0,(z0+z1)/2);w.rotation.y=Math.PI/2;g.add(w);const m=maker(THREE,w,K);const half=(z1-z0)/2;archedWall(THREE,m,K.limed,{x0:-half,x1:half,y0,y1:top,ax:-(az-(z0+z1)/2),aw,ah:2.3,z:0,depth:.26,name});voussoirs(THREE,w,K,{cx:-(az-(z0+z1)/2),cy:y0+2.3-aw/2,r:aw/2,band:.2,z:.13,depth:.03,count:9,name:name+'-voussoir'});};
  // Embed rear ends 25mm in the rock wall, without shifting the world-space arches.
  cross(.05,-2.925,3,.8,1.2,'partition-living-kitchen');

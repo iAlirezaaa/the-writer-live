@@ -2,7 +2,7 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
-import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades,findStoopEntryStrip,ivyApertureIndex,sampleStoopApproach} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades,findStoopEntryStrip,ivyApertureIndex,sampleStoopApproach,sampleLateralStoopApproach} from '../web/civita-street-furnishing.js';
 import {buildCivitaDetails} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
@@ -403,3 +403,21 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  for(let i=0;i<bodies.count;i++){bodies.getMatrixAt(i,m);v.setFromMatrixPosition(m);const error=Math.abs(v.y-.16-surfaceHeightAt(v.x,v.z));assert.ok(Number.isFinite(error)&&error<.001,'cat proxy centre follows rendered ground: '+error);maxError=Math.max(maxError,error);}
  console.log('CIVITA-CAT-SURFACE-CENTRES-OK',bodies.count,installed.counts.catGroundMissing,maxError);
  }
+
+// MAYOR-126: full-width dogleg diagnostics, no installed routes.
+{
+ const p={doorX:0,doorZ:0,yaw:0,entryStrip:{status:'sampled-candidate',width:.8,offset:0,tops:[.8,.7,.65]}};
+ const target=(x,z)=>x>.65&&z>2;
+ assert.equal(sampleStoopApproach(()=>.6,p,target).status,'no-route-within-3m');
+ const q=sampleLateralStoopApproach(()=>.6,p,target);
+ assert.equal(q.status,'sampled-dogleg-contact');assert.ok(q.distance<=3&&q.angleDeg>0);
+ assert.equal(sampleLateralStoopApproach(()=>.6,p,target,(x,z)=>x>.3).status,'no-sampled-dogleg');
+ assert.equal(sampleLateralStoopApproach(()=>NaN,p,target).status,'no-sampled-dogleg');
+ assert.equal(sampleLateralStoopApproach(()=>.6,p,()=>false).status,'no-sampled-dogleg');
+ assert.equal(sampleLateralStoopApproach((x,z)=>.6+x*.4,p,target).status,'no-sampled-dogleg');
+ assert.equal(sampleLateralStoopApproach(()=>.3,p,target).status,'no-sampled-dogleg');
+ const profiles=installed.layer.userData.stoopGradeProfiles.filter(p=>p.entryStrip?.status==='sampled-candidate');
+ assert.equal(Object.values(installed.counts.stoopLateralApproaches).reduce((a,b)=>a+b,0),profiles.length);
+ for(const p of profiles){const q=p.lateralApproach;assert.ok(q);if(q.status==='sampled-dogleg-contact')assert.ok(q.distance<=3&&Number.isFinite(q.x)&&Number.isFinite(q.z));}
+ console.log('CIVITA-STOOP-DOGLEG-DIAGNOSTICS-OK',JSON.stringify(installed.counts.stoopLateralApproaches));
+}

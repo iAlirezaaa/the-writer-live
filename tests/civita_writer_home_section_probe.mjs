@@ -532,3 +532,15 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  }
  console.log('CIVITA-REAR-WINDOW-GLAZING-OK',panes.length,frames.length);
 }
+
+ // MAYOR-126: six wall/partition tops meet upper boards.
+ {
+  section.group.updateMatrixWorld(true);
+  const boards=bounds(sec('upper-floor-boards'));
+  for(const name of ['ground-wall-left','ground-wall-right','ground-wall-rock','partition-living-kitchen','partition-kitchen-bath','cantina-arch']){
+   const wall=bounds(sec(name));
+   assert.ok(Math.abs(wall.max.y-boards.min.y-.005)<1e-6,name+' 5mm board bearing');
+   assert.ok(wall.intersectsBox(boards),name+' board contact');
+  }
+  console.log('CIVITA-CEILING-SEAMS-OK',6);
+ }
