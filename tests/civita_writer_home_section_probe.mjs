@@ -403,3 +403,17 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  }
  console.log('CIVITA-BATH-PEDESTAL-FLOOR-OK',2);
 }
+
+// MAYOR-116: living-room supports meet the finished stone, not the datum.
+{
+ const floor=stoneFloor.position.y;
+ let legs=0;
+ section.group.traverse(o=>{if(o.name!=='chair-leg')return;legs++;
+  assert.ok(Math.abs(bounds(o).min.y-(floor-.005))<1e-6,'chair floor contact');
+  const seat=o.parent.getObjectByName('chair-seat');assert.ok(contact(o,seat),'chair seat contact');
+ });
+ assert.equal(legs,8);
+ const leg=sec('side-table-leg');assert.ok(Math.abs(bounds(leg).min.y-(floor-.005))<1e-6);
+ assert.ok(contact(leg,sec('side-table')));
+ console.log('CIVITA-LIVING-FINISH-SUPPORT-OK',legs+1);
+}

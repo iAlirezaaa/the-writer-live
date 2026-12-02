@@ -401,9 +401,10 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  for(const [x,z,rot] of [[-1.55,.1,.9],[-1.5,1.75,2.2]]){
   const chair=new THREE.Group();chair.position.set(x,y0,z);chair.rotation.y=rot;g.add(chair);const c=maker(THREE,chair,K);
   c.box(.66,.14,.62,K.cloth,0,.36,0,'chair-seat');c.box(.66,.62,.12,K.cloth,0,.68,-.27,'chair-back');
-  for(const s of [-1,1]){c.box(.1,.28,.62,K.chestnut,s*.34,.5,0,'chair-arm');for(const t of [-1,1])c.box(.06,.3,.06,K.chestnut,s*.28,.15,t*.24,'chair-leg');}
+  // Stone finish is 12mm above datum; embed 5mm while retaining seat overlap.
+  for(const s of [-1,1]){c.box(.1,.28,.62,K.chestnut,s*.34,.5,0,'chair-arm');for(const t of [-1,1])c.box(.06,.293,.06,K.chestnut,s*.28,.1535,t*.24,'chair-leg');}
  }
- b.cyl(.3,.3,.05,K.chestnut,-.98,y0+.48,.9,'side-table');b.cyl(.04,.08,.46,K.chestnut,-.98,y0+.23,.9,'side-table-leg');
+ b.cyl(.3,.3,.05,K.chestnut,-.98,y0+.48,.9,'side-table');b.cyl(.04,.08,.453,K.chestnut,-.98,y0+.2335,.9,'side-table-leg');
  const rug=b.box(1.8,.015,2.3,K.cloth,-1.6,y0+.02,.95,'living-rug');rug.castShadow=false;
  // Kitchen: stone counter against the rock, stove, table, copper on a rail.
  const cx=.98;

@@ -234,6 +234,11 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  const plan=planStoopGrades((x,z)=>.80,1,treads);
  assert.equal(plan.status,'raised');assert.ok(plan.treads.every(t=>t.covered&&!t.buried));
  for(let i=0;i<3;i++){const prev=i?plan.treads[i-1].top:1;assert.ok(prev-plan.treads[i].top>=-1e-8&&prev-plan.treads[i].top<=.19+1e-8);}
+ // High middle tread requires outward propagation, not a false infeasible result.
+ const propagated=planStoopGrades((x,z)=>z>.17&&z<.48?.98:.5,1,treads);
+ assert.equal(propagated.status,'raised');
+ assert.ok(Math.abs(propagated.treads[2].top-.80)<1e-8,'outer tread lifted to bound the drop');
+ assert.ok(propagated.treads.every(t=>t.covered&&!t.buried));
  assert.equal(planStoopGrades(()=>1.1,1,treads).status,'infeasible');
  assert.equal(planStoopGrades(()=>NaN,1,treads).status,'incomplete');
  assert.equal(planStoopGrades(()=>.6,1,treads).status,'unchanged');

@@ -201,6 +201,9 @@ export function planStoopGrades(surfaceHeightAt,doorY,treads){
  if(!original.some(t=>t.buried))return {status:'unchanged',treads:original};
  const tops=original.map(t=>Math.max(t.top,t.maxGround+.01));
  for(let i=tops.length-2;i>=0;i--)tops[i]=Math.max(tops[i],tops[i+1]);
+ // A raised inner tread can require a higher outer tread too. Propagate
+ // the minimum permitted height outwards before declaring infeasibility.
+ for(let i=0;i<tops.length;i++)tops[i]=Math.max(tops[i],(i?tops[i-1]:doorY)-.19);
  if(tops.some((top,i)=>{const prev=i?tops[i-1]:doorY;return top>prev+1e-8||prev-top>.19+1e-8;}))return {status:'infeasible',treads:original};
  const adjusted=treads.map((t,i)=>{const next={...t,y:tops[i]-t.sy/2};return {...next,...stoopGroundSupport(surfaceHeightAt,next)};});
  return {status:'raised',treads:adjusted};
