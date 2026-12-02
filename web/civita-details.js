@@ -273,7 +273,7 @@ function wallFrame(THREE,parent,wall,y,name){
  g.position.set((wall.a[0]+wall.b[0])/2,y,(wall.a[1]+wall.b[1])/2);
  g.rotation.y=Math.atan2(wall.ox,wall.oz);parent.add(g);return g;
 }
-function arch(THREE,g,mat,dark,width,height,x,y,z,pointed=false){
+export function arch(THREE,g,mat,dark,width,height,x,y,z,pointed=false){
  const shape=new THREE.Shape(),w=width/2,spring=height-w*(pointed?1.2:1);
  shape.moveTo(-w,0);shape.lineTo(-w,spring);
  if(pointed)shape.quadraticCurveTo(-w*.9,spring+w*.8,0,height);else shape.absarc(0,spring,w,Math.PI,0,true);
@@ -285,8 +285,14 @@ function arch(THREE,g,mat,dark,width,height,x,y,z,pointed=false){
  frame.moveTo(-fw,0);frame.lineTo(-fw,spring);
  if(pointed)frame.quadraticCurveTo(-fw*.9,spring+fw*.85,0,height+.42);else frame.absarc(0,spring,fw,Math.PI,0,true);
  if(pointed)frame.quadraticCurveTo(fw*.9,spring+fw*.85,fw,spring);
- frame.lineTo(fw,0);frame.closePath();frame.holes.push(shape);
- const f=new THREE.Mesh(new THREE.ExtrudeGeometry(frame,{depth:.22,bevelEnabled:false}),mat);f.position.set(x,y,z-.04);f.castShadow=true;g.add(f);
+ frame.lineTo(fw,0);
+ // Open-bottom portal: return along the inner contour in reverse. A hole
+ // touching the outer baseline is not a valid polygon-with-hole.
+ frame.lineTo(w,0);frame.lineTo(w,spring);
+ if(pointed){frame.quadraticCurveTo(w*.9,spring+w*.8,0,height);frame.quadraticCurveTo(-w*.9,spring+w*.8,-w,spring);}
+ else frame.absarc(0,spring,w,0,Math.PI,false);
+ frame.lineTo(-w,0);frame.closePath();
+ const f=new THREE.Mesh(new THREE.ExtrudeGeometry(frame,{depth:.22,bevelEnabled:false}),mat);f.position.set(x,y,z-.04);f.castShadow=true;g.add(f);return f;
 }
 
 function buildSanDonato(THREE,layer,data){

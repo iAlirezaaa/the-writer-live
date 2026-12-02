@@ -596,3 +596,19 @@ console.log('CIVITA-WRITER-SOLID-DOOR-LEAVES-OK',2);
  assert.ok(Math.abs(hb.max.y-bb.min.y-.005)<1e-6&&contact(hood,boards));
 }
 console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
+
+// MAYOR-131: shallow, explicitly interpretive chimney throat, not a continuous flue.
+{
+ const g=chimney;g.updateMatrixWorld(true);
+ const parts=g.children.filter(o=>o.name==='chimney-throat-wall'||o.name==='chimney-cap');
+ assert.equal(parts.length,8);assert.equal(g.userData.flueVerified,false);
+ const cap=parts.filter(o=>o.name==='chimney-cap');const head=parts.filter(o=>o.name==='chimney-throat-wall');
+ const B=o=>new THREE.Box3().setFromObject(o),lower=B(stack),top=Math.max(...head.map(o=>B(o).max.y));
+ assert.ok(Math.abs(top-lower.max.y-.32)<1e-5);
+ for(const h of head){assert.ok(B(h).intersectsBox(lower));assert.ok(cap.some(c=>B(h).intersectsBox(B(c))));}
+ const hit=(x,z,objects)=>new THREE.Raycaster(new THREE.Vector3(x,top+.16,z),new THREE.Vector3(0,-1,0)).intersectObjects(objects,false);
+ assert.equal(hit(-2.3,-.2,parts).length,0,'centre throat open');
+ assert.ok(hit(-2.3,-.2,[stack]).length>0,'shallow recess has lower stop');
+ for(const [x,z] of [[-2.6,-.2],[-2,-.2],[-2.3,.13],[-2.3,-.53]])assert.ok(hit(x,z,parts).length>0,'surround remains solid');
+ console.log('CIVITA-WRITER-CHIMNEY-THROAT-OK');
+}

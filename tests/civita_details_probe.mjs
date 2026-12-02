@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,wallGroundNode,doorPlanterSupport} from '../web/civita-details.js';
+import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,wallGroundNode,doorPlanterSupport,arch} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -261,4 +261,20 @@ console.log('CIVITA-BRIDGE-BEARING-SEATS-OK',d.layer.children.filter(o=>o.name.s
  }
  assert.equal(total,26*4*4*2*4);
  console.log('CIVITA-BEARING-FACE-SAMPLES-OK',total,maxGap,maxOverlap);
+}
+
+// MAYOR-131: actual open-bottom portal contour; no touching-hole triangulation.
+{
+ const g=new THREE.Group(),mat=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+ for(const pointed of [false,true]){
+  const f=arch(THREE,g,mat,null,1.8,3,0,0,0,pointed);g.updateMatrixWorld(true);
+  const hit=(x,y)=>new THREE.Raycaster(new THREE.Vector3(x,y,1),new THREE.Vector3(0,0,-1)).intersectObject(f,false).length>0;
+  for(const y of [.01,.15,.6,1.2]){
+   assert.ok(hit(-1.05,y)&&hit(1.05,y),'portal jambs reach bottom');
+   for(const x of [-.8,0,.8])assert.ok(!hit(x,y),'open portal clear');
+  }
+  assert.ok(hit(0,3.15),'crown solid');assert.ok(!hit(0,2.9),'crown opening clear');
+  assert.ok(f.geometry.attributes.position.count>0);
+ }
+ console.log('CIVITA-LANDMARK-PORTAL-CONTOUR-OK');
 }

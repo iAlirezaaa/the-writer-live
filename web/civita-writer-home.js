@@ -199,8 +199,21 @@ export function chimneyStackSpan(chimneyY,roofAt=null){
 export function buildWriterChimney(THREE,parent,{chimneyY,roofAt=null}){
  const K=writerHomeMaterials(THREE),g=new THREE.Group();g.name='civita-writer-chimney';parent.add(g);
  const b=maker(THREE,g,K),x=CHIMNEY[0],z=CHIMNEY[1],{base,top}=chimneyStackSpan(chimneyY,roofAt);
- b.stone(.74,top-base,.86,x,(base+top)/2,z,'chimney-stack');
- b.box(.98,.09,1.1,K.peperino,x,top+.04,z,'chimney-cap');
+ // Recess only the exposed stack head. No verified flue or survey of the
+ // interior exists; the lower stack, exterior dimensions and roof cap stay put.
+ const recess=.32,openingW=.32,openingD=.44,headBase=top-recess-.005;
+ b.stone(.74,top-recess-base,.86,x,(base+top-recess)/2,z,'chimney-stack');
+ const ring=(w,d,y,h,part,stone)=>{
+  const sw=(w-openingW)/2,sd=(d-openingD)/2;
+  const add=(a,c,px,pz)=>stone?b.stone(a,h,c,px,y,pz,part):b.box(a,h,c,K.peperino,px,y,pz,part);
+  for(const s of [-1,1]){
+   add(sw,d,x+s*(openingW+sw)/2,z);
+   add(openingW,sd,x,z+s*(openingD+sd)/2);
+  }
+ };
+ ring(.74,.86,(headBase+top)/2,top-headBase,'chimney-throat-wall',true);
+ ring(.98,1.1,top+.04,.09,'chimney-cap',false);
+ g.userData.throatInterpretive=true;g.userData.throatRecessM=recess;g.userData.flueVerified=false;
  for(const s of [-1,1])b.box(.16,.30,.8,K.peperino,x+s*.26,top+.23,z,'chimney-pier');
  const cap=b.box(1.02,.09,1.16,K.roofTile,x,top+.38,z,'chimney-tile');cap.rotation.z=.05;
  // The gable behind the opened rooms: closes the space under the roof, following its real slope.
