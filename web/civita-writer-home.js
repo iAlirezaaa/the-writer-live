@@ -349,6 +349,36 @@ export function sampleGroundDoorTreads(groundAt,steps){
  return {counts,treads,footprintVerified:steps.length>0&&counts.clear===steps.length};
 }
 
+// Diagnostic only: fit a doorway-aligned 0.8m strip without moving the door,
+ // DEM, existing tread plan or protected room. Level intervals propagate backwards
+ // from the street edge and then select descending levels from the threshold.
+export function planGroundDoorEntryStrip(groundAt,steps,thresholdTop){
+ if(!steps.length||!Number.isFinite(thresholdTop))return {status:'not-applicable',tested:0};
+ const width=.8,rise=.19,eps=1e-8,clearance=.005;
+ let tested=0;
+ for(const offset of [0,-.08,.08,-.16,.16]){
+  if(Math.abs(offset)+width/2>DOOR_W/2+eps)continue;
+  tested++;const rows=[];
+  for(const step of steps){
+   const heights=[];
+   for(let i=0;i<=8;i++)for(let j=0;j<=5;j++)heights.push(groundAt(step.x+offset+width*(i/8-.5),step.z-.125+.25*j/5));
+   if(heights.some(h=>!Number.isFinite(h)))break;
+   rows.push({lo:Math.max(step.top,Math.max(...heights)+clearance),hi:thresholdTop});
+  }
+  if(rows.length!==steps.length)continue;
+  const last=steps.at(-1),edge=Array.from({length:9},(_,i)=>groundAt(last.x+offset+width*(i/8-.5),last.z+.125));
+  if(edge.some(h=>!Number.isFinite(h)))continue;
+  const end=rows.at(-1);end.lo=Math.max(end.lo,Math.max(...edge)+clearance);end.hi=Math.min(end.hi,Math.min(...edge)+rise);
+  for(let i=rows.length-2;i>=0;i--){rows[i].lo=Math.max(rows[i].lo,rows[i+1].lo);rows[i].hi=Math.min(rows[i].hi,rows[i+1].hi+rise);}
+  if(rows.some(r=>r.lo>r.hi+eps))continue;
+  const tops=[];let prev=thresholdTop;
+  for(const r of rows){const lo=Math.max(r.lo,prev-rise),hi=Math.min(r.hi,prev);if(lo>hi+eps)break;tops.push(lo);prev=lo;}
+  if(tops.length!==steps.length)continue;
+  return {status:'sampled-candidate',tested,width,offset,tops,edgeDropMin:prev-Math.max(...edge),edgeDropMax:prev-Math.min(...edge)};
+ }
+ return {status:'no-sampled-candidate',tested};
+}
+
 export function planGroundDoorFlight(groundAt,storey=STOREY){
  const x=(LANDING_X0+LANDING_X1)/2,z=FACADE_Z,y=-storey;
  const edge=n=>z+.325+(n-1)*.24;
@@ -382,7 +412,7 @@ export function planGroundDoorFlight(groundAt,storey=STOREY){
   current=acceptable(edgeSamples[i-1])&&acceptable(edgeSamples[i])?current+edgeSamples[i].x-edgeSamples[i-1].x:0;
   maxApproachWidthM=Math.max(maxApproachWidthM,current);
  }
- return {steps,outerZ,outerGround,terrainVerified,fullWidthVerified,treadFootprints:sampleGroundDoorTreads(groundAt,steps),minEdgeDrop,maxEdgeDrop,centerDrop:last-outerGround[1],crossSlopeM:Math.max(...outerGround)-Math.min(...outerGround),sampledClearEdgeWidthM:maxApproachWidthM,doorWidthAligned:alignedDoorWidth,doorWidthEdgeVerified:terrainVerified&&finite&&alignedDoorWidth};
+ return {steps,outerZ,outerGround,terrainVerified,fullWidthVerified,treadFootprints:sampleGroundDoorTreads(groundAt,steps),entryStrip:planGroundDoorEntryStrip(groundAt,steps,groundDoorThreshold(storey).y+.06),minEdgeDrop,maxEdgeDrop,centerDrop:last-outerGround[1],crossSlopeM:Math.max(...outerGround)-Math.min(...outerGround),sampledClearEdgeWidthM:maxApproachWidthM,doorWidthAligned:alignedDoorWidth,doorWidthEdgeVerified:terrainVerified&&finite&&alignedDoorWidth};
 }
 
 /* The house opened along its street wall, inside its own surveyed walls and under its own roof. */

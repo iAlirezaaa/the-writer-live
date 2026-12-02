@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {anchorWriterHome,buildWriterFacade,buildWriterHomeSection,buildWriterChimney,WRITER_HOME_PLAN,FOOTING_DEPTH,planGroundDoorFlight,groundDoorThreshold,slopedCoping,sampleGroundDoorTreads} from '../web/civita-writer-home.js';
+import {anchorWriterHome,buildWriterFacade,buildWriterHomeSection,buildWriterChimney,WRITER_HOME_PLAN,FOOTING_DEPTH,planGroundDoorFlight,groundDoorThreshold,slopedCoping,sampleGroundDoorTreads,planGroundDoorEntryStrip} from '../web/civita-writer-home.js';
 import {wallFoot} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -687,4 +687,19 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  for(const t of diag.treads){assert.equal(t.samples,114);assert.ok(t.buried<=t.finite&&t.finite<=t.samples);}
  assert.deepEqual(facade.group.userData.groundDoorFlight.treadFootprints,diag);
  console.log('CIVITA-WRITER-ENTRY-FOOTPRINT-OK',JSON.stringify(diag));
+}
+
+// MAYOR-138: constrained doorway-aligned strip; diagnostic, not installed.
+{
+ const t=[{x:0,z:0,top:1},{x:0,z:.24,top:.85}];
+ const q=planGroundDoorEntryStrip(()=>.80,t,1.012);
+ assert.equal(q.status,'sampled-candidate');assert.ok(q.edgeDropMax<=.19+1e-8);
+ assert.equal(planGroundDoorEntryStrip(()=>1.1,t,1.012).status,'no-sampled-candidate');
+ assert.equal(planGroundDoorEntryStrip(()=>NaN,t,1.012).status,'no-sampled-candidate');
+ assert.equal(planGroundDoorEntryStrip(()=>.8,[],1.012).status,'not-applicable');
+ const actual=planGroundDoorFlight(home.groundAt).entryStrip;
+ assert.deepEqual(actual,facade.group.userData.groundDoorFlight.entryStrip);
+ if(actual.status==='sampled-candidate'){assert.ok(Math.abs(actual.offset)+actual.width/2<=.56+1e-8);assert.ok(actual.edgeDropMin>=.005-1e-8&&actual.edgeDropMax<=.19+1e-8);}
+ else assert.equal(actual.status,'no-sampled-candidate');
+ console.log('CIVITA-WRITER-ENTRY-STRIP-OK',JSON.stringify(actual));
 }

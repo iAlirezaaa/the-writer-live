@@ -227,7 +227,7 @@ export function findStoopEntryStrip(surfaceHeightAt,door,treads,blocked=()=>fals
  for(const offset of [0,-.15,.15]){
   if(Math.abs(offset)+width/2>.56+1e-9||treads.some(t=>Math.abs(offset)+width/2>t.sx/2+1e-9))continue;
   const strip=treads.map(t=>({...t,x:t.x+c*offset,z:t.z-s*offset,sx:width}));
-  const plan=planStoopGrades(surfaceHeightAt,door.y,strip);
+  const plan=planStoopGrades(surfaceHeightAt,door.y+.13,strip);
   if(!['raised','unchanged'].includes(plan.status)||plan.treads.some(t=>!t.covered||t.buried))continue;
   // The facade's existing step top is door.y+0.13, not door.y.
   const firstDrop=door.y+.13-plan.treads[0].top;
@@ -622,12 +622,14 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  const gradeProfiles=[];let entryStripCandidates=0;
  stoopDoors.forEach(d=>{
   const old=Array.from({length:3},(_,i)=>{const out=.5+i*.32;return {x:d.x+Math.sin(d.yaw)*out,y:d.y-.08-i*.13,z:d.z+Math.cos(d.yaw)*out,yaw:d.yaw,sx:1.5+i*.2,sy:.14,sz:.34};});
-  const plan=planStoopGrades(surfaceHeightAt,d.y,old);gradeGroups[plan.status]++;
+  // Match the rendered facade step (centre d.y+.05, thickness .16).
+  const thresholdY=d.y+.13;
+  const plan=planStoopGrades(surfaceHeightAt,thresholdY,old);gradeGroups[plan.status]++;
   const groundMax=plan.treads.map(t=>t.maxGround);
-  const aboveDoorM=plan.treads.every(t=>t.covered)?Math.max(0,...groundMax.map(y=>y+.01-d.y)):null;
+  const aboveDoorM=plan.treads.every(t=>t.covered)?Math.max(0,...groundMax.map(y=>y+.01-thresholdY)):null;
   const entryStrip=plan.status==='infeasible'?findStoopEntryStrip(surfaceHeightAt,d,old,(x,z)=>blocked(x,z,0)):null;
   if(entryStrip?.status==='sampled-candidate')entryStripCandidates++;
-  gradeProfiles.push({first:treads.length,doorX:d.x,doorZ:d.z,yaw:d.yaw,doorY:d.y,status:plan.status,
+  gradeProfiles.push({first:treads.length,doorX:d.x,doorZ:d.z,yaw:d.yaw,doorY:d.y,thresholdY,status:plan.status,
    tops:plan.treads.map(t=>t.top),groundMax,aboveDoorM,entryStrip});
   for(const support of plan.treads){
    if(support.sy>.14+1e-8)extended++;

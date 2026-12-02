@@ -252,7 +252,7 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
   if(profile.status!=='raised')continue;raised++;
   for(let i=0;i<3;i++){
    mesh.getMatrixAt(profile.first+i,m);m.decompose(pos,rot,scale);
-   const top=pos.y+scale.y/2,prev=i?profile.tops[i-1]:profile.doorY;
+   const top=pos.y+scale.y/2,prev=i?profile.tops[i-1]:profile.thresholdY;
    assert.ok(Math.abs(top-profile.tops[i])<2e-4);
    assert.ok(prev-top>=-2e-4&&prev-top<=.1902);
    const yaw=new THREE.Euler().setFromQuaternion(rot,'YXZ').y;
@@ -270,11 +270,12 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  const bad=profiles.filter(p=>p.status==='infeasible');
  assert.equal(bad.length,installed.counts.stoopGradeGroups.infeasible);
  for(const p of profiles){
-  assert.ok([p.doorX,p.doorY,p.doorZ,p.yaw].every(Number.isFinite));
+  assert.ok([p.doorX,p.doorY,p.doorZ,p.yaw,p.thresholdY].every(Number.isFinite));
+  assert.ok(Math.abs(p.thresholdY-p.doorY-.13)<1e-9);
   assert.equal(p.groundMax.length,3);
   if(p.status==='incomplete'){assert.equal(p.aboveDoorM,null);continue;}
   assert.ok(p.groundMax.every(Number.isFinite));
-  assert.ok(Math.abs(p.aboveDoorM-Math.max(0,...p.groundMax.map(y=>y+.01-p.doorY)))<1e-9);
+  assert.ok(Math.abs(p.aboveDoorM-Math.max(0,...p.groundMax.map(y=>y+.01-p.thresholdY)))<1e-9);
  }
  assert.ok(bad.length>0&&bad.every(p=>p.aboveDoorM>0));
  console.log('CIVITA-STOOP-DOOR-EXCESS-OK',JSON.stringify({groups:bad.length,min:Math.min(...bad.map(p=>p.aboveDoorM)),max:Math.max(...bad.map(p=>p.aboveDoorM)),over19cm:bad.filter(p=>p.aboveDoorM>.19).length}));
@@ -526,4 +527,14 @@ console.log('CIVITA-WELL-INWARD-LINING-OK');
  assert.equal(Object.values(installed.counts.stoopTurningApproaches).reduce((a,b)=>a+b,0),profiles.length);
  for(const p of profiles){const t=p.turningApproach;assert.ok(t&&t.tested<=32);if(t.status==='sampled-turning-contact'){assert.ok(t.platforms.length<=8&&t.end.every(Number.isFinite));}}
  console.log('CIVITA-STOOP-TURNING-APPROACH-OK',JSON.stringify(installed.counts.stoopTurningApproaches));
+}
+
+// MAYOR-138: terrain above the old door datum but below the rendered step is not infeasible.
+{
+ const t=[{x:0,z:0,y:.92,yaw:0,sx:1,sy:.14,sz:.3}];
+ assert.equal(planStoopGrades(()=>1.04,1,t).status,'infeasible');
+ const corrected=planStoopGrades(()=>1.04,1.13,t);
+ assert.equal(corrected.status,'raised');assert.ok(Math.abs(corrected.treads[0].top-1.05)<1e-9);
+ assert.equal(planStoopGrades(()=>1.14,1.13,t).status,'infeasible');
+ console.log('CIVITA-STOOP-THRESHOLD-DATUM-OK');
 }
