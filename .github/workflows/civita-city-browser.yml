@@ -1,7 +1,7 @@
 name: Civita actual WebGL city QA
 on:
   push:
-    branches: [main]
+    branches: [main, "city/**"]
     paths:
       - "web/**"
       - "index.html"
@@ -16,7 +16,7 @@ concurrency:
 jobs:
   chromium:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,3 +36,4 @@ jobs:
           path: civita-browser-artifacts/
           if-no-files-found: warn
           retention-days: 14
+          compression-level: 0

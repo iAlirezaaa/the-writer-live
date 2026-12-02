@@ -56,7 +56,7 @@ NEEDED={
     "civita-measured-terrain.js", "civita-street-furnishing.js",
     "civita-writer-home.js", "civita-writer-house.js",
     "civita-writer-location.js", "civita-geo.mjs",
-    "town.js", "town-civita.js", "world.js",
+    "town.js", "town-civita.js", "world.js", "civita-gardens.js", "civita-spatial-instances.js",
     "library.css", "library-stage.js", "reader-room.css", "page-curl.js",
     "book.js", "read.js", "book.css", "snapshot.js",
 }
@@ -65,6 +65,7 @@ DATA={
     "civita-dem-inner.u16":75000,"civita-dem-outer.u16":75000,
     "civita-ground-inner.jpg":90000,"civita-ground-outer.jpg":100000,
     "civita-osm-snapshot.json":1000,"civita-bridge-corridor.json":1000,
+    "civita-gardens.json":1000,
 }
 for name in sorted(NEEDED):
     p=WEB/name

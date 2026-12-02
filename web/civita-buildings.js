@@ -75,12 +75,72 @@ export function renderedWallFoot(v,heightAt,surfaceHeightAt=heightAt){
  return {foot,sourceFoot,samples,missing,missingCentre,missingBounds};
 }
 
-function addWalls(batch,v,roof,floor=null){
+const insideRing=(x,z,ring)=>{let hit=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])hit=!hit;}return hit;};
+
+/* MAYOR-141. Existing interpretive openings become holes in the surveyed wall.
+ * Recess depth is a visual construction detail, never a measured wall thickness.
+ * Reject a hole if its complete reveal would leave an irregular source footprint. */
+export function planFacadeRecesses(v,roof,openings,depth=.22,occluded=()=>false){
+ const base=v.foot??v.base_y-1.2,plans=[];
+ for(const opening of openings){
+  const w=opening.w??DOOR_W,h=opening.h??DOOR_H,sx=Math.sin(opening.yaw),sz=Math.cos(opening.yaw);
+  for(let edge=0;edge<v.ring.length;edge++){
+   const a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<1e-8)continue;
+   const tx=(b[0]-a[0])/len,tz=(b[1]-a[1])/len,[ox,oz]=v.walls[edge];
+   const along=(opening.x-a[0])*tx+(opening.z-a[1])*tz,away=Math.abs((opening.x-a[0])*tz-(opening.z-a[1])*tx);
+   if(away>1e-5||sx*ox+sz*oz<.99||along-w/2<.06||along+w/2>len-.06||opening.y<base+.01)continue;
+   const left=along-w/2,right=along+w/2,bottom=opening.y,top=bottom+h;
+   let contour;
+   if(opening.kind==='door'&&opening.arched){
+    const radius=w/2,spring=bottom+h-radius;contour=[[left,bottom],[right,bottom],[right,spring]];
+    for(let step=1;step<=20;step++){const angle=step*Math.PI/20;contour.push([along+Math.cos(angle)*radius,spring+Math.sin(angle)*radius]);}
+   }else contour=[[left,bottom],[right,bottom],[right,top],[left,top]];
+   if(contour.some(([t,y])=>y>roofHeightAt(roof,v.eave_y,a[0]+tx*t,a[1]+tz*t)-.04))continue;
+   if([left,along,right].some(t=>[.025,depth+.015].some(d=>!insideRing(a[0]+tx*t-sx*d,a[1]+tz*t-sz*d,v.ring))))continue;
+   // Eave-only adjacency can miss a neighbour's sloping gable. Keep those old
+   // surface details until that shared facade can be reconstructed explicitly.
+   if([left+.015,along,right-.015].some(t=>[bottom+.015,(bottom+top)/2,top-.015].some(y=>[-.025,.025,depth-.01].some(d=>occluded(a[0]+tx*t-sx*d,y,a[1]+tz*t-sz*d)))))continue;
+   if(plans.some(p=>p.edge===edge&&right>p.left-.02&&left<p.right+.02&&top>p.bottom-.02&&bottom<p.top+.02))continue;
+   plans.push({opening,volumeId:v.id,edge,depth,contour,left,right,bottom,top});break;
+  }
+ }
+ return plans;
+}
+
+function addFacadeWall(THREE,batch,reveals,a,b,normal,roof,eave,base,uvBase,run,plans){
+ const normalLength=Math.hypot(normal[0],normal[1]);normal=[normal[0]/normalLength,normal[1]/normalLength];
+ const len=Math.hypot(b[0]-a[0],b[1]-a[1]),tx=(b[0]-a[0])/len,tz=(b[1]-a[1])/len;
+ const [cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx,sa=(a[0]-cx)*nx+(a[1]-cz)*nz,sb=(b[0]-cx)*nx+(b[1]-cz)*nz;
+ const outer=[[0,base],[len,base],[len,roofHeightAt(roof,eave,...b)]];
+ if(sa*sb<0){const t=sa/(sa-sb),x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;outer.push([len*t,roofHeightAt(roof,eave,x,z)]);}
+ outer.push([0,roofHeightAt(roof,eave,...a)]);
+ const holes=plans.map(p=>p.contour),points=[...outer,...holes.flat()],v2=p=>new THREE.Vector2(...p),world=([t,y],d=0)=>[a[0]+tx*t-normal[0]*d,y,a[1]+tz*t-normal[1]*d];
+ const uv=([t,y])=>[(run+t)/WALL_TILE,(y-uvBase)/WALL_TILE],orientation=tx*normal[1]-tz*normal[0];
+ for(const ids of THREE.ShapeUtils.triangulateShape(outer.map(v2),holes.map(h=>h.map(v2)))){
+  const [p,q,r]=ids.map(i=>points[i]),cross=(q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]);
+  if(cross*orientation>0)batch.tri(world(p),world(q),world(r),uv(p),uv(q),uv(r));
+  else batch.tri(world(p),world(r),world(q),uv(p),uv(r),uv(q));
+ }
+ for(const plan of plans){
+  plan.opening.recessDepth=plan.depth;
+  plan.opening.facadeSourceVolumeId=plan.volumeId;
+  const shape=plan.contour;
+  for(let i=0;i<shape.length;i++){
+   const p=shape[i],q=shape[(i+1)%shape.length],span=Math.hypot(q[0]-p[0],q[1]-p[1]);
+   // These short returns, including the sill/threshold, give the facade real depth.
+   reveals.quad(world(p),world(q),world(q,plan.depth),world(p,plan.depth),[0,0],[span,0],[span,plan.depth],[0,plan.depth]);
+  }
+ }
+}
+
+function addWalls(batch,v,roof,floor=null,facade=null){
  const ring=v.ring,base=floor??v.foot??v.base_y-1.2,uvBase=floor??v.sourceFoot??base;
  const [cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx;
  let run=0;
  for(let i=0;i<ring.length;i++){
   const a=ring[i],b=ring[(i+1)%ring.length],o=v.walls[i];
+  const holes=facade?.plans.filter(p=>p.edge===i);
+  if(holes?.length){addFacadeWall(facade.THREE,batch,facade.reveals,a,b,o,roof,v.eave_y,base,uvBase,run,holes);run+=Math.hypot(b[0]-a[0],b[1]-a[1]);continue;}
   const pts=[a];
   // A wall crossing the ridge line gets a vertex there, so the gable rises to a point.
   const sa=(a[0]-cx)*nx+(a[1]-cz)*nz,sb=(b[0]-cx)*nx+(b[1]-cz)*nz;
@@ -380,7 +440,8 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  // With a surveyed home the town stays whole: that one volume is built separately so the cutaway can lift it off.
  const volumes=data.volumes.filter(v=>home?v.id!==home.volumeId:!overlapsSite(v,site));
  const homeVolume=home?data.volumes.find(v=>v.id===home.volumeId):null;
- const walls=new Batch(),roofs=new Batch(),trim=new Batch(),openings=[],extras={chimneys:[],caps:[],pipes:[]};
+ const walls=new Batch(),roofs=new Batch(),trim=new Batch(),reveals=new Batch(),openings=[],extras={chimneys:[],caps:[],pipes:[]};
+ const facadeCounts={volumes:0,windows:0,doors:0};
  const support={volumes:0,lowered:0,samples:0,missing:0,maxLowering:0,missingCentre:0,incompleteVolumes:[]};
  const supportVolume=v=>{
   const q=renderedWallFoot(v,heightAt,surfaceHeightAt);
@@ -390,10 +451,12 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   if(q.sourceFoot-q.foot>1e-8)support.lowered++;
   support.maxLowering=Math.max(support.maxLowering,q.sourceFoot-q.foot);
  };
+ for(const v of volumes)supportVolume(v);
+ if(homeVolume)supportVolume(homeVolume);
+ const solidVolumes=[...volumes,...(homeVolume?[homeVolume]:[])].map(v=>({v,roof:resolveRoof(v),minX:Math.min(...v.ring.map(p=>p[0])),maxX:Math.max(...v.ring.map(p=>p[0])),minZ:Math.min(...v.ring.map(p=>p[1])),maxZ:Math.max(...v.ring.map(p=>p[1]))}));
  for(const v of volumes){
   const roof=resolveRoof(v);
   // Every wall goes down to the ground, however far the slope falls away from its surveyed base.
-  supportVolume(v);
   tintFor(walls,roofs,v);addRoofDetail(roofs,trim,v,roof,extras);
   const passage=passages.find(p=>p.volumes.some(c=>c.volume===v.id));
   if(passage){
@@ -405,8 +468,16 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
    if(v.height_m>=2.2)openings.push(...planOpenings(v,heightAt).filter(o=>o.y>top+.4||nearSegment(o.x,o.z,a,b)>clear));
    continue;
   }
-  addWalls(walls,v,roof);addRoof(THREE,roofs,v,roof);
-  if(v.height_m>=2.2)openings.push(...planOpenings(v,heightAt));
+  const volumeOpenings=v.height_m>=2.2?planOpenings(v,heightAt):[];
+  // Street inspection detail belongs to the actual village. Wider survey buildings
+  // retain their lightweight shell; the protected writer house and gate stay separate.
+  const village=v.ring.some(([x,z])=>x>-130&&x<200&&z>-120&&z<90);
+  const bound=solidVolumes.find(q=>q.v===v),neighbours=village?solidVolumes.filter(q=>q.v!==v&&q.maxX>=bound.minX-.3&&q.minX<=bound.maxX+.3&&q.maxZ>=bound.minZ-.3&&q.minZ<=bound.maxZ+.3):[];
+  const occluded=(x,y,z)=>neighbours.some(q=>x>=q.minX&&x<=q.maxX&&z>=q.minZ&&z<=q.maxZ&&y>=q.v.foot&&y<=roofHeightAt(q.roof,q.v.eave_y,x,z)+.02&&insideRing(x,z,q.v.ring));
+  const plans=village?planFacadeRecesses(v,roof,volumeOpenings,.22,occluded):[];
+  if(plans.length){facadeCounts.volumes++;for(const p of plans)facadeCounts[p.opening.kind==='window'?'windows':'doors']++;}
+  addWalls(walls,v,roof,null,plans.length?{THREE,plans,reveals}:null);addRoof(THREE,roofs,v,roof);
+  openings.push(...volumeOpenings);
  }
  const texture=(canvas,repeat)=>{
   if(!canvas)return null;
@@ -417,6 +488,8 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const wallMesh=new THREE.Mesh(walls.geometry(THREE),wallMat);wallMesh.name='civita-building-walls';wallMesh.castShadow=true;wallMesh.receiveShadow=true;
  const roofMesh=new THREE.Mesh(roofs.geometry(THREE),roofMat);roofMesh.name='civita-building-roofs';roofMesh.castShadow=true;roofMesh.receiveShadow=true;
  layer.add(wallMesh,roofMesh);
+ const revealMesh=new THREE.Mesh(reveals.geometry(THREE),new THREE.MeshStandardMaterial({color:0x726c60,roughness:.97,side:THREE.DoubleSide}));
+ revealMesh.name='civita-facade-reveals';revealMesh.receiveShadow=true;layer.add(revealMesh);
  let homeLayer=null,homeCounts={windows:[],doors:[]};
  // What belongs to the home volume lives in its own layer, so nothing is left in mid-air when the house is cut open.
  const homeTrim=new Batch(),homeExtras={chimneys:[],caps:[],pipes:[]};let homeOpenings=[],homeShells=[];
@@ -425,7 +498,6 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  if(homeVolume){
   homeLayer=new THREE.Group();homeLayer.name='civita-writer-home-volume';
   const hw=new Batch(),hr=new Batch(),roof=resolveRoof(homeVolume);
-  supportVolume(homeVolume);
   tintFor(hw,hr,homeVolume);addRoofDetail(hr,homeTrim,homeVolume,roof,homeExtras);
   addWalls(hw,homeVolume,roof);addRoof(THREE,hr,homeVolume,roof);
   // The house has its own copies of the town's materials, so it alone can be opened along the street wall.
@@ -451,7 +523,8 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const B=(w,h,d)=>new THREE.BoxGeometry(w,h,d),one=B(1,1,1);
  const at=(o,out,dy,side=0,scale)=>({yaw:o.yaw,x:o.x+Math.sin(o.yaw)*out+Math.cos(o.yaw)*side,y:o.y+dy,z:o.z+Math.cos(o.yaw)*out-Math.sin(o.yaw)*side,scale});
  const closed=windows.filter(o=>o.closed),clear=windows.filter(o=>!o.closed);
- const pane=o=>at(o,.015,o.h/2,0,[o.w,o.h,.04]);
+ const recess=(o,normal)=>o.recessDepth?-o.recessDepth+normal:normal;
+ const pane=o=>at(o,recess(o,.015),o.h/2,0,[o.w+(o.recessDepth ? .012 : 0),o.h+(o.recessDepth ? .012 : 0),.04]);
  // Plain square doors have a lintel; the rest take a round stone arch and an arched leaf.
  const square=doors.filter(o=>!o.arched),arched=doors.filter(o=>o.arched);
  const R=DOOR_W/2,spring=DOOR_H-R;
@@ -462,23 +535,36 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   instanced(THREE,one,glass,clear.filter(o=>!o.lit).map(pane),'civita-window-panes'),
   instanced(THREE,one,litGlass,clear.filter(o=>o.lit).map(pane),'civita-window-panes-lit'),
   instanced(THREE,one,wood,closed.map(pane),'civita-window-inner-shutters'),
-  instanced(THREE,one,wood,clear.map(o=>at(o,.04,o.h/2,0,[.05,o.h,.03])),'civita-window-mullions'),
-  instanced(THREE,one,wood,clear.map(o=>at(o,.04,o.h*.62,0,[o.w,.05,.03])),'civita-window-transoms'),
-  instanced(THREE,one,wood,closed.map(o=>at(o,.04,o.h/2,0,[.03,o.h,.02])),'civita-window-shutter-joins'),
+  instanced(THREE,one,wood,clear.map(o=>at(o,recess(o,.04),o.h/2,0,[.05,o.h,.03])),'civita-window-mullions'),
+  instanced(THREE,one,wood,clear.map(o=>at(o,recess(o,.04),o.h*.62,0,[o.w,.05,.03])),'civita-window-transoms'),
+  instanced(THREE,one,wood,closed.map(o=>at(o,recess(o,.04),o.h/2,0,[.03,o.h,.02])),'civita-window-shutter-joins'),
   instanced(THREE,one,stone,windows.map(o=>at(o,.07,o.h+.11,0,[o.w+.5,.22,.16])),'civita-window-lintels'),
   instanced(THREE,one,stone,windows.map(o=>at(o,.09,-.06,0,[o.w+.56,.12,.22])),'civita-window-sills'),
   instanced(THREE,one,stone,windows.flatMap(o=>[-1,1].map(s=>at(o,.06,o.h/2,s*(o.w/2+.12),[.24,o.h,.14]))),'civita-window-jambs'),
   instanced(THREE,one,shutter,windows.filter(o=>o.shutter).flatMap(o=>[-1,1].map(s=>at(o,.1,o.h/2,s*(o.w*.82+.2),[o.w/2,o.h,.04]))),'civita-window-shutters'),
-  instanced(THREE,one,door,square.map(o=>at(o,.03,DOOR_H/2,0,[DOOR_W,DOOR_H,.06])),'civita-door-leaves'),
+  instanced(THREE,one,door,square.map(o=>at(o,recess(o,.03),DOOR_H/2,0,[DOOR_W,DOOR_H,.06])),'civita-door-leaves'),
   instanced(THREE,one,stone,square.map(o=>at(o,.07,DOOR_H+.15,0,[DOOR_W+.6,.3,.2])),'civita-door-lintels'),
   instanced(THREE,one,stone,square.flatMap(o=>[-1,1].map(s=>at(o,.06,DOOR_H/2,s*(DOOR_W/2+.13),[.26,DOOR_H,.18]))),'civita-door-jambs'),
-  instanced(THREE,new THREE.ShapeGeometry(leafShape,10),door,arched.map(o=>at(o,.05,0)),'civita-door-arched-leaves'),
+  instanced(THREE,new THREE.ShapeGeometry(leafShape,10),door,arched.map(o=>at(o,o.recessDepth ? -o.recessDepth+.035 : .05,0)),'civita-door-arched-leaves'),
   instanced(THREE,frameGeo,stone,arched.map(o=>at(o,-.01,0)),'civita-door-arches'),
   instanced(THREE,one,stone,doors.map(o=>at(o,.26,.05,0,[DOOR_W+.5,.16,.5])),'civita-door-steps'),
   instanced(THREE,one,new THREE.MeshStandardMaterial({color:0x8c7654,roughness:.96}),ex.chimneys,'civita-chimneys'),
   instanced(THREE,one,new THREE.MeshStandardMaterial({color:0x8b5a40,roughness:.9}),ex.caps,'civita-chimney-caps'),
   instanced(THREE,new THREE.CylinderGeometry(.05,.05,1,6),new THREE.MeshStandardMaterial({color:0x5c4a3e,roughness:.7,metalness:.2}),ex.pipes,'civita-downpipes'),
  );
+ // Solid timber rebates and vertical shutter boards make the inner frame legible
+ // from a lane, while sharing geometry and preserving every existing opening.
+ const inset=windows.filter(o=>o.recessDepth),insetClosed=inset.filter(o=>o.closed),insetClear=inset.filter(o=>!o.closed);
+ const innerTimber=new THREE.MeshStandardMaterial({color:0x493724,roughness:.9});
+ const frameParts=insetClear.flatMap(o=>[
+  ...[-1,1].map(sign=>at(o,-o.recessDepth+.055,o.h/2,sign*(o.w/2-.035),[.07,o.h,.10])),
+  ...[.035,o.h-.035].map(y=>at(o,-o.recessDepth+.055,y,0,[o.w,.07,.10]))
+ ]);
+ const shutterBoards=insetClosed.flatMap(o=>[-.3,-.1,.1,.3].map(f=>at(o,-o.recessDepth+.038,o.h/2,o.w*f,[.014,o.h-.04,.012])));
+ const doorBoards=doors.filter(o=>o.recessDepth).flatMap(o=>[-.36,-.18,0,.18,.36].map(x=>at(o,-o.recessDepth+.064,o.arched?.8:DOOR_H/2,x,[.014,o.arched?1.52:DOOR_H-.10,.01])));
+ const iron=new THREE.MeshStandardMaterial({color:0x393b35,roughness:.72,metalness:.35});
+ const hardware=insetClosed.flatMap(o=>[.23,o.h-.23].flatMap(y=>[-1,1].map(sign=>at(o,-o.recessDepth+.05,y,sign*o.w*.23,[o.w*.35,.035,.025]))));
+ target.add(instanced(THREE,one,innerTimber,frameParts,'civita-recessed-timber-frames'),instanced(THREE,one,innerTimber,shutterBoards,'civita-recessed-shutter-boards'),instanced(THREE,one,innerTimber,doorBoards,'civita-recessed-door-boards'),instanced(THREE,one,iron,hardware,'civita-recessed-shutter-hardware'));
  const trimMesh=new THREE.Mesh(tr.geometry(THREE),new THREE.MeshStandardMaterial({color:0xa79c88,roughness:.95,side:THREE.DoubleSide,vertexColors:true}));trimMesh.name='civita-cornices';trimMesh.castShadow=true;trimMesh.receiveShadow=true;target.add(trimMesh);
  return {windows,doors};
  };
@@ -497,7 +583,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   for(const m of homeShells)m.castShadow=!active;
  };
  layer.userData={source:data.source.attribution,buildingCount:volumes.length,windows:windows.length,doors:doors.length,
-  heightsMeasured:true,roofsAndOpeningsInterpretive:true,physicalCollider:false,foundationSupport:support};
+  heightsMeasured:true,roofsAndOpeningsInterpretive:true,facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support};
  parent.add(layer);
- return {layer,homeLayer,litGlass,doors,windows,cutHome,wallMap:wallMat.map,counts:{volumes:volumes.length+(homeVolume?1:0),windows:windows.length+homeCounts.windows.length,doors:doors.length+homeCounts.doors.length}};
+ return {layer,homeLayer,litGlass,doors,windows,cutHome,wallMap:wallMat.map,counts:{volumes:volumes.length+(homeVolume?1:0),windows:windows.length+homeCounts.windows.length,doors:doors.length+homeCounts.doors.length,recessedFacades:facadeCounts.volumes,recessedWindows:facadeCounts.windows,recessedDoors:facadeCounts.doors}};
 }

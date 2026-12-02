@@ -1,0 +1,97 @@
+{
+  "source": {
+    "provider": "OpenStreetMap API 0.6",
+    "url": "https://api.openstreetmap.org/api/0.6/way/692742596/full.json",
+    "feature_url": "https://www.openstreetmap.org/way/692742596",
+    "license": "ODbL-1.0",
+    "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+    "attribution": "© OpenStreetMap contributors",
+    "attribution_url": "https://www.openstreetmap.org/copyright",
+    "acquired_at": "2026-12-02T23:21:51.777278+00:00",
+    "raw_sha256": "912e2c033969846f776bf0145ff3dba28e9f3b4e63073bcfebee218e86451d17",
+    "crs": "EPSG:4326",
+    "bounds_wsen": [
+      12.1156879,
+      42.6284517,
+      12.115851,
+      42.6285878
+    ]
+  },
+  "feature": {
+    "source_type": "way",
+    "source_id": "692742596",
+    "version": 1,
+    "timestamp": "2019-05-27T11:23:36Z",
+    "tags": {
+      "leisure": "garden",
+      "name": "Giardino del Poeta"
+    },
+    "node_refs": [
+      6503681494,
+      6503681495,
+      6503681496,
+      6503681497,
+      6503681494
+    ],
+    "geometry_kind": "Polygon",
+    "coordinates": [
+      [
+        12.1157482,
+        42.6285878
+      ],
+      [
+        12.115851,
+        42.6285555
+      ],
+      [
+        12.1157907,
+        42.6284517
+      ],
+      [
+        12.1156879,
+        42.628484
+      ],
+      [
+        12.1157482,
+        42.6285878
+      ]
+    ],
+    "quality_tier": "OSM mapped garden outline; not surveyed garden structures",
+    "height_m": null,
+    "material": null,
+    "species": null,
+    "pergola": null,
+    "entrance": null,
+    "levels": null
+  },
+  "nodes": [
+    {
+      "id": 6503681494,
+      "version": 1,
+      "timestamp": "2019-05-27T11:23:36Z",
+      "lon": 12.1157482,
+      "lat": 42.6285878
+    },
+    {
+      "id": 6503681495,
+      "version": 1,
+      "timestamp": "2019-05-27T11:23:36Z",
+      "lon": 12.115851,
+      "lat": 42.6285555
+    },
+    {
+      "id": 6503681496,
+      "version": 1,
+      "timestamp": "2019-05-27T11:23:36Z",
+      "lon": 12.1157907,
+      "lat": 42.6284517
+    },
+    {
+      "id": 6503681497,
+      "version": 1,
+      "timestamp": "2019-05-27T11:23:36Z",
+      "lon": 12.1156879,
+      "lat": 42.628484
+    }
+  ]
+}

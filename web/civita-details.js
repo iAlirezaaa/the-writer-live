@@ -1,3 +1,4 @@
+import {partitionStaticInstances} from './civita-spatial-instances.js?v=mayor141';
 /* MAYOR-082 — what makes Civita more than boxes on a hill.
  * MEASURED (Regione Lazio DBGT): retaining and boundary walls, single trees, wood outlines, bridge deck edges and levels.
  * PUBLISHED: bridge spans and piers (ENEA study, doi:10.1007/s13349-022-00628-7).
@@ -115,7 +116,13 @@ function buildTrees(THREE,layer,data){
  });
  for(const mesh of [trunk,crown,side]){mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=true;mesh.frustumCulled=false;}
  crown.instanceColor.needsUpdate=true;side.instanceColor.needsUpdate=true;trunk.name='civita-tree-trunks';crown.name='civita-tree-crowns';side.name='civita-tree-side-crowns';
- layer.add(trunk,crown,side);
+ // Keep all surveyed and scattered trees, their seeded silhouettes and colours.
+ // The former world-wide batches forced 1.29M tree triangles through every
+ // camera, even when most of the forest was behind it or beyond the frustum.
+ for(const mesh of [trunk,crown,side]){
+  layer.add(partitionStaticInstances(THREE,mesh));
+  mesh.dispose(); // Release only the unused instance buffers, not shared assets.
+ }
  return count;
 }
 

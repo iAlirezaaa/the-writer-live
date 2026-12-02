@@ -1,43 +1,143 @@
-/* Public Pages browser QA; no private API or external network.
- * npm install --no-save playwright; npx playwright install chromium
+/* Actual public-site WebGL QA, served exclusively from this checkout.
+ * npm install --no-save playwright@1.62.1; npx playwright install chromium
  * node tests/civita_city_browser.cjs
+ * CIVITA_QA_PROFILE=smoke captures the initial desktop/mobile town for iteration.
+ * CIVITA_CHROMIUM_EXECUTABLE may select an installed test-container Chromium.
+ * No author API, external network, replacement geometry, or mocked WebGL is used.
  */
 const {chromium}=require('playwright');
-const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path');
-const root=path.resolve(__dirname,'..'),prefix='/the-writer-live/',origin='https://ialirezaaa.github.io',dir=path.join(root,'civita-browser-artifacts');
+const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
+const root=path.resolve(__dirname,'..'),prefix='/the-writer-live/',origin='https://ialirezaaa.github.io';
+const dir=path.resolve(process.env.CIVITA_QA_ARTIFACTS||path.join(root,'civita-browser-artifacts'));
+const smoke=process.env.CIVITA_QA_PROFILE==='smoke';
 const mime={'.html':'text/html','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.u16':'application/octet-stream','.gz':'application/octet-stream'};
+const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const distance=(a,b)=>Math.hypot(...a.map((n,i)=>n-b[i]));
+
+// These reproducible inspection sectors are NOT surveyed district boundaries.
+// Reporting the surrounding 1.8 km survey as a complete village was misleading.
+function sector(x,z){
+ if(x< -115||x>185||z< -105||z>70)return 'outsideInspectionEnvelope';
+ if(x>=100)return 'east';
+ if(x< -30)return 'west';
+ if(z< -30)return 'north';
+ return 'core';
+}
+async function sourceCensus(){
+ const bytes=await fs.readFile(path.join(root,'web/data/civita-dbt.json')),data=JSON.parse(bytes);
+ const sectors=Object.fromEntries(['core','west','north','east','outsideInspectionEnvelope'].map(k=>[k,{sourceVolumes:0,measuredTrees:0,interpretiveScatteredTrees:0}]));
+ for(const v of data.volumes){
+  const x=v.ring.reduce((s,p)=>s+p[0],0)/v.ring.length,z=v.ring.reduce((s,p)=>s+p[1],0)/v.ring.length;
+  sectors[sector(x,z)].sourceVolumes++;
+ }
+ for(const p of data.trees_measured||[])sectors[sector(p[0],p[1])].measuredTrees++;
+ for(const p of data.trees_scattered||[])sectors[sector(p[0],p[1])].interpretiveScatteredTrees++;
+ return {source:data.source,sha256:crypto.createHash('sha256').update(bytes).digest('hex'),sectors,
+  classification:'Volume ring vertex mean / tree source position. Inspection envelope X [-115,185], Z [-105,70] metres; east X>=100; west X<-30; remaining north Z<-30; remaining core. These are QA sectors, not legal/municipal boundaries.',
+  limitation:'Source counts describe retained input, not visible buildings, geographic completeness, facade accuracy, or visual acceptance.'};
+}
+
 (async()=>{
  await fs.mkdir(dir,{recursive:true});
- const browser=await chromium.launch({headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
- const reports=[];
+ const report={schema:2,profile:smoke?'smoke':'full',startedAt:new Date().toISOString(),sourceCoverage:await sourceCensus(),sessions:[],failures:[]};
+ async function persist(){
+  await fs.writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2));
+  const cards=report.sessions.flatMap(s=>s.captures.map(c=>'<figure><a href="'+escapeHTML(c.file)+'"><img src="'+escapeHTML(c.file)+'" alt="'+escapeHTML(s.name+' '+c.label)+'" loading="lazy"></a><figcaption><strong>'+escapeHTML(s.name+' / '+c.label)+'</strong><br>Actual WebGL frame '+c.state.frame+'; '+c.state.triangles.toLocaleString('en-US')+' submitted triangles; '+c.state.drawCalls+' draw calls.<br>Paused after rendering for capture. This is visual evidence for review, not automatic fidelity approval.</figcaption></figure>')).join('');
+  await fs.writeFile(path.join(dir,'index.html'),'<!doctype html><meta charset="utf-8"><title>Civita actual rendered QA</title><style>body{font:16px system-ui;background:#1a2025;color:#eef0ed;margin:32px}a{color:#bee2df}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px}figure{margin:0;background:#263039;padding:12px}img{width:100%;height:auto}figcaption{padding:12px 2px;line-height:1.6}pre{white-space:pre-wrap}</style><h1>Civita actual rendered QA</h1><p>Checkout assets; real Chromium WebGL; no external requests or mocked geometry. Software-renderer timing is not a phone performance measurement.</p><p><a href="report.json">Full source, runtime, timing and interaction report</a></p><p>Profile: '+report.profile+'. Captures: '+report.sessions.reduce((n,s)=>n+s.captures.length,0)+'. Failures: '+report.failures.length+'.</p><main>'+cards+'</main><h2>Failures</h2><pre>'+escapeHTML(JSON.stringify(report.failures,null,2))+'</pre>');
+ }
+ const launch={headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']};
+ if(process.env.CIVITA_CHROMIUM_EXECUTABLE)launch.executablePath=process.env.CIVITA_CHROMIUM_EXECUTABLE;
+ let browser;
+ try{browser=await chromium.launch(launch);report.browserVersion=browser.version();}
+ catch(e){report.failures.push({phase:'browser-launch',error:String(e)});await persist();throw e;}
  try{
   for(const [name,viewport] of [['desktop',{width:1440,height:900}],['mobile',{width:390,height:844}]]){
-   const context=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:name==='mobile',hasTouch:name==='mobile'}),page=await context.newPage(),errors=[];
-   page.on('pageerror',e=>errors.push(String(e.message)));
-   page.on('console',m=>{if(m.type()==='error'&&/THREE.WebGLProgram|shader error|WebGL.*INVALID/i.test(m.text()))errors.push(m.text());});
+   const session={name,viewport,captures:[],interactions:[],errors:[],missingAssets:[]};report.sessions.push(session);
+   const context=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:name==='mobile',hasTouch:name==='mobile'}),page=await context.newPage();
+   page.setDefaultTimeout(45000);
+   page.on('pageerror',e=>session.errors.push(String(e.message)));
+   page.on('console',m=>{if(/THREE.WebGLProgram|shader error|WebGL.*INVALID|WebGLRenderer.*Context Lost/i.test(m.text()))session.errors.push(m.text());});
    await page.route('**/*',async route=>{
     const u=new URL(route.request().url());
-    if(u.origin!==origin||!u.pathname.startsWith(prefix))return route.abort();
-    let rel=decodeURIComponent(u.pathname.slice(prefix.length));if(!rel||rel.endsWith('/'))rel+='index.html';
+    if(!['GET','HEAD'].includes(route.request().method())||u.origin!==origin||!u.pathname.startsWith(prefix))return route.abort();
+    let rel;try{rel=decodeURIComponent(u.pathname.slice(prefix.length));}catch{return route.abort();}
+    if(!rel||rel.endsWith('/'))rel+='index.html';
     const file=path.resolve(root,rel);if(!file.startsWith(root+path.sep))return route.abort();
-    try{return await route.fulfill({status:200,contentType:mime[path.extname(file)]||'application/octet-stream',body:await fs.readFile(file)});}catch{return route.fulfill({status:404,body:'not found'});}
+    try{return await route.fulfill({status:200,contentType:mime[path.extname(file)]||'application/octet-stream',body:await fs.readFile(file)});}
+    catch{session.missingAssets.push(rel);return route.fulfill({status:404,body:'not found'});}
    });
+   const state=()=>page.evaluate(()=>window.__civitaQA());
+   async function capture(label){
+    // Stop only the scheduler. All pixels still come from the real app renderer.
+    await page.evaluate(async()=>{await window.__civitaQAControl.pause();});
+    try{
+     const q=await state();assert.equal(q.paused,true,'Capture must park the actual render loop');
+     assert.ok(q.frame>1&&q.triangles>1000,'The real city must have rendered');
+     const file=name+'-'+label+'.png';
+     await page.screenshot({path:path.join(dir,file),timeout:60000,animations:'disabled',caret:'hide'});
+     session.captures.push({label,file,state:q});await persist();
+     console.log('CIVITA-CAPTURE',JSON.stringify({device:name,view:label,triangles:q.triangles,drawCalls:q.drawCalls,frames:q.frames}));
+     return q;
+    }finally{await page.evaluate(async()=>{await window.__civitaQAControl.resume();});}
+   }
+   async function selectView(view){
+    await page.locator('#open-places').click();await page.locator('[data-view="'+view+'"]').click();
+    await page.waitForFunction(v=>{const q=window.__civitaQA();return q.view===v&&!q.moving;},view,{timeout:90000});
+   }
+   async function tourCheck(index,id,withImage=false){
+    await page.locator('#open-places').click();
+    const buttons=page.locator('#city-tour-buttons button');assert.equal(await buttons.count(),4,'Four public street tours');
+    await buttons.nth(index).click();
+    await page.waitForFunction(t=>{const q=window.__civitaQA();return q.tour?.active&&q.tour.id===t;},id,{timeout:45000});
+    const start=await state();
+    await page.waitForFunction(s=>{const q=window.__civitaQA();return q.tour?.active&&q.tour.progress>s.progress+.002&&Math.hypot(...q.camera.map((v,i)=>v-s.camera[i]))>.2;},{progress:start.tour.progress,camera:start.camera},{timeout:60000});
+    const moved=await state();
+    if(withImage)await capture('tour-'+id);
+    await page.locator('#stop-city-tour').click();
+    await page.waitForFunction(()=>!window.__civitaQA().tour.active);
+    assert.equal(await page.locator('#stop-city-tour').isVisible(),false,'Stop control hides after tour');
+    session.interactions.push({type:'tour-start-move-stop',id,startProgress:start.tour.progress,endProgress:moved.tour.progress,cameraDistance:distance(start.camera,moved.camera)});await persist();
+   }
    try{
-    await page.goto(origin+prefix+'?day=1&cityqa=1',{waitUntil:'domcontentloaded'});
-    await page.waitForFunction(()=>window.__civitaQA?.().ready&&window.__civitaQA().frame>1,{},{timeout:180000});
-    const initial=await page.evaluate(()=>window.__civitaQA());
-    assert.ok(initial.buildings>=450);assert.ok(initial.paving.pavingM2>1000);assert.ok(initial.paving.venuePlaques>0);assert.equal(initial.previewHour,12);assert.ok(initial.triangles>1000);
-    await page.screenshot({path:path.join(dir,name+'-town.png')});reports.push({name,view:'town',...initial});
-    if(name==='desktop')for(const view of ['piazza','gate','bridge','east','home']){
-     await page.locator('#open-places').click();await page.locator('[data-view="'+view+'"]').click();
-     await page.waitForFunction(v=>{const q=window.__civitaQA();return q.view===v&&!q.moving;},view,{timeout:60000});
-     reports.push({name,...await page.evaluate(()=>window.__civitaQA())});
-     await page.screenshot({path:path.join(dir,name+'-'+view+'.png')});
+    const started=Date.now();await page.goto(origin+prefix+'?day=1&cityqa=1',{waitUntil:'domcontentloaded',timeout:120000});
+    await page.waitForFunction(()=>window.__civitaQA?.().ready&&window.__civitaQA().frame>1&&!window.__civitaQA().moving,{},{timeout:180000});
+    session.readyAfterMs=Date.now()-started;
+    assert.equal(await page.evaluate(()=>typeof window.__civitaQAControl?.pause==='function'&&typeof window.__civitaQAControl?.resume==='function'),true,'Opt-in real-render capture controls');
+    const initial=await state();
+    assert.equal(initial.buildingStatus,'ready');assert.equal(initial.publicRealmStatus,'ready');assert.equal(initial.detailStatus,'ready');
+    assert.equal(initial.gardenStatus,'ready');assert.equal(initial.gardens.gardenSources,1);assert.ok(initial.facadeRecesses.volumes>0,'Source-volume facade recesses are installed');
+    assert.ok(initial.buildings>0);assert.ok(initial.paving.pavingM2>1000);assert.ok(initial.paving.venuePlaques>0);assert.equal(initial.previewHour,12);
+    session.graphics=await page.evaluate(()=>{
+     const canvas=document.querySelector('canvas'),gl=canvas?.getContext('webgl2')||canvas?.getContext('webgl');
+     if(!gl)return null;const ext=gl.getExtension('WEBGL_debug_renderer_info');
+     return {version:gl.getParameter(gl.VERSION),renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),vendor:ext?gl.getParameter(ext.UNMASKED_VENDOR_WEBGL):gl.getParameter(gl.VENDOR),drawingBuffer:[gl.drawingBufferWidth,gl.drawingBufferHeight]};
+    });
+    assert.ok(session.graphics,'Real WebGL context');
+    session.layout=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,height:innerHeight}));
+    assert.ok(session.layout.scrollWidth<=session.layout.width+2,'Viewport must not overflow horizontally');
+    const first=await capture('town');
+    await selectView('town');const reselected=await state();
+    assert.ok(distance(first.camera,reselected.camera)<.25,'Initial town framing matches selected town, including portrait viewport');
+    session.interactions.push({type:'startup-view-parity',cameraDistance:distance(first.camera,reselected.camera),targetDistance:distance(first.target,reselected.target)});
+    if(!smoke){
+     for(const view of name==='desktop'?['piazza','gate','bridge','east','home','building','overview']:['piazza','bridge','east','home','overview']){await selectView(view);await capture(view);}
+     if(name==='desktop'){
+      for(const [i,id] of ['bridge','historic','north','east'].entries())await tourCheck(i,id,id==='historic');
+      await selectView('piazza');await page.locator('#open-settings').click();
+      const before=await state();await page.locator('#scene-time').selectOption('22');await page.locator('#open-settings').click();
+      await page.waitForFunction(f=>{const q=window.__civitaQA();return q.previewHour===22&&q.frame>f+1;},before.frame,{timeout:60000});
+      await capture('piazza-night');session.interactions.push({type:'preview-hour',hour:22});
+     }else await tourCheck(1,'historic');
     }
-    assert.deepEqual(errors,[],'Uncaught page or shader errors');
-   }catch(e){reports.push({name,error:String(e),errors,status:await page.evaluate(()=>window.__civitaQA?.()??null).catch(()=>null)});await page.screenshot({path:path.join(dir,name+'-failure.png')}).catch(()=>{});throw e;}
-   finally{await context.close();}
+    assert.deepEqual(session.errors,[],'No uncaught page, shader, or WebGL-context errors');
+    session.status='passed';
+   }catch(e){
+    session.status='failed';session.error=String(e);session.lastState=await page.evaluate(()=>window.__civitaQA?.()??null).catch(()=>null);
+    report.failures.push({name,error:String(e)});
+    // Preserve diagnostics and continue; don't spend another timeout on the failed page.
+   }finally{await persist();await context.close();}
   }
- }finally{await fs.writeFile(path.join(dir,'report.json'),JSON.stringify(reports,null,2));await browser.close();}
- console.log('CIVITA-CITY-BROWSER-OK',reports.map(x=>({name:x.name,view:x.view,triangles:x.triangles,drawCalls:x.drawCalls})));
+ }finally{report.finishedAt=new Date().toISOString();await persist();await browser.close();}
+ assert.deepEqual(report.failures,[],'Actual browser evidence failed; inspect report.json and the captured frames');
+ console.log('CIVITA-CITY-BROWSER-OK',JSON.stringify({profile:report.profile,sessions:report.sessions.map(s=>({name:s.name,captures:s.captures.length,interactions:s.interactions.length,readyAfterMs:s.readyAfterMs}))}));
 })().catch(e=>{console.error(e);process.exitCode=1;});

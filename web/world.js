@@ -5,16 +5,16 @@ import { openExplorer } from "./explorer.js?v=graph-structure-v1";
 import { initObjects, inspect, closeInspect, setTHREE } from "./objects.js?v=city-districts-20261108-v1";
 import { buildNotebook } from "./nb3d.js";
 import { initPanels } from "./panels.js";
-import { buildTown, nightLighting, STREET_Y } from "./town.js?v=city-civita-measured-20261203-v69";
+import { buildTown, nightLighting, STREET_Y } from "./town.js?v=city-civita-measured-20261203-v70";
 import {clampCivitaTarget} from "./civita-geo.mjs?v=mayor139";
 import {CITY_TOURS,createStreetTour} from "./civita-street-tour.js?v=mayor140";
-import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor138";
+import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor141";
 import {buildCivitaWriterExterior} from "./civita-writer-house.js?v=civita-house-20261110-v1";
 import {loadCivitaWriterParcel} from "./civita-writer-location.js?v=civita-location-20261111-v2";
 import { createCivitaWeatherService, civitaWeatherLabel, civitaSkyAt } from "./civita-environment.js?v=mayor139";
 import { writerHouseLevel, writerHouseDimensions, WRITER_HOME_BLUEPRINT } from "./civita-room-plan.js?v=civita-room-plan-20261110-v1";
 // The original room is now housed on a Civita second floor; the retired prior-city apartment builder is gone.
-import { CITY_PLACE_CATALOG, auditCityPlan } from "./civita-place-catalog.js?v=civita-catalog-20261111-v2";
+import { CITY_PLACE_CATALOG, auditCityPlan } from "./civita-place-catalog.js?v=mayor141";
 import { createCitizens, ROLE_LABELS, ACTIVITY_LABELS, PLACE_LABELS } from "./citizens.js?v=citizens-20261109-v1";
 import * as motionArchive from "./citizen-motion-library.js?v=citizens-20261109-v1";
 import { initObserverUI } from "./observer-ui.js?v=mayor139";
@@ -87,7 +87,27 @@ const rand = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 
 
 // ============ renderer, scene, camera ============
 const stage = $("stage");
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (error) {
+  // A disabled graphics context must not leave a silent, empty loading screen.
+  const notice = document.createElement("section");
+  notice.className = "city-render-error";
+  notice.setAttribute("role", "alert");
+  const title = document.createElement("h2");
+  title.textContent = "نمای سه‌بعدی در این مرورگر باز نشد";
+  const detail = document.createElement("p");
+  detail.textContent = "برای نمایش شهر، پشتیبانی WebGL و شتاب‌دهی گرافیکی مرورگر لازم است. پس از فعال‌کردن آن، صفحه را دوباره باز کنید. داستان‌ها همچنان از دکمهٔ پایین صفحه در دسترس‌اند.";
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.textContent = "تلاش دوباره";
+  retry.addEventListener("click", () => location.reload());
+  notice.append(title, detail, retry);
+  stage.appendChild(notice);
+  $("activity").textContent = "نمای سه‌بعدی در دسترس نیست";
+  throw error;
+}
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1547,7 +1567,7 @@ function updateTownSummary() {
   const visible = rows.filter((row) => row.visible).length;
   const build=town.group.userData.cityBuild, realm=build.publicRealmCounts;
   const detail=build.detailCounts, furnishing=build.furnishingCounts;
-  const status=build.buildingStatus==='ready'?`${faNum(build.measuredBuildingCount||0)} حجم ساختمانی · ${faNum(build.ambientPedestrianCount||0)} عابر نمایشی`:build.buildingStatus?.startsWith('failed')?'مدل کامل شهر بارگذاری نشده؛ نمای جایگزین منبع‌دار':'در حال ساخت مدل شهر';
+  const status=build.buildingStatus==='ready'?`${faNum(build.measuredBuildingCount||0)} حجم در شهر و پیرامون · ${faNum(build.ambientPedestrianCount||0)} عابر نمایشی`:build.buildingStatus?.startsWith('failed')?'مدل کامل شهر بارگذاری نشده؛ نمای جایگزین منبع‌دار':'در حال ساخت مدل شهر';
   const extras=realm?` · ${faNum(Math.round(realm.pavingM2))} مترمربع کف‌سازی · ${faNum(realm.venuePlaques)} تابلو`:' '+(build.publicRealmStatus?.startsWith('failed')?'· جزئیات کف‌سازی در دسترس نیست':'');
   const publicStatus=$('city-load-status');if(publicStatus)publicStatus.textContent=status+(previewHour===null?'':' · پیش‌نمایش ساعت '+faNum(previewHour));
   $("town-summary").textContent=status+extras+(furnishing?` · ${faNum(furnishing.terraces||0)} تراس`:'')+(detail?` · ${faNum(detail.trees||0)} درخت`:'')+` · ${faNum(rows.length)} شهروند داستان‌دار (${faNum(visible)} نفر بیدار)`;
@@ -1838,7 +1858,7 @@ const VIEWS = {
   gate:     { pos: [-99.5, -18.0, 41.5], target: [-82.0, 0.0, 30.9] },
   bridge:   { pos: [-262, -31, 126], target: [-126, -21, 42] },
   cliffs:   { pos: [-20, -38, 205], target: [10, -12, 0] },
-  east:     { pos: [119, 15, -51], target: [146, -8, -77] }, // interpretive view of surveyed eastern lane and belvedere
+  east:     { pos: [145, 5, -71], target: [166.2603, -18.7, -92.0623] }, // frame the retained OSM garden outline on surveyed terrain
   bookstore:{ pos: [14, 4.6, 11.5], target: [10, -1.3, 0] },
   // Filled in from the survey once the house is placed.
   home:     { pos: [60, 4, -10], target: [78, 0, -35] },
@@ -1855,15 +1875,19 @@ let view = "town";
 // so fog, sky scale, sun distance and which world is shown must follow this, never `view`.
 let sceneSpace = "town";
 let camGoal = { pos: new THREE.Vector3(...VIEWS.town.pos), target: new THREE.Vector3(...VIEWS.town.target) };
-camera.position.copy(camGoal.pos);controls.target.copy(camGoal.target);setWriterSceneMode("town");
-scene.fog.near=80;scene.fog.far=520;camera.far=900;camera.updateProjectionMatrix();
-controls.maxDistance=370;controls.update();
+camera.position.copy(camGoal.pos);controls.target.copy(camGoal.target);
 let camMoving = false;
 let cityTour=null;
 function stopStreetTour(){if(!cityTour)return;cityTour=null;const b=$("stop-city-tour");if(b)b.hidden=true;}
 function setView(name) {
   if (name !== "follow" && !VIEWS[name]) return;
   stopStreetTour();
+  // Consume the previous drag's inertia before a preset/tour owns the camera.
+  // OrbitControls otherwise keeps rotating after the new pose has been applied.
+  const heldPosition=camera.position.clone(),heldTarget=controls.target.clone(),damping=controls.enableDamping;
+  controls.enableDamping=false;controls.update();
+  camera.position.copy(heldPosition);controls.target.copy(heldTarget);
+  controls.enableDamping=damping;controls.update();
   focus = null;
   closeInspect(false);
   view = name;
@@ -1902,8 +1926,14 @@ function setView(name) {
       camGoal.pos.applyMatrix4(writerInteriorWorldRoot.matrixWorld);
       camGoal.target.applyMatrix4(writerInteriorWorldRoot.matrixWorld);
     }
-    if (["town", "building", "publisher", "bookstore"].includes(name)) camGoal.pos.sub(camGoal.target).multiplyScalar(Math.max(1, Math.min(1.8, 1.2 / camera.aspect))).add(camGoal.target);
+    if (["town", "building", "publisher", "bookstore", "east"].includes(name)) camGoal.pos.sub(camGoal.target).multiplyScalar(Math.max(1, Math.min(1.8, 1.2 / camera.aspect))).add(camGoal.target);
     if (name === "civita") camGoal.pos.sub(camGoal.target).multiplyScalar(Math.max(1,1.45/Math.max(.68,camera.aspect))).add(camGoal.target);
+    // The orbit limits must admit the selected composition. Previously the gate's
+    // upward angle and portrait aerial distance were clamped before ever settling.
+    const offset = camGoal.pos.clone().sub(camGoal.target), distance = offset.length();
+    controls.maxDistance = Math.max(controls.maxDistance, distance * 1.05);
+    const polar = Math.acos(THREE.MathUtils.clamp(offset.y / Math.max(.001, distance), -1, 1));
+    controls.maxPolarAngle = Math.max(controls.maxPolarAngle, polar + .015);
   }
   const names = { piazza: "میدان سان دوناتو", gate: "دروازهٔ سانتا ماریا", bridge: "پل سیویتا", cliffs: "صخره‌ها و دره", east: "شرق شهر و باغ شاعر", cars: "ماشین‌های شهر", town: "سیویتا دی بانیورجو", civita: "سیویتا از بالا", publisher: "دفتر ناشر", bookstore: "کتاب‌فروشی", building: "ساختمان نویسنده", overview: "اتاق نویسنده", follow: "همراه نویسنده", desk: "میز کار", window: "پنجره", library: "کتابخانهٔ خانه" };
   $("location-label").textContent = names[name] || "اتاق نویسنده";
@@ -1978,9 +2008,16 @@ const cur = { ...POSES.gaze, shR: POSES.gaze.sh, elR: POSES.gaze.el };
 let lastCounts = "";
 let lastReached = -1;
 const tmpV = new THREE.Vector3();
+let animationFrame = null, qaPaused = false;
+const frameTiming = {lastMs:0,meanMs:0,renderMs:0,samples:0};
 
 function animate() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  if (qaPaused) return;
+  const frameDelta = clock.getDelta();
+  const dt = Math.min(frameDelta, 0.05);
+  frameTiming.lastMs = frameDelta * 1000;
+  frameTiming.samples++;
+  frameTiming.meanMs += (frameTiming.lastMs - frameTiming.meanMs) / Math.min(frameTiming.samples, 60);
   const t = clock.elapsedTime;
   const now = worldNow();
   citizens.update(dt, t, now, town.trafficState());
@@ -2226,7 +2263,7 @@ function animate() {
 
   // --- camera: existing surveyed-free-space network at street height.
   if(cityTour){
-    const {tour}=cityTour;cityTour.distance=Math.min(tour.total,cityTour.distance+dt*2.8);
+    const {tour}=cityTour;cityTour.distance=Math.min(tour.total,cityTour.distance+Math.min(frameDelta,.5)*2.8);
     const p=tour.pose(cityTour.distance);
     if(!p)stopStreetTour();else{
       camera.position.set(p.x,p.y+STREET_Y,p.z);controls.target.set(p.lookX,p.lookY+STREET_Y,p.lookZ);
@@ -2246,9 +2283,12 @@ function animate() {
     else { camGoal.pos.copy(focus.pos); camGoal.target.copy(focus.center); }
   }
   if (cameraDrift) camera.position.y += Math.sin(t * 0.6) * 0.0009;
-  camera.position.lerp(camGoal.pos, Math.min(1, dt * 2.2));
-  controls.target.lerp(camGoal.target, Math.min(1, dt * 2.2));
-  if (view !== "follow" && !focus && camera.position.distanceTo(camGoal.pos) < 0.02) camMoving = false;
+  const cameraAlpha = 1 - Math.exp(-Math.min(frameDelta, 2) * 2.2);
+  camera.position.lerp(camGoal.pos, cameraAlpha);
+  controls.target.lerp(camGoal.target, cameraAlpha);
+  if (view !== "follow" && !focus && camera.position.distanceTo(camGoal.pos) < 0.02 && controls.target.distanceTo(camGoal.target) < 0.02) {
+    camera.position.copy(camGoal.pos);controls.target.copy(camGoal.target);camMoving = false;
+  }
   }
   controls.update();
   // Main city camera must not pan beyond the small mapped plateau's safe viewing area.
@@ -2260,16 +2300,21 @@ function animate() {
   }
   scene.fog.near = CITY_CAMERAS.has(sceneSpace) ? camera.position.distanceTo(controls.target) + 60 : 38;
   scene.fog.far = CITY_CAMERAS.has(sceneSpace) ? scene.fog.near + 1900 : scene.fog.near + 85;
+  const renderStart = performance.now();
   renderer.render(scene, camera);
-  requestAnimationFrame(animate);
+  frameTiming.renderMs = performance.now() - renderStart;
+  animationFrame = requestAnimationFrame(animate);
 }
 
 // ============ resize, hover, click ============
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
+  const previousAspect = camera.aspect;
   renderer.setSize(w, h, false);
   camera.aspect = w / Math.max(1, h);
   camera.updateProjectionMatrix();
+  // Reframe a chosen composition after rotation; preserve a freely dragged camera.
+  if (observerUI && VIEWS[view] && !focus && !cityTour && Math.abs(previousAspect-camera.aspect)>.01) setView(view);
 }
 new ResizeObserver(resize).observe(stage);
 resize();
@@ -2941,11 +2986,18 @@ $("town-search")?.addEventListener("input",()=>{
   for(const entry of $("town-residents").querySelectorAll(".resident-row"))
     entry.hidden=Boolean(needle)&&!entry.dataset.search.includes(needle);
 });
-// Read-only, opt-in public scene diagnostics for browser QA. No author state or credentials.
-if(new URLSearchParams(location.search).get("cityqa")==="1")Object.defineProperty(window,"__civitaQA",{value:()=>{
+// Opt-in scene-only QA. Capture freezes the real current frame, never substitutes a scene.
+// No author state, private content or credentials are exposed.
+if(new URLSearchParams(location.search).get("cityqa")==="1"){
+Object.defineProperty(window,"__civitaQA",{value:()=>{
   const b=town.group.userData.cityBuild;
-  return {ready:b.buildingStatus==="ready"&&b.publicRealmStatus==="ready",buildingStatus:b.buildingStatus??null,publicRealmStatus:b.publicRealmStatus??null,detailStatus:b.detailStatus??null,populationStatus:b.populationStatus??null,buildings:b.measuredBuildingCount||0,paving:b.publicRealmCounts??null,details:b.detailCounts??null,furnishing:b.furnishingCounts??null,walkers:b.ambientPedestrianCount||0,view:sceneSpace,moving:camMoving,previewHour,frame:renderer.info.render.frame,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,camera:camera.position.toArray(),target:controls.target.toArray()};
+  return {ready:b.buildingStatus==="ready"&&b.publicRealmStatus==="ready",buildingStatus:b.buildingStatus??null,publicRealmStatus:b.publicRealmStatus??null,detailStatus:b.detailStatus??null,populationStatus:b.populationStatus??null,buildings:b.measuredBuildingCount||0,paving:b.publicRealmCounts??null,details:b.detailCounts??null,furnishing:b.furnishingCounts??null,walkers:b.ambientPedestrianCount||0,facadeRecesses:b.facadeRecesses??null,gardens:b.gardenCounts??null,gardenStatus:b.gardenStatus??null,view:sceneSpace,moving:camMoving,previewHour,frame:renderer.info.render.frame,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,camera:camera.position.toArray(),target:controls.target.toArray(),paused:qaPaused,frames:{...frameTiming},tour:{active:Boolean(cityTour),id:cityTour?.tour.spec.id??null,progress:cityTour?cityTour.distance/cityTour.tour.total:null}};
 }});
+Object.defineProperty(window,"__civitaQAControl",{value:Object.freeze({
+  pause(){qaPaused=true;if(animationFrame!==null)cancelAnimationFrame(animationFrame);animationFrame=null;renderer.render(scene,camera);return true;},
+  resume(){if(!qaPaused)return false;qaPaused=false;const pausedSeconds=clock.getDelta();clock.elapsedTime-=pausedSeconds;animationFrame=requestAnimationFrame(animate);return true;}
+})});
+}
 renderCityPlaces();
 observerUI=initObserverUI({
   selectTab,setView,
@@ -2956,6 +3008,10 @@ observerUI=initObserverUI({
   onOpenSheet:()=>setSide(false),
   getSceneHour:()=>previewHour??wallTime(worldNow()).getHours()
 });
+// Startup uses exactly the same light, sky, clipping and portrait framing as the
+// explicit town button; the former partial setup had a room-sized shadow frustum.
+setView("town");
+camera.position.copy(camGoal.pos);controls.target.copy(camGoal.target);controls.update();camMoving=false;
 refreshAll();
 if (STATIC_PUBLIC) {
   setInterval(() => Promise.allSettled([loadStories(), loadTown(), loadPublicRoutine(), loadPublicTimeline()]), 10000);

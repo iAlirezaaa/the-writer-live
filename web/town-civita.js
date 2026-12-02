@@ -7,15 +7,16 @@ import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivit
 import {attachCivitaVectors} from './civita-osm-render.js';
 import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor104';
-import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor138';
+import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor141';
 import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-furnishing.js?v=mayor138';
-import {bridgeEdges} from './civita-details.js?v=mayor135';
+import {bridgeEdges} from './civita-details.js?v=mayor141';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor103';
-import {buildCivitaBuildings} from './civita-buildings.js?v=mayor109';
-import {buildCivitaDetails} from './civita-details.js?v=mayor135';
+import {buildCivitaBuildings} from './civita-buildings.js?v=mayor141';
+import {buildCivitaDetails} from './civita-details.js?v=mayor141';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor139';
+import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor141';
 
 export function buildCivitaTown({THREE,scene,streetY=-3}){
  if(!THREE?.Group||!scene?.add||!Number.isFinite(streetY))throw new TypeError('Civita needs existing Three.js scene');
@@ -64,6 +65,12 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    }
  };
  let furnishing=null,walks=null,populationFurnishing=null,furnishingWalks=null,publicRealm=null;
+ let gardenSource=null,gardens=null;
+ const releaseGeometry=layer=>{
+   const geometries=new Set();
+   layer.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.isInstancedMesh)o.dispose();});
+   for(const geometry of geometries)geometry.dispose();
+ };
  const removePopulation=()=>{
    if(!ambientPedestrians)return;
    status.remove(ambientPedestrians.group);
@@ -100,19 +107,20 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    if(!measuredWorld)return;
    const previous=buildingModel;
    buildingModel=buildCivitaBuildings(THREE,measuredLayer,measuredWorld.data,measuredWorld.heightAt,{site:writerSite,home:writerHome,passages:walks?.passages||[],surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt});
-   if(previous){measuredLayer.remove(previous.layer);previous.layer.traverse(o=>{o.geometry?.dispose?.();});}
+   if(previous){measuredLayer.remove(previous.layer);releaseGeometry(previous.layer);}
    buildingModel.cutHome?.(homeCut,writerHome);
    Object.assign(group.userData.cityBuild,{realBuildingHeightsMeasured:true,measuredBuildingCount:buildingModel.counts.volumes,
-     roofsAndOpeningsInterpretive:true});
-   if(detailModel){measuredLayer.remove(detailModel.layer);detailModel.layer.traverse(o=>{o.geometry?.dispose?.();});}
+     roofsAndOpeningsInterpretive:true,facadeRecesses:buildingModel.layer.userData.facadeRecesses});
+   if(detailModel){measuredLayer.remove(detailModel.layer);releaseGeometry(detailModel.layer);}
    try{
-     if(furnishing){measuredLayer.remove(furnishing.layer);furnishing.layer.traverse(o=>{o.geometry?.dispose?.();});}
+     if(furnishing){measuredLayer.remove(furnishing.layer);releaseGeometry(furnishing.layer);}
      // OSM sits a few metres off the survey; named places and lanes are moved onto it before anything is placed by them.
      const [odx,odz]=walks?.osm_offset||[0,0],source=measuredWorld.data;
      const aligned={...source,places:source.places.map(p=>({...p,x:p.x+odx,z:p.z+odz})),paths:source.paths.map(p=>({...p,points:p.points.map(q=>[q[0]+odx,q[1]+odz,...q.slice(2)])}))};
      furnishingWalks=walks?(writerHome?routeAroundWriterStair(walks,writerHome,source.volumes,WRITER_STAIR_ENVELOPE):{network:walks,modifiedRoutes:0,shiftedRoutes:0}):null;
      furnishing=buildCivitaStreetFurnishing(THREE,measuredLayer,aligned,measuredWorld.heightAt,{doors:buildingModel.doors,windows:buildingModel.windows,passages:walks?.passages||[],walkNetwork:furnishingWalks?.network,surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt});
      group.userData.cityBuild.furnishingCounts=furnishing.counts;
+     group.userData.cityBuild.furnishingStatus='ready';
    }catch(error){furnishing=null;group.userData.cityBuild.furnishingStatus='failed: '+String(error.message).slice(0,100);}
    try{
      const clear=routeClearanceIndex(furnishingWalks?.network),reserved=furnishing?.obstacles||[];
@@ -120,6 +128,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      detailModel=buildCivitaDetails(THREE,measuredLayer,measuredWorld.data,measuredWorld.heightAt,{doors:buildingModel.doors,passages:walks?.passages||[],wallMap:buildingModel.wallMap,surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt,planterClear});
      bridgeLayer.visible=false;
      group.userData.cityBuild.detailCounts=detailModel.counts;
+     group.userData.cityBuild.detailStatus='ready';
    }catch(error){detailModel=null;group.userData.cityBuild.detailStatus='details failed: '+String(error.message).slice(0,100);}
    try{
      const previous=publicRealm;
@@ -128,7 +137,14 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      group.userData.cityBuild.publicRealmCounts=publicRealm.counts;
      group.userData.cityBuild.publicRealmStatus='ready';
    }catch(error){group.userData.cityBuild.publicRealmStatus='failed: '+String(error.message);}
-   try{populate();}catch(error){group.userData.cityBuild.populationStatus='failed: '+String(error.message);}
+   try{
+     const previous=gardens;
+     gardens=buildCivitaGardens(THREE,measuredLayer,gardenSource,measuredWorld.data,furnishingWalks?.network||walks,measuredWorld.surfaceHeightAt||measuredWorld.heightAt);
+     previous?.dispose();
+     group.userData.cityBuild.gardenCounts=gardens?.counts??null;
+     group.userData.cityBuild.gardenStatus=gardens?'ready':'source unavailable';
+   }catch(error){group.userData.cityBuild.gardenStatus='failed: '+String(error.message);}
+   try{populate();group.userData.cityBuild.populationStatus=ambientPedestrians?'ready':'waiting';}catch(error){group.userData.cityBuild.populationStatus='failed: '+String(error.message);}
  };
  const groundSourceGeometry=()=>{
    if(!sourceRelief)return;
@@ -194,8 +210,9 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    };
    measuredLayer=new THREE.Group();measuredLayer.name='civita-measured-world';group.add(measuredLayer);
    const walksReady=fetch(new URL('./data/civita-walks.json',import.meta.url),{cache:'default'}).then(r=>r.ok?r.json():null).catch(()=>null);
-   void Promise.all([loadCivitaMeasuredTerrain(THREE,measuredLayer,{streetY,onStatus:message=>{group.userData.cityBuild.terrainStatus=message;}}),walksReady]).then(([result,walkData])=>{
-     walks=walkData;measuredWorld=result;
+   const gardensReady=loadCivitaGardens(url=>fetch(url,{signal:AbortSignal.timeout(10000)}));
+   void Promise.all([loadCivitaMeasuredTerrain(THREE,measuredLayer,{streetY,onStatus:message=>{group.userData.cityBuild.terrainStatus=message;}}),walksReady,gardensReady]).then(([result,walkData,gardenData])=>{
+     walks=walkData;measuredWorld=result;gardenSource=gardenData;
      sourceRelief={heightAtLocal:result.heightAt};
      Object.assign(group.userData.cityBuild,{terrainReliefSource:result.data.source.attribution,terrainElevationSurveyed:true,terrainSurveyScale:result.data.source.scale});
      try{renderMeasuredBuildings();}catch(error){group.userData.cityBuild.buildingStatus='failed: '+String(error.message);}

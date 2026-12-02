@@ -268,3 +268,14 @@ body.app #p-publish .facts{display:grid;grid-template-columns:minmax(100px,.48fr
 body.app #p-publish .facts dt{font-size:.74rem;color:var(--muted);}
 body.app #p-publish .facts dd{font-size:.8rem;margin:0;line-height:1.85;}
 body.app #p-world .list{max-height:min(40dvh,360px);overflow:auto;margin-bottom:10px;}
+
+/* A graphics failure remains legible and leaves the separate story reader usable. */
+body.app .city-render-error{
+  position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);
+  width:min(520px,calc(100vw - 40px));box-sizing:border-box;padding:26px;
+  border:1px solid var(--line);border-radius:18px;background:var(--surface);
+  color:var(--ink);text-align:right;line-height:1.95;pointer-events:auto;
+}
+body.app .city-render-error h2{font-size:1.1rem;margin:0 0 12px;}
+body.app .city-render-error p{font-size:.88rem;margin:0 0 18px;}
+body.app .city-render-error button{font:inherit;padding:8px 16px;border-radius:9px;border:1px solid var(--lamp);background:var(--lamp-soft);color:var(--ink);cursor:pointer;}
