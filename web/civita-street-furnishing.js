@@ -208,6 +208,30 @@ export function planStoopGrades(surfaceHeightAt,doorY,treads){
  const adjusted=treads.map((t,i)=>{const next={...t,y:tops[i]-t.sy/2};return {...next,...stoopGroundSupport(surfaceHeightAt,next)};});
  return {status:'raised',treads:adjusted};
 }
+// Diagnostic only: keep the current geometry and reservations. A sampled
+// 0.8m strip within the 1.12m doorway and existing tread rectangles can
+// inform a future side approach; it does not establish a continuous route.
+export function findStoopEntryStrip(surfaceHeightAt,door,treads,blocked=()=>false){
+ const width=.8,c=Math.cos(door.yaw),s=Math.sin(door.yaw);
+ for(const offset of [0,-.15,.15]){
+  if(Math.abs(offset)+width/2>.56+1e-9||treads.some(t=>Math.abs(offset)+width/2>t.sx/2+1e-9))continue;
+  const strip=treads.map(t=>({...t,x:t.x+c*offset,z:t.z-s*offset,sx:width}));
+  const plan=planStoopGrades(surfaceHeightAt,door.y,strip);
+  if(!['raised','unchanged'].includes(plan.status)||plan.treads.some(t=>!t.covered||t.buried))continue;
+  // The facade's existing step top is door.y+0.13, not door.y.
+  const firstDrop=door.y+.13-plan.treads[0].top;
+  if(firstDrop<0||firstDrop>.19+1e-9)continue;
+  const last=plan.treads.at(-1),drops=[];
+  for(let i=0;i<=8;i++){
+   const dx=width*(i/8-.5),dz=last.sz/2;
+   drops.push(last.top-surfaceHeightAt(last.x+c*dx+s*dz,last.z-s*dx+c*dz));
+  }
+  if(!drops.every(d=>Number.isFinite(d)&&d>=-1e-8&&d<=.19+1e-8))continue;
+  if(plan.treads.some(t=>[-width/2,0,width/2].some(dx=>[-t.sz/2,0,t.sz/2].some(dz=>blocked(t.x+c*dx+s*dz,t.z-s*dx+c*dz)))))continue;
+  return {status:'sampled-candidate',offset,width,firstDrop,outerDropMin:Math.min(...drops),outerDropMax:Math.max(...drops),tops:plan.treads.map(t=>t.top)};
+ }
+ return {status:'no-sampled-candidate'};
+}
 export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[],windows=[],passages=[],walkNetwork=null,surfaceHeightAt=heightAt}={}){
  const layer=new THREE.Group();layer.name='civita-street-furnishing';
  layer.userData={interpretive:true,physicalCollider:false,namedPlacesSource:'OpenStreetMap ODbL'};
@@ -323,7 +347,11 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
    add(new THREE.CylinderGeometry(.82,.9,.9-bottom,16,1,true),stone,0,(.9+bottom)/2,0).name='civita-well-masonry';add(new THREE.TorusGeometry(.82,.09,8,20),darkStone,0,.92,0).rotation.x=Math.PI/2;
    add(new THREE.CircleGeometry(.76,16),new THREE.MeshStandardMaterial({color:0x101412,roughness:.3}),0,.42,0).rotation.x=-Math.PI/2;
    for(const s of [-1,1])add(new THREE.BoxGeometry(.06,1.9,.06),iron,s*.78,1.8,0);
-   add(new THREE.TorusGeometry(.78,.03,6,18,Math.PI),iron,0,2.74,0);add(new THREE.CylinderGeometry(.09,.09,.22,10),iron,0,3.3,0);counts.well=true;}
+   add(new THREE.TorusGeometry(.78,.03,6,18,Math.PI),iron,0,2.74,0).name='civita-well-iron-arch';
+   add(new THREE.CylinderGeometry(.09,.09,.22,10),iron,0,3.3,0).name='civita-well-pulley';
+   // The pulley top was 80mm below the arch crown's inner surface.
+   add(new THREE.CylinderGeometry(.035,.035,.125,10),iron,0,3.4575,0).name='civita-well-pulley-hanger';
+   counts.well=true;}
  }
 
  // Stone stoops at some doors, and pots along them.
@@ -334,14 +362,16 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  const treads=[];let extended=0,missing=0,buried=0;
   const interference={clear:0,partial:0,'fully-buried':0,incomplete:0};
  const gradeGroups={unchanged:0,raised:0,infeasible:0,incomplete:0};
- const gradeProfiles=[];
+ const gradeProfiles=[];let entryStripCandidates=0;
  stoopDoors.forEach(d=>{
   const old=Array.from({length:3},(_,i)=>{const out=.5+i*.32;return {x:d.x+Math.sin(d.yaw)*out,y:d.y-.08-i*.13,z:d.z+Math.cos(d.yaw)*out,yaw:d.yaw,sx:1.5+i*.2,sy:.14,sz:.34};});
   const plan=planStoopGrades(surfaceHeightAt,d.y,old);gradeGroups[plan.status]++;
   const groundMax=plan.treads.map(t=>t.maxGround);
   const aboveDoorM=plan.treads.every(t=>t.covered)?Math.max(0,...groundMax.map(y=>y+.01-d.y)):null;
+  const entryStrip=plan.status==='infeasible'?findStoopEntryStrip(surfaceHeightAt,d,old,(x,z)=>blocked(x,z,0)):null;
+  if(entryStrip?.status==='sampled-candidate')entryStripCandidates++;
   gradeProfiles.push({first:treads.length,doorX:d.x,doorZ:d.z,yaw:d.yaw,doorY:d.y,status:plan.status,
-   tops:plan.treads.map(t=>t.top),groundMax,aboveDoorM});
+   tops:plan.treads.map(t=>t.top),groundMax,aboveDoorM,entryStrip});
   for(const support of plan.treads){
    if(support.sy>.14+1e-8)extended++;
    if(!support.covered)missing++;
@@ -350,7 +380,7 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
    treads.push(support);
   }
  });
- counts.stoopGradeGroups=gradeGroups;
+ counts.stoopGradeGroups=gradeGroups;counts.stoopEntryStripCandidates=entryStripCandidates;
  layer.userData.stoopGradeProfiles=gradeProfiles;
  counts.stoopTreadsExtended=extended;counts.stoopTreadsUnverified=missing;counts.stoopTreadsBuried=buried;counts.stoopInterference=interference;
  layer.add(batch(THREE,new THREE.BoxGeometry(1,1,1),darkStone,treads,'civita-door-stoops'));

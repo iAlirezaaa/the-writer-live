@@ -2,7 +2,7 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
-import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades,findStoopEntryStrip} from '../web/civita-street-furnishing.js';
 import {buildCivitaDetails} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
@@ -326,3 +326,37 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  }
  console.log('CIVITA-WINDOW-BOX-BEARINGS-OK',boxes.count,brackets.count);
 }
+
+ // MAYOR-120: sampled entry strip alternatives are diagnostics, never installed stairs.
+ {
+ const door={x:0,z:0,y:1,yaw:0};
+ const old=[0,1,2].map(i=>({x:0,z:.5+i*.32,y:.92-i*.13,yaw:0,sx:1.5+i*.2,sy:.14,sz:.34}));
+ const h=(x,z)=>x>.6?1.2:.60;
+ assert.equal(planStoopGrades(h,door.y,old).status,'infeasible');
+ assert.equal(findStoopEntryStrip(h,door,old).status,'sampled-candidate');
+ assert.equal(findStoopEntryStrip(h,door,old,()=>true).status,'no-sampled-candidate');
+ assert.equal(findStoopEntryStrip(()=>NaN,door,old).status,'no-sampled-candidate');
+ assert.equal(findStoopEntryStrip(()=>0,door,old).status,'no-sampled-candidate');
+ const profiles=installed.layer.userData.stoopGradeProfiles;
+ const bad=profiles.filter(p=>p.status==='infeasible');
+ let candidates=0;
+ for(const p of bad){
+  assert.ok(p.entryStrip);
+  if(p.entryStrip.status==='sampled-candidate'){
+   candidates++;assert.ok(p.entryStrip.width===.8&&Math.abs(p.entryStrip.offset)+.4<=.56);
+   assert.ok(p.entryStrip.firstDrop<=.19+1e-9&&p.entryStrip.outerDropMin>=-1e-8&&p.entryStrip.outerDropMax<=.19+1e-8);
+  }else assert.equal(p.entryStrip.status,'no-sampled-candidate');
+ }
+ assert.equal(candidates,installed.counts.stoopEntryStripCandidates);
+ console.log('CIVITA-STOOP-ENTRY-STRIPS-OK',JSON.stringify({checked:bad.length,candidates}));
+ const well=installed.layer.getObjectByName('civita-well');
+ well.updateMatrixWorld(true);
+ const arch=well.getObjectByName('civita-well-iron-arch'),pulley=well.getObjectByName('civita-well-pulley'),hanger=well.getObjectByName('civita-well-pulley-hanger');
+ assert.ok(arch&&pulley&&hanger);
+ const bb=o=>new THREE.Box3().setFromObject(o),hb=bb(hanger),pb=bb(pulley);
+ assert.ok(hb.min.y<pb.max.y&&hb.max.y>pb.max.y);
+ const ray=new THREE.Raycaster(new THREE.Vector3(well.position.x,well.position.y+3.7,well.position.z),new THREE.Vector3(0,-1,0));
+ const crown=ray.intersectObject(arch,false)[0];assert.ok(crown&&hb.max.y>crown.point.y-.065);
+ assert.ok(hb.max.y<=bb(arch).max.y+1e-6);
+ console.log('CIVITA-WELL-PULLEY-HANGER-OK');
+ }

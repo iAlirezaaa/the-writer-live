@@ -396,7 +396,9 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  // Cotto sits over the stone subfloor, rather than fighting a coplanar surface.
  floor(1.8,5.8,K.cotto,1,.05,y0+.012,'kitchen-cotto-floor');
  // Cellar cut in the rock behind the living room.
- archedWall(THREE,b,K.tufa,{x0:-2.9,x1:-.08,y0,y1:top,ax:-1.5,aw:1.45,ah:2.15,z:-1.35,depth:.32,name:'cantina-arch'});
+ // Extend the cellar partition 25mm into each adjacent masonry wall.
+ // The opening, floor and all furniture stay at their original positions.
+ archedWall(THREE,b,K.tufa,{x0:-2.925,x1:-.055,y0,y1:top,ax:-1.5,aw:1.45,ah:2.15,z:-1.35,depth:.32,name:'cantina-arch'});
  voussoirs(THREE,g,K,{cx:-1.5,cy:y0+2.15-.725,r:.725,band:.26,z:-1.19,depth:.04,count:11,name:'cantina-voussoir'});
  for(const [x,z] of [[-2.3,-2.3],[-1.5,-2.45],[-.7,-2.3]]){
   const barrel=b.cyl(.34,.34,.72,K.chestnut,x,y0+.46,z,'cantina-barrel',18);barrel.rotation.x=Math.PI/2;

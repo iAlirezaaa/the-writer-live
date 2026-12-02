@@ -462,3 +462,15 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.equal(facade.group.children.filter(o=>o.name==='kitchen-window-hinge').length,0);
  console.log('CIVITA-SHUTTER-HINGES-OK',hinges.length);
 }
+
+ // MAYOR-120: cellar jambs embed into the adjacent walls without narrowing the arch.
+ {
+ const cellar=sec('cantina-arch'),side=sec('ground-wall-left');
+ const partition=sec('partition-living-kitchen');
+ assert.ok(cellar&&side&&partition);
+ const a=bounds(cellar),l=bounds(side),r=bounds(partition);
+ assert.ok(l.max.x-a.min.x>.024&&l.max.x-a.min.x<.026);
+ assert.ok(a.max.x-r.min.x>.024&&a.max.x-r.min.x<.026);
+ checkArch('cellar embedded jambs',cellar,-1.5);
+ console.log('CIVITA-CELLAR-JAMB-BEARINGS-OK',2);
+ }
