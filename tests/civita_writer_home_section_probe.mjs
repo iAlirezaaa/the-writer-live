@@ -348,7 +348,9 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  const ceiling=section.group.getObjectByName('ground-ceiling-tiles').position.y;
  for(let i=0;i<3;i++){
   const [canopy,stem,shade,cap]=groups.map(g=>bounds(g[i]));
-  assert.ok(Math.abs(canopy.max.y-ceiling)<1e-6);
+  assert.ok(Math.abs(canopy.min.y-(ceiling-.05))<1e-6);
+  const boards=bounds(section.group.getObjectByName('upper-floor-boards'));
+  assert.ok(Math.abs(canopy.max.y-boards.min.y-.005)<1e-6,'5mm board bearing');
   assert.ok(stem.max.y>=canopy.min.y&&stem.min.y<=cap.max.y);
   assert.ok(cap.min.y<=shade.max.y&&cap.max.y>=shade.max.y);
   const l=section.group.children.find(o=>o.isPointLight&&Math.abs(o.position.x-groups[2][i].position.x)<1e-8&&Math.abs(o.position.z-groups[2][i].position.z)<1e-8);

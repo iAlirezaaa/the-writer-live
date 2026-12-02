@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,wallGroundNode,doorPlanterSupport,arch} from '../web/civita-details.js';
+import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,wallGroundNode,doorPlanterSupport,arch,stairTerrainBacking} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -287,11 +287,26 @@ console.log('CIVITA-BRIDGE-BEARING-SEATS-OK',d.layer.children.filter(o=>o.name.s
  for(let s=0;s<4;s++){
   const step=steps[s],h=step.geometry.parameters.height;
   assert.equal(step.userData.interpretive,true);
-  assert.ok(Math.abs(step.position.y-h/2-.005)<1e-8,'continuous local base');
+  const support=step.userData.terrainBacking;
+  assert.deepEqual(support,stairTerrainBacking(church,step.geometry.parameters.width,.5,step.position.z,.175+s*.17,surfaceHeightAt));
+  assert.ok(Math.abs(step.position.y-h/2-support.bottom)<1e-8,'sampled local base');
+  if(support.complete)assert.ok(support.bottom<=support.min-.005+1e-8,'sampled contact');
   assert.ok(Math.abs(step.position.y+h/2-(.175+s*.17))<1e-8,'top unchanged');
   assert.ok(Math.abs(step.position.z-(1.9-s*.46))<1e-8);
   assert.equal(step.geometry.parameters.depth,.5);
   if(s)assert.ok(Math.abs(steps[s-1].geometry.parameters.width-step.geometry.parameters.width-.3)<1e-8);
  }
  console.log('CIVITA-SAN-DONATO-STAIR-BACKING-OK',steps.length);
+}
+
+// MAYOR-133: rotated footprint, missing and occluded terrain.
+{
+ const frame={position:{x:10,y:3,z:20},rotation:{y:Math.PI/2}};
+ const a=stairTerrainBacking(frame,2,.5,1,.175,(x,z)=>3-.2+(x-10)*.1);
+ assert.ok(a.complete&&a.count===66);assert.ok(Math.abs(a.bottom+.13)<1e-8);
+ const b=stairTerrainBacking(frame,2,.5,1,.175,()=>NaN);
+ assert.equal(b.complete,false);assert.equal(b.bottom,.005);assert.equal(b.missing,b.count);assert.equal(b.min,null);
+ const c=stairTerrainBacking(frame,2,.5,1,.175,()=>4);
+ assert.equal(c.occluded,c.count);assert.equal(c.bottom,.005);
+ console.log('CIVITA-SAN-DONATO-TERRAIN-BACKING-OK');
 }

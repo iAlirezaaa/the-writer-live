@@ -568,7 +568,10 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  // Keep existing photometry and the protected upper study unchanged.
  for(const [x,y,z] of [[-1.5,y0+2.5,.8],[1,y0+2.4,-.3],[2.45,y0+2.3,1.9]]){
   const ceiling=-.273,shadeTop=y+.21,stemBottom=shadeTop-.005,stemTop=ceiling-.045;
-  b.cyl(.085,.085,.05,K.iron,x,ceiling-.025,z,'ground-light-canopy');
+  // Mount through the ceiling finish into the boards (underside -.26m).
+  // Preserve the visible lower face and light/stem positions.
+  const canopyBottom=ceiling-.05,canopyTop=-.255;
+  b.cyl(.085,.085,canopyTop-canopyBottom,K.iron,x,(canopyBottom+canopyTop)/2,z,'ground-light-canopy');
   b.cyl(.012,.012,stemTop-stemBottom,K.iron,x,(stemTop+stemBottom)/2,z,'ground-light-stem');
   const shade=new THREE.Mesh(new THREE.CylinderGeometry(.045,.135,.18,20,1,true),K.copper);
   shade.name='ground-light-shade';shade.position.set(x,y+.12,z);shade.castShadow=shade.receiveShadow=true;g.add(shade);

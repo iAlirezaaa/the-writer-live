@@ -295,7 +295,20 @@ export function arch(THREE,g,mat,dark,width,height,x,y,z,pointed=false){
  const f=new THREE.Mesh(new THREE.ExtrudeGeometry(frame,{depth:.22,bevelEnabled:false}),mat);f.position.set(x,y,z-.04);f.castShadow=true;g.add(f);return f;
 }
 
-function buildSanDonato(THREE,layer,data){
+// Sample rendered terrain in the rotated facade frame, not the survey centroid.
+export function stairTerrainBacking(frame,width,depth,z,top,surfaceHeightAt){
+ const c=Math.cos(frame.rotation.y),s=Math.sin(frame.rotation.y),nx=Math.max(1,Math.ceil(width/.2)),nz=Math.max(1,Math.ceil(depth/.1));
+ let min=Infinity,max=-Infinity,missing=0,occluded=0;
+ for(let i=0;i<=nx;i++)for(let j=0;j<=nz;j++){
+  const x=-width/2+width*i/nx,lz=z-depth/2+depth*j/nz;
+  const y=surfaceHeightAt(frame.position.x+x*c+lz*s,frame.position.z-x*s+lz*c)-frame.position.y;
+  if(!Number.isFinite(y)){missing++;continue;}
+  min=Math.min(min,y);max=Math.max(max,y);if(y>=top)occluded++;
+ }
+ const count=(nx+1)*(nz+1),complete=missing===0;
+ return {bottom:complete?Math.min(.005,min-.005):.005,count,missing,occluded,min:count===missing?null:min,max:count===missing?null:max,complete};
+}
+function buildSanDonato(THREE,layer,data,surfaceHeightAt){
  const v=data.volumes.find(b=>b.id.endsWith('-484')&&b.edifice.endsWith('040709'));
  if(!v)return false;
  const wall=facing(v,[-.95,.25]),W=wall.len+1.2,H=v.eave_y-v.base_y+1.2;
@@ -327,9 +340,10 @@ function buildSanDonato(THREE,layer,data){
  // to the first tread's base. The old .17m slabs had only .04m plan overlap.
  // Local backing is interpretive; it does not certify terrain or actual stairs.
  for(let s=0;s<4;s++){
-  const bottom=.005,top=.175+s*.17;
-  const step=box(THREE,g,stone,W*.86-s*.3,top-bottom,.5,0,(top+bottom)/2,1.9-s*.46);
-  step.name='san-donato-entrance-step';step.userData.interpretive=true;
+  const top=.175+s*.17,width=W*.86-s*.3,z=1.9-s*.46;
+  const support=stairTerrainBacking(g,width,.5,z,top,surfaceHeightAt),bottom=support.bottom;
+  const step=box(THREE,g,stone,width,top-bottom,.5,0,(top+bottom)/2,z);
+  step.name='san-donato-entrance-step';step.userData={interpretive:true,terrainBacking:support};
  }
  return true;
 }
@@ -501,7 +515,7 @@ export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages
  walls.name='civita-survey-walls';walls.castShadow=true;walls.receiveShadow=true;layer.add(walls);
  const trees=buildTrees(THREE,layer,data);
  const columns=buildBridge(THREE,layer,data,heightAt);
- const landmarks={sanDonato:buildSanDonato(THREE,layer,data),bellTower:buildBellTower(THREE,layer,data),gate:buildGate(THREE,layer,data,heightAt,passages[0]||null,wallMap)};
+ const landmarks={sanDonato:buildSanDonato(THREE,layer,data,surfaceHeightAt),bellTower:buildBellTower(THREE,layer,data),gate:buildGate(THREE,layer,data,heightAt,passages[0]||null,wallMap)};
  const street=buildStreetLife(THREE,layer,data,surfaceHeightAt,doors,planterClear);
  layer.userData={source:data.source.attribution,measuredWalls:true,landmarksInterpretive:true,physicalCollider:false};
  parent.add(layer);
