@@ -393,3 +393,13 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.ok(burners.every(b=>contact(b,parts[1])));
  console.log('CIVITA-KITCHEN-FINISHED-FLOOR-CONTACT-OK',parts.length);
 }
+
+// MAYOR-115: basin pedestals meet the finished tiled surfaces, not the substrate.
+{
+ const ground=sec('ground-bath-tile-floor').position.y,upper=bounds(sec('upper-bath-floor')).max.y;
+ for(const [name,basin,floor] of [['basin-pedestal','basin',ground],['upper-basin-pedestal','upper-basin',upper]]){
+  const pedestal=sec(name);assert.ok(Math.abs(bounds(pedestal).min.y-(floor-.005))<1e-6,name+' base');
+  assert.ok(contact(pedestal,sec(basin)),name+' basin contact');
+ }
+ console.log('CIVITA-BATH-PEDESTAL-FLOOR-OK',2);
+}

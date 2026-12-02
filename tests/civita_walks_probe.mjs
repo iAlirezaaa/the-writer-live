@@ -2,7 +2,7 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
-import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades} from '../web/civita-street-furnishing.js';
 import {buildCivitaDetails} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
@@ -226,4 +226,35 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  }
  assert.ok(contacts>0);
  console.log('CIVITA-CAFE-RENDERED-CONTACT-OK',JSON.stringify({contacts,footprintSamples,maxFootprintDrop,maxSourceDelta,terraces:installed.terraces.length}));
+}
+
+// MAYOR-115: group grading, bounded by the existing interpretive door datum.
+{
+ const treads=[0,1,2].map(i=>({x:0,z:i*.32,y:.92-i*.13,yaw:0,sx:1,sy:.14,sz:.3}));
+ const plan=planStoopGrades((x,z)=>.80,1,treads);
+ assert.equal(plan.status,'raised');assert.ok(plan.treads.every(t=>t.covered&&!t.buried));
+ for(let i=0;i<3;i++){const prev=i?plan.treads[i-1].top:1;assert.ok(prev-plan.treads[i].top>=-1e-8&&prev-plan.treads[i].top<=.19+1e-8);}
+ assert.equal(planStoopGrades(()=>1.1,1,treads).status,'infeasible');
+ assert.equal(planStoopGrades(()=>NaN,1,treads).status,'incomplete');
+ assert.equal(planStoopGrades(()=>.6,1,treads).status,'unchanged');
+ const groups=installed.counts.stoopGradeGroups;
+ assert.equal(Object.values(groups).reduce((a,b)=>a+b,0),installed.counts.stoops);
+ const profiles=installed.layer.userData.stoopGradeProfiles;
+ const mesh=installed.layer.getObjectByName('civita-door-stoops'),m=new THREE.Matrix4(),pos=new THREE.Vector3(),rot=new THREE.Quaternion(),scale=new THREE.Vector3();
+ assert.equal(profiles.length,installed.counts.stoops);
+ let raised=0;
+ for(const profile of profiles){
+  if(profile.status!=='raised')continue;raised++;
+  for(let i=0;i<3;i++){
+   mesh.getMatrixAt(profile.first+i,m);m.decompose(pos,rot,scale);
+   const top=pos.y+scale.y/2,prev=i?profile.tops[i-1]:profile.doorY;
+   assert.ok(Math.abs(top-profile.tops[i])<2e-4);
+   assert.ok(prev-top>=-2e-4&&prev-top<=.1902);
+   const yaw=new THREE.Euler().setFromQuaternion(rot,'YXZ').y;
+   const support=stoopGroundSupport(surfaceHeightAt,{x:pos.x,z:pos.z,y:top-.07,yaw,sx:scale.x,sy:.14,sz:scale.z});
+   assert.ok(support.covered&&support.maxGround<=top-.0095,'raised tread clears sampled terrain');
+  }
+ }
+ assert.equal(raised,groups.raised);
+ console.log('CIVITA-STOOP-GRADE-GROUPS-OK',JSON.stringify(groups),JSON.stringify(installed.counts.stoopInterference));
 }

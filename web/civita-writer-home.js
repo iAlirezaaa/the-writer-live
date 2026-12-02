@@ -460,7 +460,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
   const mesh=new THREE.Mesh(new THREE.LatheGeometry(profile.map(([a,y])=>new THREE.Vector2(a,y)),40),K.ceramic);
   mesh.name=name;mesh.position.set(x,bottom,z);mesh.castShadow=mesh.receiveShadow=true;g.add(mesh);
  };
- washbasin(2.62,y0+.71,2.45,.2,.14,'basin');b.cyl(.05,.08,.72,K.ceramic,2.62,y0+.36,2.45,'basin-pedestal');
+ washbasin(2.62,y0+.71,2.45,.2,.14,'basin');b.cyl(.05,.08,.701,K.ceramic,2.62,y0+(.72+.019)/2,2.45,'basin-pedestal');
  // Mirror has a timber backing embedded in the masonry, above the tiled dado.
  b.box(.045,.59,.46,K.chestnut,2.889,y0+1.45,2.45,'basin-mirror-mount');
  b.box(.02,.55,.42,K.glass,2.858,y0+1.45,2.45,'basin-mirror');
@@ -488,7 +488,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  // Mount the riser on the tiled floor and join the shower head to its arm.
  b.cyl(.045,.045,.025,K.copper,bx+.7,.037,bz+.45,'upper-shower-floor-flange');
  b.cyl(.025,.025,.035,K.copper,bx+.46,1.918,bz+.45,'upper-shower-head-collar');
- washbasin(bx-.45,.74,bz+.2,.18,.12,'upper-basin');b.cyl(.05,.08,.76,K.ceramic,bx-.45,.38,bz+.2,'upper-basin-pedestal');
+ washbasin(bx-.45,.74,bz+.2,.18,.12,'upper-basin');b.cyl(.05,.08,.735,K.ceramic,bx-.45,(.76+.025)/2,bz+.2,'upper-basin-pedestal');
  basinTap(bx-.45,.86,bz+.2,'upper-basin-tap',.18);
  b.box(.14,.035,.045,K.copper,bx+.75,.8,bz+.45,'upper-shower-bracket');
  // Interpretive luminaires at existing ground-floor light locations.
