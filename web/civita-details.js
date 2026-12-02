@@ -378,9 +378,28 @@ function buildStreetLife(THREE,layer,data,heightAt,doors,planterClear){
  const bulbMaterial=new THREE.MeshBasicMaterial({color:0x4a4436});
  const bulbs=new THREE.InstancedMesh(new THREE.SphereGeometry(.13,8,6),bulbMaterial,Math.max(1,lamps.length));
  const poles=new THREE.InstancedMesh(new THREE.BoxGeometry(.05,.05,.5),new THREE.MeshStandardMaterial({color:0x26282a,metalness:.4,roughness:.6}),Math.max(1,lamps.length));
+ // An interpretive cage around the existing light-responsive bulb; six pieces per lamp.
+ const frames=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),poles.material,Math.max(1,lamps.length*6));
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),p=new THREE.Vector3(),s=new THREE.Vector3(1,1,1);
  const lampTurn=new THREE.Quaternion(),lampAxis=new THREE.Vector3(0,1,0);
  lamps.forEach((l,i)=>{p.set(l.x,l.y,l.z);s.set(1,1,1);m.compose(p,q,s);bulbs.setMatrixAt(i,m);lampTurn.setFromAxisAngle(lampAxis,l.yaw);p.set(l.x-Math.sin(l.yaw)*.2,l.y+.145,l.z-Math.cos(l.yaw)*.2);m.compose(p,lampTurn,s);poles.setMatrixAt(i,m);});
+ // Work in each lantern's local yaw frame; caps overlap posts by 10mm.
+ const offset=new THREE.Vector3();
+ let frameIndex=0;
+ for(const l of lamps){
+  lampTurn.setFromAxisAngle(lampAxis,l.yaw);
+  const piece=(x,y,z,w,h,d)=>{
+   offset.set(x,y,z).applyQuaternion(lampTurn);
+   p.set(l.x+offset.x,l.y+offset.y,l.z+offset.z);
+   s.set(w,h,d);m.compose(p,lampTurn,s);frames.setMatrixAt(frameIndex++,m);
+  };
+  for(const sign of [-1,1]){
+   piece(0,sign*.14,0,.30,.02,.30);
+   for(const other of [-1,1])piece(sign*.137,0,other*.137,.018,.28,.018);
+  }
+ }
+ frames.count=frameIndex;frames.instanceMatrix.needsUpdate=true;frames.frustumCulled=false;
+ frames.name='civita-lane-lantern-frames';frames.castShadow=frames.receiveShadow=true;layer.add(frames);
  bulbs.count=poles.count=lamps.length;bulbs.instanceMatrix.needsUpdate=poles.instanceMatrix.needsUpdate=true;bulbs.frustumCulled=poles.frustumCulled=false;
  bulbs.name='civita-lane-lanterns';poles.name='civita-lane-lantern-posts';poles.castShadow=true;layer.add(bulbs,poles);
 

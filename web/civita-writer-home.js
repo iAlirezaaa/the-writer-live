@@ -373,11 +373,13 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  // Chestnut joists with terracotta between them: how floors are carried here.
  b.box(6.4,.2,6.4,K.chestnut,0,-.16,0,'upper-floor-boards');
  const pianelle=floor(6.4,6.4,K.cotto,0,0,-.285);pianelle.rotation.x=Math.PI/2;pianelle.name='ground-ceiling-tiles';
- for(let i=0;i<8;i++)b.box(.17,.26,6.1,K.chestnut,-2.7+i*.77,-.39,0,'ground-ceiling-joist');
- b.box(6.04,.3,.3,K.chestnut,0,-.42,-.6,'ground-ceiling-girder');
+ // Rear face of the cutaway wall is at z=-3.06: bury 120mm of each
+ // timber in masonry while keeping the visible front cut unchanged at +3.05.
+ for(let i=0;i<8;i++)b.box(.17,.26,6.23,K.chestnut,-2.7+i*.77,-.39,-.065,'ground-ceiling-joist');
+ b.box(6.36,.3,.3,K.chestnut,0,-.42,-.6,'ground-ceiling-girder');
  const roofTiles=floor(6.4,6.4,K.cotto,0,0,H+.08);roofTiles.rotation.x=Math.PI/2;roofTiles.name='upper-ceiling-tiles';
- for(let i=0;i<7;i++)b.box(.15,.23,6.1,K.chestnut,-2.7+i*.9,H-.015,0,'upper-ceiling-rafter');
- for(let i=0;i<3;i++)b.box(6.04,.26,.26,K.chestnut,0,H-.2,-2.2+i*2.2,'upper-ceiling-beam');
+ for(let i=0;i<7;i++)b.box(.15,.23,6.23,K.chestnut,-2.7+i*.9,H-.015,-.065,'upper-ceiling-rafter');
+ for(let i=0;i<3;i++)b.box(6.36,.26,.26,K.chestnut,0,H-.2,-2.2+i*2.2,'upper-ceiling-beam');
  floor(5.9,6,K.flags,0,0,y0,'ground-stone-floor');
  // Ground floor: bare stone below, limewash worn thin; rooms open into each other through stone arches.
  b.stone(.1,H-.3,6,-2.95,y0+(H-.3)/2,0,'ground-wall-left');b.stone(.1,H-.3,6,2.95,y0+(H-.3)/2,0,'ground-wall-right');

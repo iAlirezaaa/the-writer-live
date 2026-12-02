@@ -429,3 +429,26 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.ok(contact(lantern,fac('lantern-hanger')));
  console.log('CIVITA-FRAMED-LANTERN-OK',ends.length,posts.length,panes.length);
  }
+
+ // MAYOR-118: actual ceiling timber bearings into the structural cutaway walls.
+ {
+ const g=section.group, box=o=>new THREE.Box3().setFromObject(o);
+ const left=box(g.getObjectByName('tufa-section-left')),right=box(g.getObjectByName('tufa-section-right'));
+ const rears=g.children.filter(o=>o.name==='tufa-section-rear').map(box);
+ let longitudinal=0,transverse=0;
+ for(const o of g.children){
+  const a=box(o);
+  if(['ground-ceiling-joist','upper-ceiling-rafter'].includes(o.name)){
+   assert.ok(Math.abs(a.max.z-3.05)<1e-5,'front cut unchanged');
+   assert.ok(rears.some(w=>a.intersectsBox(w)&&w.max.z-a.min.z>=.119),'rear masonry bearing '+o.name);
+   longitudinal++;
+  }
+  if(['ground-ceiling-girder','upper-ceiling-beam'].includes(o.name)){
+   assert.ok(a.intersectsBox(left)&&a.intersectsBox(right));
+   assert.ok(left.max.x-a.min.x>=.119&&a.max.x-right.min.x>=.119,'both timber bearings');
+   transverse++;
+  }
+ }
+ assert.equal(longitudinal,15);assert.equal(transverse,4);
+ console.log('CIVITA-CEILING-MASONRY-BEARINGS-OK',longitudinal,transverse);
+ }

@@ -161,3 +161,29 @@ console.log('CIVITA-GATE-ARCH-AND-PIERS-OK',piers.length,gate.userData.pierGroun
  assert.ok(checked>0);
  console.log('CIVITA-WALL-RENDERED-SUPPORT-OK',JSON.stringify(stats),checked);
 }
+
+ // MAYOR-118: cage is supported in each rotated fixture's own coordinate frame.
+ {
+ const cage=d.layer.getObjectByName('civita-lane-lantern-frames');
+ assert.equal(cage.count,bulbs.count*6);
+ const bp=new THREE.Vector3(),bq=new THREE.Quaternion(),bs=new THREE.Vector3(),lp=new THREE.Vector3(),lq=new THREE.Quaternion(),ls=new THREE.Vector3(),inv=new THREE.Quaternion();
+ for(let i=0;i<bulbs.count;i++){
+  bulbs.getMatrixAt(i,mat);mat.decompose(bp,bq,bs);
+  arms.getMatrixAt(i,mat);mat.decompose(lp,lq,ls);inv.copy(lq).invert();
+  const armLocal=lp.clone().sub(bp).applyQuaternion(inv);
+  const caps=[],postsLocal=[];
+  for(let j=0;j<6;j++){
+   cage.getMatrixAt(i*6+j,mat);mat.decompose(lp,lq,ls);
+   const center=lp.clone().sub(bp).applyQuaternion(inv);
+   const localBox=new THREE.Box3(center.clone().addScaledVector(ls,-.5),center.clone().addScaledVector(ls,.5));
+   (j%3===0?caps:postsLocal).push(localBox);
+  }
+  assert.equal(caps.length,2);assert.equal(postsLocal.length,4);
+  for(const post of postsLocal)for(const cap of caps){
+   assert.ok(post.intersectsBox(cap),'cage post has both cap contacts');
+  }
+  const armBox=new THREE.Box3(armLocal.clone().sub(new THREE.Vector3(.025,.025,.25)),armLocal.clone().add(new THREE.Vector3(.025,.025,.25)));
+  assert.ok(caps[1].intersectsBox(armBox),'upper cap reaches supporting arm');
+ }
+ console.log('CIVITA-LANE-LANTERN-CAGES-OK',bulbs.count,cage.count);
+ }
