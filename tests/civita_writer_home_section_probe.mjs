@@ -632,3 +632,14 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  }
  console.log('CIVITA-WRITER-DOOR-FRAME-CONTOUR-OK',2);
 }
+
+// MAYOR-134: preserve the copper pot envelope and burner contact, expose its cavity.
+{
+ const pot=sec('kitchen-pot'),bb=bounds(pot);
+ assert.ok(Math.abs(bb.max.y-pot.position.y-.085)<1e-6&&Math.abs(bb.min.y-pot.position.y+.085)<1e-6);
+ const hit=(x,z)=>new THREE.Raycaster(new THREE.Vector3(x,bb.max.y+.5,z),new THREE.Vector3(0,-1,0)).intersectObject(pot,false)[0];
+ const centre=hit(pot.position.x+.01,pot.position.z),rim=hit(pot.position.x,pot.position.z+.135);
+ assert.ok(centre&&Math.abs(centre.point.y-(pot.position.y-.071))<1e-5,'open copper pot cavity');
+ assert.ok(rim&&Math.abs(rim.point.y-bb.max.y)<1e-5,'copper pot rim');
+ console.log('CIVITA-KITCHEN-POT-CAVITY-OK');
+}

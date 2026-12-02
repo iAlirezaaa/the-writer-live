@@ -308,6 +308,12 @@ export function stairTerrainBacking(frame,width,depth,z,top,surfaceHeightAt){
  const count=(nx+1)*(nz+1),complete=missing===0;
  return {bottom:complete?Math.min(.005,min-.005):.005,count,missing,occluded,min:count===missing?null:min,max:count===missing?null:max,complete};
 }
+export function firstStairTop(support,nominalTop=.175,nextTop=.345){
+ if(!support.complete||!Number.isFinite(support.max))return nominalTop;
+ const target=Math.max(nominalTop,support.max+.005);
+ // Small, interpretive clearance only; do not invent a new entrance level.
+ return target<=Math.min(.19,nominalTop+.015,nextTop-.14)?target:nominalTop;
+}
 function buildSanDonato(THREE,layer,data,surfaceHeightAt){
  const v=data.volumes.find(b=>b.id.endsWith('-484')&&b.edifice.endsWith('040709'));
  if(!v)return false;
@@ -340,10 +346,12 @@ function buildSanDonato(THREE,layer,data,surfaceHeightAt){
  // to the first tread's base. The old .17m slabs had only .04m plan overlap.
  // Local backing is interpretive; it does not certify terrain or actual stairs.
  for(let s=0;s<4;s++){
-  const top=.175+s*.17,width=W*.86-s*.3,z=1.9-s*.46;
-  const support=stairTerrainBacking(g,width,.5,z,top,surfaceHeightAt),bottom=support.bottom;
+  const nominalTop=.175+s*.17,width=W*.86-s*.3,z=1.9-s*.46;
+  const initial=stairTerrainBacking(g,width,.5,z,nominalTop,surfaceHeightAt);
+  const top=s===0?firstStairTop(initial):nominalTop;
+  const support=top===nominalTop?initial:stairTerrainBacking(g,width,.5,z,top,surfaceHeightAt),bottom=support.bottom;
   const step=box(THREE,g,stone,width,top-bottom,.5,0,(top+bottom)/2,z);
-  step.name='san-donato-entrance-step';step.userData={interpretive:true,terrainBacking:support};
+  step.name='san-donato-entrance-step';step.userData={interpretive:true,terrainBacking:support,nominalTop,terrainTopAdjustment:top-nominalTop};
  }
  return true;
 }

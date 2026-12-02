@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,wallGroundNode,doorPlanterSupport,arch,stairTerrainBacking} from '../web/civita-details.js';
+import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,wallGroundNode,doorPlanterSupport,arch,stairTerrainBacking,firstStairTop} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -288,10 +288,15 @@ console.log('CIVITA-BRIDGE-BEARING-SEATS-OK',d.layer.children.filter(o=>o.name.s
   const step=steps[s],h=step.geometry.parameters.height;
   assert.equal(step.userData.interpretive,true);
   const support=step.userData.terrainBacking;
-  assert.deepEqual(support,stairTerrainBacking(church,step.geometry.parameters.width,.5,step.position.z,.175+s*.17,surfaceHeightAt));
+  const nominal=.175+s*.17,initial=stairTerrainBacking(church,step.geometry.parameters.width,.5,step.position.z,nominal,surfaceHeightAt);
+  const top=s===0?firstStairTop(initial):nominal;
+  assert.deepEqual(support,stairTerrainBacking(church,step.geometry.parameters.width,.5,step.position.z,top,surfaceHeightAt));
+  assert.equal(step.userData.nominalTop,nominal);
+  assert.ok(Math.abs(step.userData.terrainTopAdjustment-(top-nominal))<1e-8);
+  if(s===0){assert.equal(initial.occluded,2);assert.equal(support.occluded,0);assert.ok(Math.abs(top-support.max-.005)<1e-8);}
   assert.ok(Math.abs(step.position.y-h/2-support.bottom)<1e-8,'sampled local base');
   if(support.complete)assert.ok(support.bottom<=support.min-.005+1e-8,'sampled contact');
-  assert.ok(Math.abs(step.position.y+h/2-(.175+s*.17))<1e-8,'top unchanged');
+  assert.ok(Math.abs(step.position.y+h/2-top)<1e-8,'bounded first-tread clearance; others unchanged');
   assert.ok(Math.abs(step.position.z-(1.9-s*.46))<1e-8);
   assert.equal(step.geometry.parameters.depth,.5);
   if(s)assert.ok(Math.abs(steps[s-1].geometry.parameters.width-step.geometry.parameters.width-.3)<1e-8);
@@ -310,3 +315,10 @@ console.log('CIVITA-BRIDGE-BEARING-SEATS-OK',d.layer.children.filter(o=>o.name.s
  assert.equal(c.occluded,c.count);assert.equal(c.bottom,.005);
  console.log('CIVITA-SAN-DONATO-TERRAIN-BACKING-OK');
 }
+
+// MAYOR-134: incomplete/high terrain never drives speculative tread changes.
+assert.equal(firstStairTop({complete:false,max:.181}),.175);
+assert.equal(firstStairTop({complete:true,max:null}),.175);
+assert.equal(firstStairTop({complete:true,max:.2}),.175);
+assert.ok(Math.abs(firstStairTop({complete:true,max:.181})-.186)<1e-8);
+console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
