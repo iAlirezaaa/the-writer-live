@@ -278,3 +278,20 @@ console.log('CIVITA-BRIDGE-BEARING-SEATS-OK',d.layer.children.filter(o=>o.name.s
  }
  console.log('CIVITA-LANDMARK-PORTAL-CONTOUR-OK');
 }
+
+// MAYOR-132: the installed San Donato stair has backing, not four unsupported slabs.
+{
+ const church=d.layer.getObjectByName('civita-san-donato-facade');
+ const steps=church.children.filter(o=>o.name==='san-donato-entrance-step');
+ assert.equal(steps.length,4);
+ for(let s=0;s<4;s++){
+  const step=steps[s],h=step.geometry.parameters.height;
+  assert.equal(step.userData.interpretive,true);
+  assert.ok(Math.abs(step.position.y-h/2-.005)<1e-8,'continuous local base');
+  assert.ok(Math.abs(step.position.y+h/2-(.175+s*.17))<1e-8,'top unchanged');
+  assert.ok(Math.abs(step.position.z-(1.9-s*.46))<1e-8);
+  assert.equal(step.geometry.parameters.depth,.5);
+  if(s)assert.ok(Math.abs(steps[s-1].geometry.parameters.width-step.geometry.parameters.width-.3)<1e-8);
+ }
+ console.log('CIVITA-SAN-DONATO-STAIR-BACKING-OK',steps.length);
+}

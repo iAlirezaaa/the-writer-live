@@ -612,3 +612,21 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  for(const [x,z] of [[-2.6,-.2],[-2,-.2],[-2.3,.13],[-2.3,-.53]])assert.ok(hit(x,z,parts).length>0,'surround remains solid');
  console.log('CIVITA-WRITER-CHIMNEY-THROAT-OK');
 }
+
+// MAYOR-132: both door surrounds have valid single-contour, open-bottom arches.
+{
+ facade.group.updateMatrixWorld(true);
+ for(const [name,w,h] of [['civita-writer-front-door',1.12,2.2],['writer-upper-door',.98,2.2]]){
+  const frame=fac('peperino-'+name+'-frame'),leaf=fac(name),B=bounds(frame);
+  assert.equal(frame.geometry.parameters.shapes.holes.length,0);
+  assert.ok(Math.abs(B.max.z-B.min.z-.16)<1e-6);
+  assert.ok(Math.abs(B.max.x-B.min.x-(w+.52))<1e-5);
+  const hit=(x,y)=>new THREE.Raycaster(new THREE.Vector3(leaf.position.x+x,leaf.position.y+y,4),new THREE.Vector3(0,0,-1)).intersectObject(frame,false).length>0;
+  for(const y of [.01,.2,.8,1.2]){
+   assert.ok(hit(-w/2-.13,y)&&hit(w/2+.13,y),'both jambs solid');
+   for(const x of [-w*.4,0,w*.4])assert.ok(!hit(x,y),'opening clear');
+  }
+  assert.ok(hit(0,h+.13),'crown solid');assert.ok(!hit(0,h-.05),'crown clear');
+ }
+ console.log('CIVITA-WRITER-DOOR-FRAME-CONTOUR-OK',2);
+}

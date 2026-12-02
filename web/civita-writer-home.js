@@ -174,8 +174,12 @@ function townDoor(THREE,g,b,K,x,y,z,name,{w=DOOR_W,h=DOOR_H,fill=K.doorWood}={})
  const leaf=new THREE.Shape();archPath(leaf,0,0,w,h);leaf.closePath();
  // Closed timber leaf: keep the original visible front at z+.05 and the click target.
  const door=new THREE.Mesh(new THREE.ExtrudeGeometry(leaf,{depth:.045,bevelEnabled:false,curveSegments:14}),fill);door.position.set(x,y,z+.005);door.name=name;door.castShadow=false;door.receiveShadow=true;g.add(door);
- const F=w+.52,frame=new THREE.Shape();archPath(frame,0,0,F,h+.26);frame.closePath();
- const hole=new THREE.Path();archPath(hole,0,0,w,h);hole.closePath();frame.holes.push(hole);
+ // The inner arch touches the threshold, so it is not a polygon hole.
+ // Trace the opening and outer arc as one contour; no sill is added.
+ const F=w+.52,frame=new THREE.Shape(),spring=h-w/2;
+ frame.moveTo(-F/2,0);archPath(frame,0,0,w,h,true);
+ frame.lineTo(F/2,0);frame.lineTo(F/2,spring);
+ frame.absarc(0,spring,F/2,0,Math.PI,false);frame.closePath();
  const m=new THREE.Mesh(tileUV(new THREE.ExtrudeGeometry(frame,{depth:.16,bevelEnabled:false,curveSegments:14})),K.peperino);m.position.set(x,y,z-.01);m.name='peperino-'+name+'-frame';m.castShadow=m.receiveShadow=true;g.add(m);
  return door;
 }

@@ -323,7 +323,14 @@ function buildSanDonato(THREE,layer,data){
  }
  box(THREE,g,stone,1.5,2.1,.2,0,H*.78,.5);box(THREE,g,dark,1.05,1.65,.08,0,H*.78,.58);
  const cross=new THREE.Group();cross.position.set(0,H+.3+W*.13+.5,.2);g.add(cross);box(THREE,cross,stone,.1,1,.1,0,0,0);box(THREE,cross,stone,.55,.1,.1,0,.14,0);
- for(let s=0;s<4;s++)box(THREE,g,stone,W*.86-s*.3,.17,.5,0,.09+s*.17,1.9-s*.46);
+ // Keep the photographed-style tread envelope, but carry the upper treads down
+ // to the first tread's base. The old .17m slabs had only .04m plan overlap.
+ // Local backing is interpretive; it does not certify terrain or actual stairs.
+ for(let s=0;s<4;s++){
+  const bottom=.005,top=.175+s*.17;
+  const step=box(THREE,g,stone,W*.86-s*.3,top-bottom,.5,0,(top+bottom)/2,1.9-s*.46);
+  step.name='san-donato-entrance-step';step.userData.interpretive=true;
+ }
  return true;
 }
 
