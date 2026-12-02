@@ -12,11 +12,11 @@ import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-f
 import {bridgeEdges} from './civita-details.js?v=mayor141';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
-import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor103';
+import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor142';
 import {buildCivitaBuildings} from './civita-buildings.js?v=mayor141';
 import {buildCivitaDetails} from './civita-details.js?v=mayor141';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor139';
-import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor141';
+import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor142';
 
 export function buildCivitaTown({THREE,scene,streetY=-3}){
  if(!THREE?.Group||!scene?.add||!Number.isFinite(streetY))throw new TypeError('Civita needs existing Three.js scene');

@@ -18,6 +18,13 @@ const hash=o=>createHash('sha256').update(JSON.stringify(o)).digest('hex'),befor
 const plan=planCivitaGardens(source,data,walks,heightAt);
 assert.ok(plan.areaM2>100&&plan.areaM2<130);assert.ok(plan.ground.length*.25>60);assert.ok(plan.plants.length>15&&plan.plants.length<200);
 const clear=gardenClearance(data,walks);
+assert.ok(plan.tufts.length>0&&plan.tufts.length<700,'bounded rooted groundcover');
+for(const t of plan.tufts){
+ assert.ok(clear(t.x,t.z,.11)&&Number.isFinite(t.height)&&t.height>.1&&t.height<.32);
+ const h=[heightAt(t.x,t.z),...Array.from({length:8},(_,i)=>heightAt(t.x+.07*Math.cos(i*Math.PI/4),t.z+.07*Math.sin(i*Math.PI/4)))];
+ assert.ok(h.every(Number.isFinite));assert.ok(Math.abs(t.y-(Math.min(...h)-.012))<1e-9);
+ assert.ok(plan.plants.every(p=>Math.hypot(p.x-t.x,p.z-t.z)>=p.r+.13-1e-9));
+}
 for(const p of plan.plants){assert.ok(gardenPlantSupport(p.x,p.z,p.r,plan.ring,heightAt,clear));assert.ok(p.support.max-p.support.min<=p.r*.9+1e-9);assert.equal(p.y,heightAt(p.x,p.z));}
 const square=[[-2,-2],[2,-2],[2,2],[-2,2],[-2,-2]];
 assert.ok(gardenPlantSupport(0,0,.2,square,(x,z)=>x*.2,()=>true));
@@ -40,6 +47,7 @@ const groundHeights=Array.from(p.array).filter((_,i)=>i%3===1);assert.ok(Math.ma
 let instances=0,instanceDisposals=0,geometryDisposals=0,materialDisposals=0;const gs=new Set(),ms=new Set();
 built.layer.traverse(o=>{if(o.isInstancedMesh){instances+=o.count;assert.ok(o.frustumCulled&&o.boundingSphere?.radius>0);o.addEventListener('dispose',()=>instanceDisposals++);}if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);});
 for(const g of gs)g.addEventListener('dispose',()=>geometryDisposals++);for(const m of ms)m.addEventListener('dispose',()=>materialDisposals++);
-assert.ok(instances<600);built.dispose();assert.equal(parent.children.length,0);assert.equal(instanceDisposals,3);assert.equal(geometryDisposals,gs.size);assert.equal(materialDisposals,ms.size);
+assert.equal(built.counts.groundcoverBlades,plan.tufts.length*3);
+assert.ok(instances<2700);built.dispose();assert.equal(parent.children.length,0);assert.equal(instanceDisposals,4);assert.equal(geometryDisposals,gs.size);assert.equal(materialDisposals,ms.size);
 assert.equal(hash([data,walks,source]),before,'source terrain/buildings/routes are immutable');
 console.log('CIVITA-GARDENS-OK',JSON.stringify({...built.counts,groundTriangles,worstGroundDifference,instances,center:plan.center,terrainReliefM:Math.max(...groundHeights)-Math.min(...groundHeights),disposal:{instances:instanceDisposals,geometries:geometryDisposals,materials:materialDisposals}}));

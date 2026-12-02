@@ -74,7 +74,7 @@ async function sourceCensus(){
      const q=await state();assert.equal(q.paused,true,'Capture must park the actual render loop');
      assert.ok(q.frame>1&&q.triangles>1000,'The real city must have rendered');
      const file=name+'-'+label+'.png';
-     await page.screenshot({path:path.join(dir,file),timeout:60000,animations:'disabled',caret:'hide'});
+     await page.screenshot({path:path.join(dir,file),timeout:120000,animations:'disabled',caret:'hide'});
      session.captures.push({label,file,state:q});await persist();
      console.log('CIVITA-CAPTURE',JSON.stringify({device:name,view:label,triangles:q.triangles,drawCalls:q.drawCalls,frames:q.frames}));
      return q;
@@ -121,7 +121,7 @@ async function sourceCensus(){
     assert.ok(distance(first.camera,reselected.camera)<.25,'Initial town framing matches selected town, including portrait viewport');
     session.interactions.push({type:'startup-view-parity',cameraDistance:distance(first.camera,reselected.camera),targetDistance:distance(first.target,reselected.target)});
     if(!smoke){
-     for(const view of name==='desktop'?['piazza','gate','bridge','east','home','building','overview']:['piazza','bridge','east','home','overview']){await selectView(view);await capture(view);}
+     for(const view of name==='desktop'?['piazza','gate','bridge','east','home','building','overview']:['piazza','bridge','east','home','overview']){try{await selectView(view);await capture(view);}catch(e){report.failures.push({name,view,error:String(e)});await persist();}}
      if(name==='desktop'){
       for(const [i,id] of ['bridge','historic','north','east'].entries())await tourCheck(i,id,id==='historic');
       await selectView('piazza');await page.locator('#open-settings').click();

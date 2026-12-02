@@ -61,7 +61,7 @@ export function gardenPlantSupport(x,z,r,ring,heightAt,clear){
 export function planCivitaGardens(source,data,walks,heightAt){
  if(!source)return null;validateCivitaGardens(source);
  const [dx,dz]=walks?.osm_offset||[0,0],ring=source.feature.coordinates.map(([lon,lat])=>{const p=geoToCivita(lat,lon);return [p.x+dx,p.z+dz];});
- const bounds=[Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))],clear=gardenClearance(data,walks),ground=[],plants=[];
+ const bounds=[Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))],clear=gardenClearance(data,walks),ground=[],plants=[],tufts=[];
  let rejectedGround=0,rejectedPlants=0,seed=141;
  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  for(let ix=Math.floor(bounds[0]/CELL);ix<Math.ceil(bounds[2]/CELL);ix++)for(let iz=Math.floor(bounds[1]/CELL);iz<Math.ceil(bounds[3]/CELL);iz++){
@@ -77,8 +77,21 @@ export function planCivitaGardens(source,data,walks,heightAt){
   if(!support){rejectedPlants++;continue;}
   plants.push({x:px,z:pz,y:support.y,r,h,tone,flower,yaw,support});
  }
+ // Smaller rooted groundcover on sloped ground, not a new terrace or species.
+ // The entire conservative .11m envelope must remain inside the source and
+ // clear of buildings/routes; only the small root footprint bears on the DEM.
+ for(let x=Math.ceil(bounds[0]/.48)*.48;x<bounds[2];x+=.48)for(let z=Math.ceil(bounds[1]/.48)*.48;z<bounds[3];z+=.48){
+  const px=x+(rand()-.5)*.18,pz=z+(rand()-.5)*.18,h=.10+rand()*.10,tone=rand(),yaw=rand()*Math.PI*2;
+  if(!clear(px,pz,.11)||plants.some(p=>Math.hypot(p.x-px,p.z-pz)<p.r+.13))continue;
+  const edge=ring.slice(0,-1).some((a,i)=>distance(px,pz,a,ring[i+1])<.12);
+  if(edge||!inside(px,pz,ring))continue;
+  const ys=[heightAt(px,pz),...Array.from({length:8},(_,i)=>heightAt(px+.07*Math.cos(i*Math.PI/4),pz+.07*Math.sin(i*Math.PI/4)))];
+  if(!ys.every(Number.isFinite)||Math.max(...ys)-Math.min(...ys)>.105)continue;
+  const base=Math.min(...ys)-.012,top=Math.max(...ys)+h;
+  tufts.push({x:px,z:pz,y:base,height:top-base,tone,yaw});
+ }
  const center=[ring.slice(0,-1).reduce((n,p)=>n+p[0],0)/(ring.length-1),ring.slice(0,-1).reduce((n,p)=>n+p[1],0)/(ring.length-1)];
- return {ring,bounds,ground,plants,rejectedGround,rejectedPlants,areaM2:area(ring),center:{x:center[0],z:center[1],y:heightAt(...center)},sourceId:'way/'+source.feature.source_id,sourceVersion:source.feature.version,interpretivePlanting:true};
+ return {ring,bounds,ground,plants,tufts,rejectedGround,rejectedPlants,areaM2:area(ring),center:{x:center[0],z:center[1],y:heightAt(...center)},sourceId:'way/'+source.feature.source_id,sourceVersion:source.feature.version,interpretivePlanting:true};
 }
 export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
  const plan=planCivitaGardens(source,data,walks,heightAt);if(!plan)return null;
@@ -94,7 +107,7 @@ export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
   if(!Number.isFinite(delta)){omittedGroundTriangles++;return;}
   if(delta>.004){if(depth>=4){omittedGroundTriangles++;return;}emit(a,ab,ca,depth+1);emit(ab,b,bc,depth+1);emit(ca,bc,c,depth+1);emit(ab,bc,ca,depth+1);return;}
   groundAreaM2+=Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))/2;
-  for(const p of [a,b,c]){const [x,,z]=p,t=.5+.5*Math.sin(x*1.31+Math.sin(z*1.7))*Math.sin(z*1.11);positions.push(...p);colours.push(.25+t*.07,.29+t*.09,.13+t*.035);}
+  for(const p of [a,b,c]){const [x,,z]=p,t=.5+.5*Math.sin(x*1.31+Math.sin(z*1.7))*Math.sin(z*1.11);positions.push(...p);colours.push(.075+t*.06,.105+t*.07,.035+t*.025);}
  };
  for(const cell of plan.ground)for(let i=0;i<2;i++)for(let j=0;j<2;j++){
   const a=i*3+j,b=(i+1)*3+j,c=i*3+j+1,d=(i+1)*3+j+1;
@@ -102,7 +115,21 @@ export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
   emit(p(a),p(c),p(b));emit(p(b),p(c),p(d));
  }
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colours,3));geo.computeVertexNormals();
- const ground=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));ground.name='civita-garden-groundcover';ground.receiveShadow=true;layer.add(ground);
+ const groundMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+ // Continuous world-space micro-colour reduces the artificial flat green patch.
+ // Does not smooth or modify the actual DEM geometry.
+ groundMaterial.onBeforeCompile=shader=>{
+  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vGardenXZ;').replace('#include <fog_vertex>','#include <fog_vertex>\nvGardenXZ=position.xz;');
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+ varying vec2 vGardenXZ;
+ float gardenHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+ float gardenNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(gardenHash(i),gardenHash(i+vec2(1,0)),f.x),mix(gardenHash(i+vec2(0,1)),gardenHash(i+vec2(1,1)),f.x),f.y);}`)
+  .replace('#include <color_fragment>',`#include <color_fragment>
+ float patch=gardenNoise(vGardenXZ*2.7),grain=gardenNoise(vGardenXZ*28.0);
+ diffuseColor.rgb*=.72+patch*.55+grain*.16;
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.087,.048),smoothstep(.71,.88,patch)*.48);`);
+ };
+ const ground=new THREE.Mesh(geo,groundMaterial);ground.name='civita-garden-groundcover';ground.receiveShadow=true;layer.add(ground);
  const foliage=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),stemMaterial=new THREE.MeshStandardMaterial({color:0x53633b,roughness:1}),flowerMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
  const m=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3(),c=new THREE.Color();
  const batch=(name,geometry,material,items,place)=>{
@@ -116,7 +143,14 @@ export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
  batch('civita-garden-stems',new THREE.CylinderGeometry(.012,.018,1,5),stemMaterial,plan.plants,it=>{p.set(it.x,it.y+it.h*.48,it.z);q.identity();s.set(1,it.h+.035,1);});
  const blooms=plan.plants.filter(it=>it.flower).flatMap(it=>[-1,0,1].map(side=>({...it,side})));
  batch('civita-garden-flowers',new THREE.IcosahedronGeometry(.045,0),flowerMaterial,blooms,it=>{p.set(it.x+Math.cos(it.yaw)*it.side*it.r*.35,it.y+it.h-.02+Math.abs(it.side)*.015,it.z+Math.sin(it.yaw)*it.side*it.r*.35);q.identity();s.set(1,.6,1);c.setHex(it.tone<.35?0xcfc4dc:it.tone<.7?0xe5d8b0:0xc68796);});
+ const blades=plan.tufts.flatMap(it=>[-1,0,1].map(side=>({...it,side})));
+ batch('civita-garden-rooted-groundcover',new THREE.ConeGeometry(.032,1,4),foliage,blades,it=>{
+  const bladeHeight=it.height*(it.side===0?1:.78);
+  p.set(it.x+Math.cos(it.yaw)*it.side*.035,it.y+bladeHeight*.5,it.z+Math.sin(it.yaw)*it.side*.035);
+  q.setFromAxisAngle(new THREE.Vector3(0,1,0),it.yaw);s.set(1,bladeHeight,1);
+  c.setRGB(.10+it.tone*.08,.19+it.tone*.12,.045+it.tone*.04);
+ });
  parent.add(layer);
- const counts={gardenSources:1,gardenAreaM2:plan.areaM2,groundcoverM2:groundAreaM2,omittedGroundTriangles,lowPlants:plan.plants.length,flowerHeads:blooms.length,rejectedPlants:plan.rejectedPlants};
+ const counts={gardenSources:1,gardenAreaM2:plan.areaM2,groundcoverM2:groundAreaM2,omittedGroundTriangles,lowPlants:plan.plants.length,flowerHeads:blooms.length,rootedTufts:plan.tufts.length,groundcoverBlades:blades.length,rejectedPlants:plan.rejectedPlants};
  return {layer,counts,plan,dispose(){parent.remove(layer);const geometries=new Set(),materials=new Set();layer.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)materials.add(m);});for(const g of geometries)g.dispose();for(const m of materials)m.dispose();}};
 }

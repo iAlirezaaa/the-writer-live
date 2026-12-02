@@ -142,7 +142,21 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  // The drape marks lanes and squares in neutral grey; in the village they are grey basalt cobbles.
  float grey=step(abs(base.r-base.b),.1)*step(.1,base.r)*step(base.r,.42)*(1.0-leafy);
  float paved=(1.0-steep)*step(-9.0,h)*grey;
+ // MAYOR-142: the bright neutral cartographic fill in the village is not
+ // evidence of a white stone finish. Treat it as interpretive mineral ground,
+ // only where a real drape exists and only within the inspection envelope.
+ #ifdef USE_MAP
+ vec2 q=vCivitaPos.xz;
+ float village=smoothstep(-126.0,-115.0,q.x)*(1.0-smoothstep(175.0,185.0,q.x))*smoothstep(-112.0,-105.0,q.y)*(1.0-smoothstep(70.0,85.0,q.y));
+ float neutral=1.0-smoothstep(.025,.12,max(max(base.r,base.g),base.b)-min(min(base.r,base.g),base.b));
+ float mineral=village*neutral*smoothstep(.40,.70,base.r)*(1.0-steep)*step(-12.0,h);
+ vec3 mineralGround=mix(vec3(.18,.155,.12),vec3(.32,.29,.235),clumps);
+ diffuseColor.rgb=mix(diffuseColor.rgb,mineralGround,mineral);
+ #endif
+ // Derivatives must be evaluated before a non-uniform fragment branch.
  vec2 sp=vCivitaPos.xz*3.4;
+ float px=length(fwidth(sp));
+ if(paved>.001){
  vec2 ip=floor(sp),fp=fract(sp);
  float f1=9.0,f2=9.0,cell=0.0;
  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
@@ -151,11 +165,11 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
   float d=length(g+o-fp);
   if(d<f1){f2=f1;f1=d;cell=civitaHash(ip+g+5.1);}else if(d<f2){f2=d;}
  }
- float px=length(fwidth(sp));
  float joint=(1.0-smoothstep(.04,.17,f2-f1))*(1.0-smoothstep(.35,1.1,px));
- vec3 cobble=mix(vec3(.36,.335,.30),vec3(.58,.54,.48),cell);
- cobble=mix(mix(vec3(.36,.335,.30),vec3(.58,.54,.48),.5),cobble,1.0-smoothstep(.35,1.1,px))*(1.0-joint*.45);
+ vec3 cobble=mix(vec3(.16,.145,.12),vec3(.32,.29,.245),cell);
+ cobble=mix(mix(vec3(.16,.145,.12),vec3(.32,.29,.245),.5),cobble,1.0-smoothstep(.35,1.1,px))*(1.0-joint*.38);
  diffuseColor.rgb=mix(diffuseColor.rgb,cobble,paved);
+ }
  float grain=civitaNoise(vCivitaPos.xz*1.7)*.6+civitaNoise(vCivitaPos.xz*6.3)*.4;
  diffuseColor.rgb*=.9+grain*.2;
 }`)
