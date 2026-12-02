@@ -360,6 +360,15 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  const upper=windows.filter(w=>w.y-heightAt(w.x,w.z)>2.4);
  const boxes=upper.filter(()=>random()<.14),balconies=upper.filter(()=>random()<.05);
  const out=(w,d,dy=0)=>({x:w.x+Math.sin(w.yaw)*d,y:w.y+dy,z:w.z+Math.cos(w.yaw)*d,yaw:w.yaw});
+ // Window boxes start 0.16m beyond the wall face. Two compact iron brackets
+ // bridge that gap, with a wall plate and a horizontal bearing under each box.
+ // Keep their outward extent inside the existing box projection.
+ const boxBrackets=boxes.flatMap(w=>[-1,1].flatMap(side=>{
+  const at=(depth,dy)=>{const p=out(w,depth,dy);return {...p,x:p.x+Math.cos(w.yaw)*side*.34,z:p.z-Math.sin(w.yaw)*side*.34};};
+  return [{...at(.14,-.225),sx:.06,sy:.06,sz:.32},
+   {...at(.015,-.26),sx:.065,sy:.28,sz:.07}];
+ }));
+ layer.add(batch(THREE,new THREE.BoxGeometry(1,1,1),iron,boxBrackets,'civita-window-box-brackets'));
  const flowers=boxes.flatMap(w=>[-.3,0,.3].map(k=>{const p=out(w,.3,.1);return {...p,x:p.x+Math.cos(w.yaw)*k,z:p.z-Math.sin(w.yaw)*k,sx:.9+random()*.5,kind:random()};}));
  layer.add(batch(THREE,new THREE.BoxGeometry(1.05,.2,.24),terracotta,boxes.map(w=>out(w,.28,-.1)),'civita-window-boxes'),
   batch(THREE,new THREE.IcosahedronGeometry(.17,0),white,flowers,'civita-window-flowers',{color:it=>it.kind<.55?0xb5332e:it.kind<.75?0xd86a8a:0x48683a}));

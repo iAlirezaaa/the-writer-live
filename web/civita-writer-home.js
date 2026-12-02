@@ -158,7 +158,12 @@ function voussoirs(THREE,g,K,{cx,cy,r,band=.42,z,depth,count=13,name='voussoir'}
 /* The town's window: broad grey frame, recessed wood or glass. */
 function townWindow(b,K,x,y,w,h,z,name,{closed=false}={}){
  b.box(w,h,.04,closed?K.shutterWood:K.glass,x,y+h/2,z+.015,name+'-pane');
- if(closed)b.box(.03,h,.02,K.shutterWood,x,y+h/2,z+.04,name+'-join');
+ if(closed){
+  b.box(.03,h,.02,K.shutterWood,x,y+h/2,z+.04,name+'-join');
+  // Four face-mounted hinge straps overlap both the shutter and stone jamb.
+  for(const side of [-1,1])for(const fraction of [.23,.77])
+   b.box(.18,.065,.02,K.iron,x+side*w/2,y+h*fraction,z+.04,name+'-hinge');
+ }
  else{b.box(.05,h,.03,K.shutterWood,x,y+h/2,z+.04,name+'-mullion');b.box(w,.05,.03,K.shutterWood,x,y+h*.62,z+.04,name+'-transom');}
  b.box(w+.5,.22,.16,K.peperino,x,y+h+.11,z+.07,'peperino-'+name+'-lintel');
  b.box(w+.56,.12,.22,K.peperino,x,y-.06,z+.09,'peperino-'+name+'-sill');

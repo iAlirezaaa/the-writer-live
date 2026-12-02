@@ -452,3 +452,13 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.equal(longitudinal,15);assert.equal(transverse,4);
  console.log('CIVITA-CEILING-MASONRY-BEARINGS-OK',longitudinal,transverse);
  }
+
+// MAYOR-119: closed shutter hardware joins the leaf and the side masonry.
+{
+ const pane=fac('bath-window-pane'),hinges=facade.group.children.filter(o=>o.name==='bath-window-hinge');
+ const jambs=facade.group.children.filter(o=>o.name==='peperino-bath-window-jamb');
+ assert.equal(hinges.length,4);assert.equal(jambs.length,2);
+ for(const h of hinges){assert.ok(contact(h,pane));assert.equal(jambs.filter(j=>contact(h,j)).length,1);}
+ assert.equal(facade.group.children.filter(o=>o.name==='kitchen-window-hinge').length,0);
+ console.log('CIVITA-SHUTTER-HINGES-OK',hinges.length);
+}

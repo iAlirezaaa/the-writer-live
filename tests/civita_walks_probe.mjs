@@ -304,3 +304,25 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  }
  console.log('CIVITA-BALCONY-RETURNS-OK',n,sides.count);
  }
+
+// MAYOR-119: every projecting window box has two bearings and masonry plates.
+{
+ const layer=installed.layer,boxes=layer.getObjectByName('civita-window-boxes'),brackets=layer.getObjectByName('civita-window-box-brackets');
+ assert.ok(boxes.count>0);assert.equal(brackets.count,boxes.count*4);
+ const m=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();
+ const read=(mesh,i)=>{mesh.getMatrixAt(i,m);m.decompose(p,q,s);return {p:p.clone(),q:q.clone(),s:s.clone()};};
+ for(let i=0;i<boxes.count;i++){
+  const box=read(boxes,i),inv=box.q.clone().invert();
+  for(let j=0;j<4;j+=2){
+   const bar=read(brackets,i*4+j),plate=read(brackets,i*4+j+1);
+   const a=bar.p.clone().sub(box.p).applyQuaternion(inv),b=plate.p.clone().sub(box.p).applyQuaternion(inv);
+   assert.ok(Math.abs(a.x)+bar.s.x/2<.525);
+   assert.ok(a.y+bar.s.y/2>-.10-1e-5&&a.y-bar.s.y/2<-.10);
+   assert.ok(a.z+bar.s.z/2>-.12&&a.z+bar.s.z/2<.12);
+   assert.ok(a.z-bar.s.z/2<-.28&&b.z-plate.s.z/2<-.28);
+   assert.ok(Math.abs(a.z-b.z)<(bar.s.z+plate.s.z)/2);
+   assert.ok(Math.abs(a.y-b.y)<(bar.s.y+plate.s.y)/2);
+  }
+ }
+ console.log('CIVITA-WINDOW-BOX-BEARINGS-OK',boxes.count,brackets.count);
+}
