@@ -474,3 +474,15 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  checkArch('cellar embedded jambs',cellar,-1.5);
  console.log('CIVITA-CELLAR-JAMB-BEARINGS-OK',2);
  }
+
+ // MAYOR-121: both rotated ground-floor partitions have positive rear-wall bearing.
+ {
+ const rear=sec('ground-wall-rock'),rb=bounds(rear);
+ for(const [name,openingX] of [['partition-living-kitchen',-.7625],['partition-kitchen-bath',-1.9125]]){
+  const wall=sec(name),b=bounds(wall);
+  assert.ok(rb.max.z-b.min.z>.024&&rb.max.z-b.min.z<.026);
+  assert.ok(contact(wall,rear));
+  checkArch(name,wall,openingX);
+ }
+ console.log('CIVITA-CROSS-PARTITION-BEARINGS-OK',2);
+ }

@@ -2,7 +2,7 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
-import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades,findStoopEntryStrip} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades,findStoopEntryStrip,ivyApertureIndex} from '../web/civita-street-furnishing.js';
 import {buildCivitaDetails} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
@@ -359,4 +359,24 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  const crown=ray.intersectObject(arch,false)[0];assert.ok(crown&&hb.max.y>crown.point.y-.065);
  assert.ok(hb.max.y<=bb(arch).max.y+1e-6);
  console.log('CIVITA-WELL-PULLEY-HANGER-OK');
+ }
+
+ // MAYOR-121: yaw-aware clearance; all installed ivy disks clear modeled openings.
+ {
+ const w={x:10,y:2,z:-4,yaw:Math.PI/2,w:.92,h:1.42};
+ const d={x:-5,y:0,z:9,yaw:0};
+ const hits=ivyApertureIndex([d],[w]);
+ assert.equal(hits(10.12,2.7,-4,.15),true);
+ assert.equal(hits(10.12,2.7,-4.8,.15),false);
+ assert.equal(hits(10.12,3.7,-4,.15),false);
+ assert.equal(hits(11,2.7,-4,.15),false);
+ assert.equal(hits(-5,1,9.1,.15),true);
+ assert.equal(hits(-5,1,9.8,.15),false);
+ const ivy=installed.layer.getObjectByName('civita-ivy');
+ const check=ivyApertureIndex(furnitureModel.doors,furnitureModel.windows);
+ const m=new THREE.Matrix4(),v=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();
+ assert.equal(ivy.count,installed.counts.ivy);
+ assert.ok(ivy.count>0&&installed.counts.ivyApertureExcluded>0);
+ for(let i=0;i<ivy.count;i++){ivy.getMatrixAt(i,m);m.decompose(v,q,s);assert.ok(!check(v.x,v.y,v.z,.15*s.x-1e-6),'ivy disk clears the modeled aperture');}
+ console.log('CIVITA-IVY-APERTURES-OK',JSON.stringify({retained:ivy.count,excluded:installed.counts.ivyApertureExcluded}));
  }

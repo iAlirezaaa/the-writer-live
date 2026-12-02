@@ -232,6 +232,30 @@ export function findStoopEntryStrip(surfaceHeightAt,door,treads,blocked=()=>fals
  }
  return {status:'no-sampled-candidate'};
 }
+// Conservative modeled aperture clearance for the rotating ivy disks. Opening
+// metadata is interpretive; protect the pane/leaf, not a claimed surveyed opening.
+export function ivyApertureIndex(doors,windows){
+ const cell=4,buckets=new Map();let reach=0;
+ const key=(x,z)=>x+','+z;
+ for(const o of [...doors.map(d=>({...d,w:1.12,h:2.2})),...windows]){
+  if(![o.x,o.y,o.z,o.yaw,o.w,o.h].every(Number.isFinite)||o.w<=0||o.h<=0)continue;
+  const k=key(Math.floor(o.x/cell),Math.floor(o.z/cell));
+  if(!buckets.has(k))buckets.set(k,[]);
+  buckets.get(k).push({...o,c:Math.cos(o.yaw),s:Math.sin(o.yaw)});
+  reach=Math.max(reach,o.w/2+.20);
+ }
+ return (x,y,z,r)=>{
+  if(![x,y,z,r].every(Number.isFinite)||r<0)return true;
+  const d=reach+2*r;
+  for(let i=Math.floor((x-d)/cell);i<=Math.floor((x+d)/cell);i++)for(let j=Math.floor((z-d)/cell);j<=Math.floor((z+d)/cell);j++)
+   for(const o of buckets.get(key(i,j))||[]){
+    if(y+r<o.y||y-r>o.y+o.h)continue;
+    const dx=x-o.x,dz=z-o.z;
+    if(Math.abs(dx*o.c-dz*o.s)<=o.w/2+r&&Math.abs(dx*o.s+dz*o.c)<=.20+r)return true;
+   }
+  return false;
+ };
+}
 export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[],windows=[],passages=[],walkNetwork=null,surfaceHeightAt=heightAt}={}){
  const layer=new THREE.Group();layer.name='civita-street-furnishing';
  layer.userData={interpretive:true,physicalCollider:false,namedPlacesSource:'OpenStreetMap ODbL'};
@@ -418,7 +442,8 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  counts.windowBoxes=boxes.length;counts.balconies=balconies.length;
 
  // Virginia creeper and ivy in whole sheets over parts of a front, as in the photographs.
- const leaves=[],leafColors=[0x4f7a2e,0x5f8a34,0x3f6a2a,0x6f9440,0x7c9c44];
+ const leaves=[],ivyHitsAperture=ivyApertureIndex(doors,windows);let ivyApertureExcluded=0;
+ const leafColors=[0x4f7a2e,0x5f8a34,0x3f6a2a,0x6f9440,0x7c9c44];
  const candidates=[];
  for(const v of village){
   // A block with an open passage has no wall where the lane runs through it.
@@ -433,12 +458,15 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
   for(let k=0;k<n;k++){
    const u=random()*width,h=random()*top;if(h>edge(u))continue;
    const along=start+u,x=a[0]+tx*along,z=a[1]+tz*along,g=heightAt(x+ox,z+oz);if(!Number.isFinite(g))continue;
-   const out=.07+random()*.1;leaves.push({x:x+ox*out,y:Math.max(g,v.base_y)+h,z:z+oz*out,rx:(random()-.5)*.9,yaw:yaw+(random()-.5)*.9,rz:random()*6.3,sx:.8+random()*.8,tone:Math.floor(random()*leafColors.length)});
+   const out=.07+random()*.1;const leaf={x:x+ox*out,y:Math.max(g,v.base_y)+h,z:z+oz*out,rx:(random()-.5)*.9,yaw:yaw+(random()-.5)*.9,rz:random()*6.3,sx:.8+random()*.8,tone:Math.floor(random()*leafColors.length)};
+   // Consume all original random draws, even for rejected leaves.
+   if(ivyHitsAperture(leaf.x,leaf.y,leaf.z,.15*leaf.sx)){ivyApertureExcluded++;continue;}
+   leaves.push(leaf);
   }
  }
  const leafMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.75,side:THREE.DoubleSide});
  layer.add(batch(THREE,new THREE.CircleGeometry(.15,5),leafMat,leaves,'civita-ivy',{shadow:false,color:it=>leafColors[it.tone]}));
- counts.ivy=leaves.length;counts.ivySheets=sheets.length;
+ counts.ivy=leaves.length;counts.ivySheets=sheets.length;counts.ivyApertureExcluded=ivyApertureExcluded;
 
  // Civita's cats, on doorsteps and ledges.
  const cats=doors.filter(()=>random()<.03).map(d=>({x:d.x+Math.sin(d.yaw)*1.05+Math.cos(d.yaw)*.8,y:d.y,z:d.z+Math.cos(d.yaw)*1.05-Math.sin(d.yaw)*.8,yaw:random()*6.3,tone:random()})).filter(c=>!blocked(c.x,c.z,.1));
