@@ -1,0 +1,38 @@
+name: Civita actual WebGL city QA
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "index.html"
+      - "tests/civita_city_browser.cjs"
+      - ".github/workflows/civita-city-browser.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: civita-city-browser
+  cancel-in-progress: true
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned Playwright and Chromium
+        run: |
+          npm install --no-save --ignore-scripts --package-lock=false playwright@1.62.1
+          npx --no-install playwright install --with-deps chromium
+      - name: Check actual city in desktop and mobile WebGL
+        run: node tests/civita_city_browser.cjs
+      - name: Upload screenshots and scene coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: civita-city-browser
+          path: civita-browser-artifacts/
+          if-no-files-found: warn
+          retention-days: 14

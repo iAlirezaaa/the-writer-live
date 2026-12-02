@@ -3,7 +3,7 @@
  * Geometric elevations/facades/bridge/cliff are NOT validated scans.
  * Writer room, publisher state and citizen paths are outside this group.
  */
-import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivita,CAMERA_TARGET_LIMITS} from './civita-geo.mjs';
+import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivita,CAMERA_TARGET_LIMITS} from './civita-geo.mjs?v=mayor139';
 import {attachCivitaVectors} from './civita-osm-render.js';
 import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor104';
@@ -15,6 +15,7 @@ import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor103';
 import {buildCivitaBuildings} from './civita-buildings.js?v=mayor109';
 import {buildCivitaDetails} from './civita-details.js?v=mayor135';
+import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor139';
 
 export function buildCivitaTown({THREE,scene,streetY=-3}){
  if(!THREE?.Group||!scene?.add||!Number.isFinite(streetY))throw new TypeError('Civita needs existing Three.js scene');
@@ -62,7 +63,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      }
    }
  };
- let furnishing=null,walks=null,populationFurnishing=null,furnishingWalks=null;
+ let furnishing=null,walks=null,populationFurnishing=null,furnishingWalks=null,publicRealm=null;
  const removePopulation=()=>{
    if(!ambientPedestrians)return;
    status.remove(ambientPedestrians.group);
@@ -97,11 +98,9 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
  };
  const renderMeasuredBuildings=()=>{
    if(!measuredWorld)return;
-   if(buildingModel){
-     measuredLayer.remove(buildingModel.layer);
-     buildingModel.layer.traverse(o=>{o.geometry?.dispose?.();});
-   }
+   const previous=buildingModel;
    buildingModel=buildCivitaBuildings(THREE,measuredLayer,measuredWorld.data,measuredWorld.heightAt,{site:writerSite,home:writerHome,passages:walks?.passages||[],surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt});
+   if(previous){measuredLayer.remove(previous.layer);previous.layer.traverse(o=>{o.geometry?.dispose?.();});}
    buildingModel.cutHome?.(homeCut,writerHome);
    Object.assign(group.userData.cityBuild,{realBuildingHeightsMeasured:true,measuredBuildingCount:buildingModel.counts.volumes,
      roofsAndOpeningsInterpretive:true});
@@ -122,12 +121,19 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      bridgeLayer.visible=false;
      group.userData.cityBuild.detailCounts=detailModel.counts;
    }catch(error){detailModel=null;group.userData.cityBuild.detailStatus='details failed: '+String(error.message).slice(0,100);}
-   populate();
+   try{
+     const previous=publicRealm;
+     publicRealm=buildCivitaPublicRealm(THREE,measuredLayer,measuredWorld.data,walks,measuredWorld.surfaceHeightAt||measuredWorld.heightAt,{doors:buildingModel.doors,windows:buildingModel.windows});
+     if(previous){measuredLayer.remove(previous.layer);previous.layer.traverse(o=>{o.geometry?.dispose?.();o.material?.map?.dispose?.();o.material?.dispose?.();});}
+     group.userData.cityBuild.publicRealmCounts=publicRealm.counts;
+     group.userData.cityBuild.publicRealmStatus='ready';
+   }catch(error){group.userData.cityBuild.publicRealmStatus='failed: '+String(error.message);}
+   try{populate();}catch(error){group.userData.cityBuild.populationStatus='failed: '+String(error.message);}
  };
  const groundSourceGeometry=()=>{
    if(!sourceRelief)return;
    // With the measured survey loaded, the OSM proxies give way to it; their records stay for provenance and routes.
-   if(measuredWorld&&vectorModel?.layer)for(const obj of vectorModel.layer.children)if(obj.isMesh||obj.isLine)obj.visible=false;
+   if(buildingModel&&vectorModel?.layer)for(const obj of vectorModel.layer.children)if(obj.isMesh||obj.isLine)obj.visible=false;
    const height=sourceRelief.heightAtLocal;
    const markHeight=height(gate.x,gate.z);
    if(Number.isFinite(markHeight))marker.position.y=.4+markHeight;
@@ -189,10 +195,12 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    measuredLayer=new THREE.Group();measuredLayer.name='civita-measured-world';group.add(measuredLayer);
    const walksReady=fetch(new URL('./data/civita-walks.json',import.meta.url),{cache:'default'}).then(r=>r.ok?r.json():null).catch(()=>null);
    void Promise.all([loadCivitaMeasuredTerrain(THREE,measuredLayer,{streetY,onStatus:message=>{group.userData.cityBuild.terrainStatus=message;}}),walksReady]).then(([result,walkData])=>{
-     walks=walkData;measuredWorld=result;survey.visible=false;marker.visible=false;
+     walks=walkData;measuredWorld=result;
      sourceRelief={heightAtLocal:result.heightAt};
      Object.assign(group.userData.cityBuild,{terrainReliefSource:result.data.source.attribution,terrainElevationSurveyed:true,terrainSurveyScale:result.data.source.scale});
-     renderMeasuredBuildings();
+     try{renderMeasuredBuildings();}catch(error){group.userData.cityBuild.buildingStatus='failed: '+String(error.message);}
+     if(buildingModel){survey.visible=false;marker.visible=false;group.userData.cityBuild.buildingStatus='ready';}
+     else{survey.visible=false;marker.visible=false;group.userData.cityBuild.buildingStatus=group.userData.cityBuild.buildingStatus||'source massing fallback';}
      groundSourceGeometry();
      resolveSurvey(result);
    }).catch(error=>{
@@ -222,7 +230,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      suppressWriterParcelProxy();
      // Source-backed, anonymous ambient pedestrians: the protected resident
      // identities/routes of the author's private core are untouched.
-     if(!measuredWorld&&!ambientPedestrians){
+     if(!buildingModel&&!ambientPedestrians){
        ambientPedestrians=createCivitaPedestrians(THREE,status,result.paths,{maxPeople:18});
        group.userData.cityBuild.ambientPedestrianCount=ambientPedestrians.count;
      }
@@ -230,6 +238,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
  }
  scene.add(group);
  return {group,districts:null,growth:null,surveyReady,trafficState(){return [];},
+   surfaceHeightAt(x,z){return (measuredWorld?.surfaceHeightAt||measuredWorld?.heightAt||sourceRelief?.heightAtLocal)?.(x,z);},
    // Indoors the house stays standing, opened along its street wall, instead of disappearing.
    setHomeCut(active){homeCut=active;buildingModel?.cutHome?.(active,writerHome);},
    setWriterPlacement(site){

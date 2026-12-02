@@ -37,3 +37,10 @@ test('valid live weather appears with attribution and clock',async()=>{
  assert.match(civitaWeatherLabel(result),/Open-Meteo/);
  assert.ok(result.sky.day>0);
 });
+
+test('explicit Rome daylight preview changes sky without changing actual clock or live weather',()=>{
+ const w=parseCivitaWeather(dataset,date),night=Date.parse('2026-11-10T22:00:00Z');
+ assert.equal(civitaSkyAt(night,w).day,0);assert.equal(civitaSkyAt(night,w,12).day,1);
+ assert.equal(civitaSkyAt(date,w,22).day,0);assert.equal(civitaSkyAt(night,w,99).day,0);
+ assert.equal(civitaSkyAt(night,w,12).clock.hour,23);assert.equal(civitaSkyAt(night,w,12).cloudCover,81);
+});

@@ -34,8 +34,8 @@ export function parseCivitaWeather(json,epochMs=Date.now()){
   sunrise:dated?hourAt(start):null,sunset:dated?hourAt(end):null,
   observedAt,observedLocal:civitaClockParts(observedAt).label,day:clock.date,provider:'Open-Meteo model'});
 }
-export function civitaSkyAt(epochMs=Date.now(),weather=null){
- const clock=civitaClockParts(epochMs),h=clock.hour+clock.minute/60;
+export function civitaSkyAt(epochMs=Date.now(),weather=null,previewHour=null){
+ const clock=civitaClockParts(epochMs),h=Number.isFinite(previewHour)&&previewHour>=0&&previewHour<24?previewHour:clock.hour+clock.minute/60;
  const sunValid=weather?.day===clock.date&&Number.isFinite(weather.sunrise)&&Number.isFinite(weather.sunset)&&weather.sunset>weather.sunrise;
  const rise=sunValid?weather.sunrise:6.5,set=sunValid?weather.sunset:18.5;
  const sunAngle=Math.PI*(h-rise)/(set-rise);

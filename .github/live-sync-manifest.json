@@ -56,19 +56,22 @@
   "schema": 1,
   "script_version": 2,
   "city_geometry_sync": {
-    "private_source_commit": "8c3adfecde190826da43312f206dbf459a5e31b5",
+    "private_source_commit": "39958d63748836e9b773e57c278eb7f16afa7a60",
     "paths": [
-      "web/civita-street-furnishing.js",
-      "web/civita-writer-home.js",
+      "web/civita-public-realm.js",
       "web/town-civita.js",
       "web/town.js",
       "web/world.js",
+      "web/civita-geo.mjs",
+      "web/civita-environment.js",
+      "web/observer-ui.js",
       "web/index.html",
-      "tests/civita_furnishing_contact_probe.mjs",
-      "tests/civita_writer_home_section_probe.mjs",
-      "tests/civita_walks_probe.mjs",
-      "index.html"
+      "tests/civita_public_realm_probe.mjs",
+      "tests/civita_city_browser.cjs",
+      "city/tests/civita_geo_phase0.test.mjs",
+      "index.html",
+      "tests/civita_environment_probe.test.mjs"
     ],
-    "verification": "MAYOR-093: 26,025 isolated JS assertions (synthetic square distance and ground-edge grade), actual helper source; full installed geometry/Three.js probes added, not executed locally. Exact reference match and full-width ground connection not verified. No private data or reference assets."
+    "verification": "MAYOR-139: isolated real-data geometry 212,024 checks, 7 focused sky/camera checks; actual browser and Pages pending. Only public scene, frontend and tests."
   }
 }

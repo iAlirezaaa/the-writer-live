@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {planOpenings} from '../web/civita-buildings.js';
+import {decodeDem,createHeightSampler,createTerrainSurfaceSampler} from '../web/civita-measured-terrain.js';
+import {buildCivitaPublicRealm,realmSolidIndex} from '../web/civita-public-realm.js';
+const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
+const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+const file=n=>new URL('../web/data/'+n,import.meta.url);
+const data=JSON.parse(readFileSync(file('civita-dbt.json'),'utf8')),walks=JSON.parse(readFileSync(file('civita-walks.json'),'utf8'));
+const buf=g=>{const b=readFileSync(file(g.file));return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);};
+const grids=[data.dem.inner,data.dem.outer].map(g=>decodeDem(buf(g),g,data.dem.encoding));
+const height=createHeightSampler(...grids),surface=createTerrainSurfaceSampler(...grids);
+const openings=data.volumes.flatMap(v=>planOpenings(v,height));
+const result=buildCivitaPublicRealm(THREE,new THREE.Group(),data,walks,surface,{doors:openings.filter(o=>o.kind==='door'),windows:openings.filter(o=>o.kind==='window')});
+assert.ok(result.counts.pavingCells>500);assert.ok(result.counts.squareSources>0);assert.ok(result.counts.venuePlaques>0);
+const solid=realmSolidIndex(data.volumes),seen=new Set();
+for(const q of result.plan.cells){const key=q.x+','+q.z;assert.ok(!seen.has(key));seen.add(key);let i=0;for(const u of [0,.5,1])for(const v of [0,.5,1]){const x=q.x+u*.5,z=q.z+v*.5;assert.ok(!solid(x,z));assert.ok(Math.abs(q.heights[i++]-surface(x,z)-.028)<1e-7);}}
+for(const p of result.plaques){assert.ok(data.places.some(q=>q.id===p.sourceId&&q.name===p.name));assert.ok(p.offsetM<=7);}
+const mesh=result.layer.getObjectByName('civita-paved-lanes-and-squares');
+assert.equal(mesh.geometry.attributes.position.count,result.plan.cells.length*24);
+assert.ok(mesh.geometry.attributes.normal.getY(0)>.6);
+console.log('CIVITA-PUBLIC-REALM-OK',JSON.stringify(result.counts));

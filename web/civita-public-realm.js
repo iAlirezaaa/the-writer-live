@@ -1,0 +1,107 @@
+/* MAYOR-139 — visible public realm, source-grounded but NOT a measured paving/sign survey.
+ * Paving follows sampled survey-free walking space and OSM named square polygons.
+ * Named business plaques are illustrative: nearest defensible model entrance, not verified shopfronts.
+ * No data/route/citizen or terrain geometry is altered.
+ */
+const CELL=.5, LIFT=.028, AREA=[-126,-112,180,85];
+const inside=(x,z,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;};
+const dist=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);};
+const inArea=(x,z)=>x>=AREA[0]&&x<=AREA[2]&&z>=AREA[1]&&z<=AREA[3];
+export function realmSolidIndex(volumes){
+ const buckets=new Map(),k=(x,z)=>x+','+z;
+ for(const v of volumes){const r=v.ring,x=r.map(p=>p[0]),z=r.map(p=>p[1]);for(let i=Math.floor(Math.min(...x)/8);i<=Math.floor(Math.max(...x)/8);i++)for(let j=Math.floor(Math.min(...z)/8);j<=Math.floor(Math.max(...z)/8);j++){const key=k(i,j);if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(r);}}
+ return (x,z)=> (buckets.get(k(Math.floor(x/8),Math.floor(z/8)))||[]).some(r=>inside(x,z,r));
+}
+export function planPublicPaving(data,walks,heightAt){
+ const cells=new Map(),solid=realmSolidIndex(data.volumes),key=(i,j)=>i+','+j;
+ const add=(i,j,kind)=>{const x=(i+.5)*CELL,z=(j+.5)*CELL;if(!inArea(x,z))return;const k=key(i,j);if(!cells.has(k)||kind==='square')cells.set(k,kind);};
+ const unique=new Set();
+ for(const r of walks?.routes||[]){if(r.deck)continue;for(let i=1;i<r.points.length;i++){
+  const a=r.points[i-1],b=r.points[i];const aa=a.slice(0,2).join(','),bb=b.slice(0,2).join(','),id=aa<bb?aa+'|'+bb:bb+'|'+aa;
+  if(unique.has(id)||![a[0],a[1],a[2],b[0],b[1],b[2]].every(Number.isFinite))continue;unique.add(id);
+  // Never claim a measured street width: this is a conservative visible walking-surface band.
+  const w=Math.max(.25,Math.min(1.45,Math.min(a[2],b[2])-.25));
+  if(Math.max(a[0],b[0])<AREA[0]-w||Math.min(a[0],b[0])>AREA[2]+w||Math.max(a[1],b[1])<AREA[1]-w||Math.min(a[1],b[1])>AREA[3]+w)continue;
+  for(let ix=Math.floor((Math.min(a[0],b[0])-w)/CELL);ix<=Math.floor((Math.max(a[0],b[0])+w)/CELL);ix++)for(let iz=Math.floor((Math.min(a[1],b[1])-w)/CELL);iz<=Math.floor((Math.max(a[1],b[1])+w)/CELL);iz++)if(dist((ix+.5)*CELL,(iz+.5)*CELL,a,b)<=w)add(ix,iz,'lane');
+ }}
+ const [dx,dz]=walks?.osm_offset||[0,0];let squareSources=0;
+ for(const p of data.paths){if(!/^Piazza\b/i.test(p.name||'')||p.points.length<4)continue;
+  const r=p.points.map(q=>[q[0]+dx,q[1]+dz]);if(Math.hypot(r[0][0]-r.at(-1)[0],r[0][1]-r.at(-1)[1])>.15)continue;squareSources++;
+  const xx=r.map(q=>q[0]),zz=r.map(q=>q[1]);for(let ix=Math.floor(Math.min(...xx)/CELL);ix<=Math.floor(Math.max(...xx)/CELL);ix++)for(let iz=Math.floor(Math.min(...zz)/CELL);iz<=Math.floor(Math.max(...zz)/CELL);iz++)if(inside((ix+.5)*CELL,(iz+.5)*CELL,r))add(ix,iz,'square');
+ }
+ const output=[];let rejected=0;
+ for(const [k,kind] of cells){const [i,j]=k.split(',').map(Number),x=i*CELL,z=j*CELL;
+  const probes=[];for(const u of [0,.5,1])for(const v of [0,.5,1])probes.push([x+u*CELL,z+v*CELL]);
+  if(probes.some(p=>solid(...p))){rejected++;continue;}
+  const h=probes.map(p=>heightAt(...p));if(h.some(y=>!Number.isFinite(y))||Math.max(...h)-Math.min(...h)>.48){rejected++;continue;}
+  // Split into four sub-quads so the finish follows the rendered terrain.
+  output.push({x,z,kind,heights:h.map(y=>y+LIFT)});
+ }
+ return {cells:output,rejected,squareSources,sourceSegments:unique.size,cellSize:CELL,lift:LIFT,interpretive:true};
+}
+export function planVenuePlaques(data,doors,windows,walks,heightAt){
+ const solid=realmSolidIndex(data.volumes),used=new Set(),out=[],[dx,dz]=walks?.osm_offset||[0,0];
+ const names=new Set();
+ for(const p of data.places){if(!p.name||!/^(restaurant|cafe|bar|wine|deli|fast_food|shop|guest_house|museum|events_venue)$/.test(p.kind))continue;
+  const key=p.name.toLocaleLowerCase();if(names.has(key))continue;names.add(key);
+  const px=p.x+dx,pz=p.z+dz;if(!inArea(px,pz))continue;
+  const candidates=doors.map((d,i)=>({d,i,dist:Math.hypot(d.x-px,d.z-pz)})).filter(o=>!used.has(o.i)&&o.dist<=7).sort((a,b)=>a.dist-b.dist);
+  for(const {d,i,dist:distance} of candidates){
+   const sx=Math.sin(d.yaw),sz=Math.cos(d.yaw),tx=sz,tz=-sx;
+   const ground=heightAt(d.x+sx*.8,d.z+sz*.8);if(!Number.isFinite(ground)||Math.abs(ground-d.y)>1.1||solid(d.x+sx*.8,d.z+sz*.8))continue;
+   let found=null;
+   for(const side of [-1,1]){
+    const x=d.x+tx*side*1.04,z=d.z+tz*side*1.04,y=d.y+1.78,w=.65,h=.36;
+    // Board must be on actual wall for its full width and face open air.
+    if(![-.3,0,.3].every(k=>solid(x+tx*k-sx*.12,z+tz*k-sz*.12)&&!solid(x+tx*k+sx*.12,z+tz*k+sz*.12)))continue;
+    const clashes=[...windows,...doors.filter((_,j)=>j!==i)].some(o=>Math.hypot(o.x-x,o.z-z)<(o.w||1.12)/2+w/2+.15&&y+h/2>o.y-.1&&y-h/2<o.y+(o.h||2.2)+.2);
+    if(clashes||out.some(o=>Math.hypot(o.x-x,o.z-z)<.85))continue;
+    found={name:p.name,kind:p.kind,sourceId:p.id,x:x+sx*.065,z:z+sz*.065,y,yaw:d.yaw,w,h,offsetM:distance,interpretive:true};break;
+   }
+   if(found){out.push(found);used.add(i);break;}
+  }
+ }
+ return out;
+}
+function seeded(seed){let s=seed>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
+function pavingTexture(THREE){
+ if(typeof document==='undefined')return null;
+ const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d'),r=seeded(139);
+ g.fillStyle='#72695e';g.fillRect(0,0,512,512);
+ for(let row=0;row<8;row++)for(let col=-1;col<8;col++){
+  const x=col*64+(row%2)*32,y=row*64,v=125+Math.floor(r()*35);
+  g.fillStyle='rgb('+v+','+(v-8)+','+(v-17)+')';g.fillRect(x+2,y+2,60,60);
+  g.fillStyle='rgba(245,224,194,.17)';g.fillRect(x+3,y+3,58,2);
+  for(let k=0;k<14;k++){g.fillStyle=r()<.5?'rgba(40,32,25,.12)':'rgba(234,217,194,.12)';g.fillRect(x+4+r()*54,y+4+r()*54,2+r()*4,1+r()*3);}
+ }
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
+}
+function signTexture(THREE,p){
+ if(typeof document==='undefined')return null;
+ const c=document.createElement('canvas');c.width=512;c.height=280;const g=c.getContext('2d');
+ g.fillStyle='#e0ceb0';g.fillRect(0,0,512,280);g.strokeStyle='#72583f';g.lineWidth=14;g.strokeRect(12,12,488,256);
+ g.fillStyle='#45382b';g.textAlign='center';g.textBaseline='middle';g.font='bold 38px Georgia, serif';
+ const words=p.name.split(' '),lines=[];let line='';
+ for(const word of words){const next=line?line+' '+word:word;if(g.measureText(next).width>425&&line){lines.push(line);line=word;}else line=next;}if(line)lines.push(line);
+ lines.slice(0,4).forEach((t,i)=>g.fillText(t,256,140+(i-(Math.min(4,lines.length)-1)/2)*48,425));
+ const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;return tex;
+}
+export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[],windows=[]}={}){
+ const layer=new THREE.Group();layer.name='civita-public-realm';layer.userData={interpretivePaving:true,interpretivePlaques:true,source:'Lazio DBGT + OSM aligned walking network',physicalCollider:false};
+ const plan=planPublicPaving(data,walks,heightAt),positions=[],uv=[],colors=[];
+ for(const q of plan.cells){const col=q.kind==='square'?1:.93;
+  for(let i=0;i<2;i++)for(let j=0;j<2;j++){
+   const a=i*3+j,b=(i+1)*3+j,c=i*3+j+1,d=(i+1)*3+j+1;
+   for(const k of [a,c,b,b,c,d]){const x=q.x+Math.floor(k/3)*CELL/2,z=q.z+(k%3)*CELL/2;positions.push(x,q.heights[k],z);uv.push(x/2,z/2);colors.push(col,col,col);}
+  }
+ }
+ const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
+ const map=pavingTexture(THREE),material=new THREE.MeshStandardMaterial({color:map?0xffffff:0x9b9080,map,vertexColors:true,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+ const mesh=new THREE.Mesh(geo,material);mesh.name='civita-paved-lanes-and-squares';mesh.receiveShadow=true;layer.add(mesh);
+ const plaques=planVenuePlaques(data,doors,windows,walks,heightAt);
+ for(const p of plaques){const board=new THREE.Group();board.name='civita-venue-plaque-'+p.sourceId;board.position.set(p.x,p.y,p.z);board.rotation.y=p.yaw;board.userData={sourceId:p.sourceId,placementInterpretive:true,name:p.name,offsetM:p.offsetM};
+  const backing=new THREE.Mesh(new THREE.BoxGeometry(p.w+.04,p.h+.04,.075),new THREE.MeshStandardMaterial({color:0x69513a,roughness:.92}));backing.castShadow=true;board.add(backing);
+  const texture=signTexture(THREE,p),face=new THREE.Mesh(new THREE.PlaneGeometry(p.w,p.h),new THREE.MeshStandardMaterial({color:texture?0xffffff:0xe0ceb0,map:texture,roughness:.88}));face.position.z=.039;board.add(face);layer.add(board);
+ }
+ parent.add(layer);return {layer,counts:{pavingCells:plan.cells.length,pavingM2:plan.cells.length*CELL*CELL,squareSources:plan.squareSources,venuePlaques:plaques.length,rejectedPavingCells:plan.rejected},plan,plaques};
+}

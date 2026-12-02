@@ -5,18 +5,18 @@ import { openExplorer } from "./explorer.js?v=graph-structure-v1";
 import { initObjects, inspect, closeInspect, setTHREE } from "./objects.js?v=city-districts-20261108-v1";
 import { buildNotebook } from "./nb3d.js";
 import { initPanels } from "./panels.js";
-import { buildTown, nightLighting, STREET_Y } from "./town.js?v=city-civita-measured-20261202-v67";
-import {clampCivitaTarget} from "./civita-geo.mjs?v=civita-main-20261110-v1";
+import { buildTown, nightLighting, STREET_Y } from "./town.js?v=city-civita-measured-20261203-v68";
+import {clampCivitaTarget} from "./civita-geo.mjs?v=mayor139";
 import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor138";
 import {buildCivitaWriterExterior} from "./civita-writer-house.js?v=civita-house-20261110-v1";
 import {loadCivitaWriterParcel} from "./civita-writer-location.js?v=civita-location-20261111-v2";
-import { createCivitaWeatherService, civitaWeatherLabel } from "./civita-environment.js?v=civita-environment-20261110-v1";
+import { createCivitaWeatherService, civitaWeatherLabel, civitaSkyAt } from "./civita-environment.js?v=mayor139";
 import { writerHouseLevel, writerHouseDimensions, WRITER_HOME_BLUEPRINT } from "./civita-room-plan.js?v=civita-room-plan-20261110-v1";
 // The original room is now housed on a Civita second floor; the retired prior-city apartment builder is gone.
 import { CITY_PLACE_CATALOG, auditCityPlan } from "./civita-place-catalog.js?v=civita-catalog-20261111-v2";
 import { createCitizens, ROLE_LABELS, ACTIVITY_LABELS, PLACE_LABELS } from "./citizens.js?v=citizens-20261109-v1";
 import * as motionArchive from "./citizen-motion-library.js?v=citizens-20261109-v1";
-import { initObserverUI } from "./observer-ui.js?v=observatory-20261111-mayor083-v1";
+import { initObserverUI } from "./observer-ui.js?v=mayor139";
 import { solarDate, persianDigits, displayText } from "./persian-display.js?v=observatory-20261108-v2";
 
 /* The writer's world: one room in a quiet town, seen as a dollhouse. Everything on the dashboard
@@ -272,16 +272,13 @@ const citizens = createCitizens({ THREE, scene, clickable, motionArchive });
 const citySceneBaseline = new Set(scene.children);
 let serverClockOffset = 0;
 let serverUtcOffset = -new Date().getTimezoneOffset();
-const CITY_CAMERAS = new Set(["town","civita","piazza","gate","bridge","cliffs","home"]);
-const EYE_VIEWS = new Set(["piazza","gate","bridge","cliffs","home"]);
-const OUTDOOR_VIEWS = ["town","civita","cars","publisher","bookstore","piazza","gate","bridge","cliffs","home"];
-let previewHour = null;
+const CITY_CAMERAS = new Set(["town","civita","piazza","gate","bridge","cliffs","home","east"]);
+const EYE_VIEWS = new Set(["piazza","gate","bridge","cliffs","home","east"]);
+const OUTDOOR_VIEWS = ["town","civita","cars","publisher","bookstore","piazza","gate","bridge","cliffs","home","east"];
+// The explicit day-tour URL and preview selector change only city lighting/crowd, not author time.
+let previewHour = new URLSearchParams(location.search).get('day')==='1'?12:null;
 function worldNow() {
-  const now = new Date(Date.now() + serverClockOffset);
-  if (previewHour === null) return now;
-  const wall = new Date(now.getTime() + serverUtcOffset * 60000);
-  wall.setUTCHours(previewHour, 0, 0, 0);
-  return new Date(wall.getTime() - serverUtcOffset * 60000);
+  return new Date(Date.now() + serverClockOffset);
 }
 function wallTime(now) {
   return new Date(now.getTime() + (serverUtcOffset + now.getTimezoneOffset()) * 60000);
@@ -1546,9 +1543,13 @@ const faNum = (v) => String(v).replace(/\d/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
 const residentSummaries = new Map();
 function updateTownSummary() {
   const rows = citizens.status();
-  if (!rows.length) return;
   const visible = rows.filter((row) => row.visible).length;
-  $("town-summary").textContent = `${faNum(rows.length)} شهروند داستان‌دار · ${faNum(visible)} نفر بیدار · شغل ثابت، روتین روزانهٔ متغیر${previewHour === null ? "" : " · پیش‌نمایش ساعت"}`;
+  const build=town.group.userData.cityBuild, realm=build.publicRealmCounts;
+  const detail=build.detailCounts, furnishing=build.furnishingCounts;
+  const status=build.buildingStatus==='ready'?`${faNum(build.measuredBuildingCount||0)} حجم ساختمانی · ${faNum(build.ambientPedestrianCount||0)} عابر نمایشی`:build.buildingStatus?.startsWith('failed')?'مدل کامل شهر بارگذاری نشده؛ نمای جایگزین منبع‌دار':'در حال ساخت مدل شهر';
+  const extras=realm?` · ${faNum(Math.round(realm.pavingM2))} مترمربع کف‌سازی · ${faNum(realm.venuePlaques)} تابلو`:' '+(build.publicRealmStatus?.startsWith('failed')?'· جزئیات کف‌سازی در دسترس نیست':'');
+  const publicStatus=$('city-load-status');if(publicStatus)publicStatus.textContent=status+(previewHour===null?'':' · پیش‌نمایش ساعت '+faNum(previewHour));
+  $("town-summary").textContent=status+extras+(furnishing?` · ${faNum(furnishing.terraces||0)} تراس`:'')+(detail?` · ${faNum(detail.trees||0)} درخت`:'')+` · ${faNum(rows.length)} شهروند داستان‌دار (${faNum(visible)} نفر بیدار)`;
   for (const row of rows) {
     const summary = residentSummaries.get(row.id);
     if (summary) summary.textContent = `${row.label} · ${ROLE_LABELS[row.role]||row.role} · ${ACTIVITY_LABELS[row.activity]||row.activity} · ${PLACE_LABELS[row.destination]||row.destination}`;
@@ -1585,7 +1586,8 @@ function renderCityPlaces(){
       watch.addEventListener("click",()=>{
         setSide(false);
         setView("town");
-        const point=new THREE.Vector3(place.x,place.y+STREET_Y,place.z);
+        const sampled=town.surfaceHeightAt(place.x,place.z);
+        const point=new THREE.Vector3(place.x,(Number.isFinite(sampled)?sampled:place.y)+STREET_Y+1.6,place.z);
         const tall=place.id==="publishing-tower";
         const offset=tall?new THREE.Vector3(11,12,20):new THREE.Vector3(11,9,19);
         camGoal={target:point,pos:point.clone().add(offset)};
@@ -1826,7 +1828,7 @@ async function loadWardrobe() {
   applyWardrobe(w);
 }
 const VIEWS = {
-  town:     { pos: [10, 175, 160], target: [12, -1, -5] }, // source-derived village and mapped writer home candidate (bridge in Civita overhead view)
+  town:     { pos: [15, 106, 113], target: [8, 1, -8] }, // closer town-core overview; use Civita view for whole bridge and plateau
   civita:   { pos: [-155, 300, 185], target: [-150, -1, 70] }, // both sourced medieval town and bridge route
   cars:     { pos: [11.5, 4.2, 18.4], target: [1.6, -2.35, 8.5] },
   publisher:{ pos: [-5, 17.5, 21.5], target: [-10, 9.6, 0] },
@@ -1835,6 +1837,7 @@ const VIEWS = {
   gate:     { pos: [-99.5, -18.0, 41.5], target: [-82.0, 0.0, 30.9] },
   bridge:   { pos: [-262, -31, 126], target: [-126, -21, 42] },
   cliffs:   { pos: [-20, -38, 205], target: [10, -12, 0] },
+  east:     { pos: [119, 15, -51], target: [146, -8, -77] }, // interpretive view of surveyed eastern lane and belvedere
   bookstore:{ pos: [14, 4.6, 11.5], target: [10, -1.3, 0] },
   // Filled in from the survey once the house is placed.
   home:     { pos: [60, 4, -10], target: [78, 0, -35] },
@@ -1898,7 +1901,7 @@ function setView(name) {
     if (["town", "building", "publisher", "bookstore"].includes(name)) camGoal.pos.sub(camGoal.target).multiplyScalar(Math.max(1, Math.min(1.8, 1.2 / camera.aspect))).add(camGoal.target);
     if (name === "civita") camGoal.pos.sub(camGoal.target).multiplyScalar(Math.max(1,1.45/Math.max(.68,camera.aspect))).add(camGoal.target);
   }
-  const names = { piazza: "میدان سان دوناتو", gate: "دروازهٔ سانتا ماریا", bridge: "پل سیویتا", cliffs: "صخره‌ها و دره", cars: "ماشین‌های شهر", town: "سیویتا دی بانیورجو", civita: "سیویتا از بالا", publisher: "دفتر ناشر", bookstore: "کتاب‌فروشی", building: "ساختمان نویسنده", overview: "اتاق نویسنده", follow: "همراه نویسنده", desk: "میز کار", window: "پنجره", library: "کتابخانهٔ خانه" };
+  const names = { piazza: "میدان سان دوناتو", gate: "دروازهٔ سانتا ماریا", bridge: "پل سیویتا", cliffs: "صخره‌ها و دره", east: "شرق شهر و باغ شاعر", cars: "ماشین‌های شهر", town: "سیویتا دی بانیورجو", civita: "سیویتا از بالا", publisher: "دفتر ناشر", bookstore: "کتاب‌فروشی", building: "ساختمان نویسنده", overview: "اتاق نویسنده", follow: "همراه نویسنده", desk: "میز کار", window: "پنجره", library: "کتابخانهٔ خانه" };
   $("location-label").textContent = names[name] || "اتاق نویسنده";
   observerUI?.syncView(name);
   camMoving = true;
@@ -1908,10 +1911,14 @@ document.querySelectorAll("[data-inspect]").forEach((b) => b.addEventListener("c
   const object = clickables.find((c) => c.userData.view === b.dataset.inspect);
   if (object) inspect(object);
 }));
-$("scene-time").addEventListener("change", (e) => {
-  previewHour = e.target.value === "live" ? null : Number(e.target.value);
-  $("time-preview-note").hidden = previewHour === null;
-});
+function syncCityPreview(){
+  $("scene-time").value=previewHour===null?"live":String(previewHour);
+  $("time-preview-note").hidden=previewHour===null;
+  const b=$("city-day-tour");if(b){b.textContent=previewHour===12?"زمان واقعی":"نمای روز";b.setAttribute("aria-pressed",String(previewHour===12));}
+}
+$("scene-time").addEventListener("change",(e)=>{previewHour=e.target.value==="live"?null:Number(e.target.value);syncCityPreview();});
+$("city-day-tour")?.addEventListener("click",()=>{previewHour=previewHour===12?null:12;syncCityPreview();$("scene-time").dispatchEvent(new Event("change",{bubbles:true}));});
+syncCityPreview();
 $("scene-exposure").addEventListener("input", (e) => {
   renderer.toneMappingExposure = Number(e.target.value);
 });
@@ -1934,7 +1941,7 @@ function setFocus(f) {
 }
 
 // ============ the loop ============
-// City weather is independent of author/citizen simulation time and previewHour.
+// Current city weather is independent of author time; sky and ambient crowd can use the explicit preview hour.
 const cityWeatherService=createCivitaWeatherService();
 let cityAtmosphere=cityWeatherService.snapshot();
 let lastCityWeatherTick=-2;
@@ -2141,7 +2148,7 @@ function animate() {
     cityWeatherText.textContent=civitaWeatherLabel(cityAtmosphere);
     void cityWeatherService.refreshIfDue();
   }
-  const { sunAngle, day, dusk } = cityAtmosphere.sky;
+  const { sunAngle, day, dusk } = previewHour===null?cityAtmosphere.sky:civitaSkyAt(Date.now(),cityAtmosphere.weather,previewHour);
   skyGroup.position.copy(camera.position);
   const cityView = CITY_CAMERAS.has(sceneSpace);
   const celestialDist = cityView ? 480 : 95;
@@ -2912,6 +2919,11 @@ $("town-search")?.addEventListener("input",()=>{
   for(const entry of $("town-residents").querySelectorAll(".resident-row"))
     entry.hidden=Boolean(needle)&&!entry.dataset.search.includes(needle);
 });
+// Read-only, opt-in public scene diagnostics for browser QA. No author state or credentials.
+if(new URLSearchParams(location.search).get("cityqa")==="1")Object.defineProperty(window,"__civitaQA",{value:()=>{
+  const b=town.group.userData.cityBuild;
+  return {ready:b.buildingStatus==="ready"&&b.publicRealmStatus==="ready",buildingStatus:b.buildingStatus??null,publicRealmStatus:b.publicRealmStatus??null,detailStatus:b.detailStatus??null,populationStatus:b.populationStatus??null,buildings:b.measuredBuildingCount||0,paving:b.publicRealmCounts??null,details:b.detailCounts??null,furnishing:b.furnishingCounts??null,walkers:b.ambientPedestrianCount||0,view:sceneSpace,moving:camMoving,previewHour,frame:renderer.info.render.frame,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,camera:camera.position.toArray(),target:controls.target.toArray()};
+}});
 renderCityPlaces();
 observerUI=initObserverUI({
   selectTab,setView,
@@ -2920,7 +2932,7 @@ observerUI=initObserverUI({
     setSide(id?false:true);
   },
   onOpenSheet:()=>setSide(false),
-  getSceneHour:()=>wallTime(worldNow()).getHours()
+  getSceneHour:()=>previewHour??wallTime(worldNow()).getHours()
 });
 refreshAll();
 if (STATIC_PUBLIC) {

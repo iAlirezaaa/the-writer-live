@@ -34,6 +34,7 @@ const VIEW_CONTEXT=Object.freeze({
   gate:{panel:"p-town",title:"دروازهٔ شهر"},
   bridge:{panel:"p-town",title:"پل"},
   cliffs:{panel:"p-town",title:"صخره‌ها و دره"},
+  east:{panel:"p-town",title:"شرق شهر و باغ شاعر"},
   publisher:{panel:"p-publish",title:"دفتر ناشر"},
   bookstore:{panel:"p-town",title:"کتاب‌فروشی"},
   home:{panel:"p-status",title:"جلوی خانه"},
@@ -46,7 +47,7 @@ const VIEW_CONTEXT=Object.freeze({
   library:{panel:"p-books",title:"کتابخانه"}
 });
 const SCENE_GROUPS=[
-  {name:"شهر",ids:["town","civita","piazza","gate","bridge","cliffs"]},
+  {name:"شهر",ids:["town","civita","piazza","gate","bridge","cliffs","east"]},
   {name:"خانهٔ نویسنده",ids:["home","building","groundfloor","overview","desk","library","window","follow"]},
   {name:"جاهای دیگر",ids:["publisher","bookstore"]}
 ];

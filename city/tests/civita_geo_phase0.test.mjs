@@ -14,9 +14,10 @@ test('two raster tiles cover both documented anchors',()=>{
  }
 });
 test('camera target extends to verified OSM bridge but stays within tiles',()=>{
- assert.deepEqual(clampCivitaTarget(10000,-10000),{x:140,z:-45});
- assert.deepEqual(clampCivitaTarget(-10000,10000),{x:-360,z:140});
+ assert.deepEqual(clampCivitaTarget(10000,-10000),{x:180,z:-110});
+ assert.deepEqual(clampCivitaTarget(-10000,10000),{x:-360,z:170});
  assert.deepEqual(clampCivitaTarget(0,0),{x:0,z:0});
+ assert.deepEqual(clampCivitaTarget(169.41,-92.57),{x:169.41,z:-92.57},'Giardino del Poeta accessible');
  assert.throws(()=>clampCivitaTarget(Number.NaN,0));
 });
 test('invalid source coordinates rejected',()=>{
