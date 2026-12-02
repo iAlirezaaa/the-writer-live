@@ -48,6 +48,7 @@
     <div class="hud-place">
       <strong id="location-label">شهر</strong>
       <button id="scene-data-link" type="button">دربارهٔ اینجا</button>
+      <button id="stop-city-tour" type="button" hidden>توقف گردش</button>
       <button id="city-day-tour" type="button" aria-pressed="false" title="پیش‌نمایش روشنایی شهر، مستقل از ساعت واقعی">نمای روز</button>
     </div>
 
@@ -69,6 +70,7 @@
 
     <section class="pop places" id="places" aria-label="جاهایی که می‌شود رفت" hidden>
       <p id="city-load-status" class="small muted" role="status" aria-live="polite">در حال بارگذاری شهر…</p>
+      <section class="place-group" aria-label="گردش در سطح خیابان"><h3>گردش در کوچه‌ها</h3><div id="city-tour-buttons" class="place-options"></div><p class="small muted">حرکت دوربین در مسیرهای موجود شهر؛ برای توقف، صحنه را بکشید.</p></section>
       <div class="stage-tools" role="toolbar" aria-label="جاها">
         <button data-view="town">شهر — نمای نزدیک</button>
         <button id="writer-block-map-view" type="button" data-view="civita" aria-pressed="false">شهر و پل از بالا</button>
@@ -334,6 +336,6 @@
 
   <div class="toast" id="toast" hidden></div>
   <div class="drop-overlay" id="drop-overlay" hidden><div>فایل را رها کنید تا به جهان داستانی اضافه شود</div></div>
-  <script type="module" src="/web/world.js?v=city-world-20261203-mayor139"></script>
+  <script type="module" src="/web/world.js?v=city-world-20261203-mayor140"></script>
 </body>
 </html>

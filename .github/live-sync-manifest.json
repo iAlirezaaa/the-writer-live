@@ -56,7 +56,7 @@
   "schema": 1,
   "script_version": 2,
   "city_geometry_sync": {
-    "private_source_commit": "39958d63748836e9b773e57c278eb7f16afa7a60",
+    "private_source_commit": "d1e7c592ea75aa7dbc68d95d4cbe9f2380e44a80",
     "paths": [
       "web/civita-public-realm.js",
       "web/town-civita.js",
@@ -70,8 +70,11 @@
       "tests/civita_city_browser.cjs",
       "city/tests/civita_geo_phase0.test.mjs",
       "index.html",
-      "tests/civita_environment_probe.test.mjs"
+      "tests/civita_environment_probe.test.mjs",
+      "web/civita-street-tour.js",
+      "tests/civita_street_tour_probe.mjs",
+      ".github/workflows/pages.yml"
     ],
-    "verification": "MAYOR-139: isolated real-data geometry 212,024 checks, 7 focused sky/camera checks; actual browser and Pages pending. Only public scene, frontend and tests."
+    "verification": "MAYOR-140: 3,279 assertions, 1,091 camera poses across four existing routes with actual Lazio DEM, plus synthetic-height test; browser and Pages for new revision pending. MAYOR-139 public release succeeded."
   }
 }

@@ -27,6 +27,7 @@ jobs:
             node --input-type=module --check < "$file"
           done
           node tests/civita_public_realm_probe.mjs
+          node tests/civita_street_tour_probe.mjs
           node --test tests/civita_environment_probe.test.mjs city/tests/civita_geo_phase0.test.mjs
           node tests/civita_buildings_probe.mjs
           node tests/civita_details_probe.mjs

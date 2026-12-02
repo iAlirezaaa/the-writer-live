@@ -238,6 +238,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
  }
  scene.add(group);
  return {group,districts:null,growth:null,surveyReady,trafficState(){return [];},
+   tourNetwork(){return buildingModel?(furnishingWalks?.network||walks):null;},
    surfaceHeightAt(x,z){return (measuredWorld?.surfaceHeightAt||measuredWorld?.heightAt||sourceRelief?.heightAtLocal)?.(x,z);},
    // Indoors the house stays standing, opened along its street wall, instead of disappearing.
    setHomeCut(active){homeCut=active;buildingModel?.cutHome?.(active,writerHome);},

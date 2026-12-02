@@ -1,0 +1,21 @@
+/* Street-height exploration along existing survey-derived walk routes, not new surveyed paths. */
+import {prepareNetwork,sampleRoute} from './civita-crowd.js?v=mayor104';
+export const CITY_TOURS=Object.freeze([
+ {id:'bridge',label:'پل تا ورودی شهر',from:'Bridge far end',to:'Bridge head',view:'bridge'},
+ {id:'historic',label:'دروازه تا میدان اصلی',from:'Porta Santa Maria',to:'Piazza San Donato',view:'piazza'},
+ {id:'north',label:'میدان تا محلهٔ اسقفی',from:'Piazza San Donato',to:'Piazza Vescovato',view:'piazza'},
+ {id:'east',label:'کوچه‌ها تا چشم‌انداز شرقی',from:'Piazza San Donato',to:'Belvedere',view:'piazza'}
+].map(Object.freeze));
+export function createStreetTour(network,id,heightAt){
+ const spec=CITY_TOURS.find(t=>t.id===id);if(!spec||!network||typeof heightAt!=='function')return null;
+ const net=prepareNetwork(network),a=net.index(spec.from),b=net.index(spec.to);if(a<0||b<0)return null;
+ const route=net.route(a,b);if(!route||!Number.isFinite(route.total)||route.total<2||route.points.length<2)return null;
+ const ground=q=>q.y??heightAt(q.x,q.z);
+ for(let i=0,n=Math.ceil(route.total/.5);i<=n;i++){const q=sampleRoute(route,route.total*i/n);if(!Number.isFinite(ground(q))||!Number.isFinite(q.clear)||q.clear<.24)return null;}
+ return {spec,total:route.total,pose(d){
+  const at=Math.max(0,Math.min(route.total,d)),q=sampleRoute(route,at),before=sampleRoute(route,Math.max(0,at-1.1)),after=sampleRoute(route,Math.min(route.total,at+1.9));
+  const dx=after.x-before.x,dz=after.z-before.z,len=Math.hypot(dx,dz),ux=len>1e-6?dx/len:q.dx,uz=len>1e-6?dz/len:q.dz;
+  const y=ground(q);if(!Number.isFinite(y))return null;
+  return {x:q.x,z:q.z,y:y+1.65,lookX:q.x+ux*4,lookY:y+1.65,lookZ:q.z+uz*4,progress:at/route.total};
+ }};
+}

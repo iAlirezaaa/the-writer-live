@@ -5,8 +5,9 @@ import { openExplorer } from "./explorer.js?v=graph-structure-v1";
 import { initObjects, inspect, closeInspect, setTHREE } from "./objects.js?v=city-districts-20261108-v1";
 import { buildNotebook } from "./nb3d.js";
 import { initPanels } from "./panels.js";
-import { buildTown, nightLighting, STREET_Y } from "./town.js?v=city-civita-measured-20261203-v68";
+import { buildTown, nightLighting, STREET_Y } from "./town.js?v=city-civita-measured-20261203-v69";
 import {clampCivitaTarget} from "./civita-geo.mjs?v=mayor139";
+import {CITY_TOURS,createStreetTour} from "./civita-street-tour.js?v=mayor140";
 import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor138";
 import {buildCivitaWriterExterior} from "./civita-writer-house.js?v=civita-house-20261110-v1";
 import {loadCivitaWriterParcel} from "./civita-writer-location.js?v=civita-location-20261111-v2";
@@ -1858,8 +1859,11 @@ camera.position.copy(camGoal.pos);controls.target.copy(camGoal.target);setWriter
 scene.fog.near=80;scene.fog.far=520;camera.far=900;camera.updateProjectionMatrix();
 controls.maxDistance=370;controls.update();
 let camMoving = false;
+let cityTour=null;
+function stopStreetTour(){if(!cityTour)return;cityTour=null;const b=$("stop-city-tour");if(b)b.hidden=true;}
 function setView(name) {
   if (name !== "follow" && !VIEWS[name]) return;
+  stopStreetTour();
   focus = null;
   closeInspect(false);
   view = name;
@@ -1919,10 +1923,19 @@ function syncCityPreview(){
 $("scene-time").addEventListener("change",(e)=>{previewHour=e.target.value==="live"?null:Number(e.target.value);syncCityPreview();});
 $("city-day-tour")?.addEventListener("click",()=>{previewHour=previewHour===12?null:12;syncCityPreview();$("scene-time").dispatchEvent(new Event("change",{bubbles:true}));});
 syncCityPreview();
+const toursHost=$("city-tour-buttons");
+if(toursHost)for(const spec of CITY_TOURS){const b=document.createElement("button");b.type="button";b.textContent=spec.label;b.addEventListener("click",()=>{
+  const tour=createStreetTour(town.tourNetwork?.(),spec.id,(x,z)=>town.surfaceHeightAt(x,z));
+  if(!tour){toast("مسیر گردش هنوز آماده نیست؛ ابتدا بارگذاری شهر را بررسی کنید.");return;}
+  setView(spec.view);camMoving=false;view="free";cityTour={tour,distance:0};
+  $("places").hidden=true;$("open-places").setAttribute("aria-expanded","false");$("stop-city-tour").hidden=false;
+  $("location-label").textContent=spec.label;
+});toursHost.append(b);}
+$("stop-city-tour")?.addEventListener("click",stopStreetTour);
 $("scene-exposure").addEventListener("input", (e) => {
   renderer.toneMappingExposure = Number(e.target.value);
 });
-controls.addEventListener("start", () => { camMoving = false; if (focus) { closeInspect(false); } if (view !== "follow") { view = "free"; document.querySelectorAll(".stage-tools button").forEach((b) => b.setAttribute("aria-pressed", "false")); } });
+controls.addEventListener("start", () => { stopStreetTour(); camMoving = false; if (focus) { closeInspect(false); } if (view !== "follow") { view = "free"; document.querySelectorAll(".stage-tools button").forEach((b) => b.setAttribute("aria-pressed", "false")); } });
 
 // ============ zooming into a thing, and the drawer it opens ============
 let focus = null;
@@ -2211,7 +2224,16 @@ function animate() {
 
   if (t - lastClock > 1) { paintClock(wallTime(now)); updateTownSummary(); lastClock = t; }
 
-  // --- camera
+  // --- camera: existing surveyed-free-space network at street height.
+  if(cityTour){
+    const {tour}=cityTour;cityTour.distance=Math.min(tour.total,cityTour.distance+dt*2.8);
+    const p=tour.pose(cityTour.distance);
+    if(!p)stopStreetTour();else{
+      camera.position.set(p.x,p.y+STREET_Y,p.z);controls.target.set(p.lookX,p.lookY+STREET_Y,p.lookZ);
+      $("location-label").textContent=tour.spec.label+" · "+faNum(Math.round(p.progress*100))+"٪";
+      if(p.progress>=1)stopStreetTour();
+    }
+  }
   if (view === "follow") {
     writerInteriorWorldRoot.updateMatrixWorld(true);
     camGoal.target.set(character.position.x, 1.1, character.position.z).applyMatrix4(writerInteriorWorldRoot.matrixWorld);
