@@ -544,3 +544,16 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
   }
   console.log('CIVITA-CEILING-SEAMS-OK',6);
  }
+
+// MAYOR-127: preserve the top and close the unsupported finish edges.
+{
+ section.group.updateMatrixWorld(true);
+ for(const name of ['kitchen-cotto-floor','ground-bath-tile-floor']){
+  const top=sec(name),back=sec(name+'-backing'),bb=bounds(back),tb=bounds(top);
+  assert.ok(Math.abs(bb.max.y-tb.max.y)<1e-6,name+' unchanged top');
+  assert.ok(Math.abs(stoneFloor.position.y-bb.min.y-.005)<1e-6,name+' 5mm substrate overlap');
+  assert.ok(Math.abs(bb.min.x-tb.min.x)<1e-6&&Math.abs(bb.max.z-tb.max.z)<1e-6);
+  assert.deepEqual(back.geometry.groups.map(q=>q.materialIndex),[0,1,4,5]);
+ }
+ console.log('CIVITA-GROUND-FINISH-EDGES-OK',2);
+}

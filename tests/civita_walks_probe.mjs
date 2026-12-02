@@ -2,7 +2,7 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
-import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades,findStoopEntryStrip,ivyApertureIndex,sampleStoopApproach,sampleLateralStoopApproach} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades,findStoopEntryStrip,ivyApertureIndex,sampleStoopApproach,sampleLateralStoopApproach,sampleStoopFreeSpace} from '../web/civita-street-furnishing.js';
 import {buildCivitaDetails} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
@@ -70,7 +70,7 @@ assert.ok(Math.abs(obstacleLateralRoom(0,0,3,[{x:2,z:0,r:.5}])-1.15)<1e-9);
 assert.equal(obstacleLateralRoom(0,0,3,[{x:.2,z:0,r:.5}]),0);
 const furnitureModel=buildCivitaBuildings(THREE,new THREE.Group(),data,heightAt,{home,passages:walks.passages||[]});
 const [odx,odz]=walks.osm_offset,aligned={...data,places:data.places.map(q=>({...q,x:q.x+odx,z:q.z+odz})),paths:data.paths.map(q=>({...q,points:q.points.map(v=>[v[0]+odx,v[1]+odz,...v.slice(2)])}))};
-const installed=buildCivitaStreetFurnishing(THREE,new THREE.Group(),aligned,heightAt,{doors:furnitureModel.doors,windows:furnitureModel.windows,passages:walks.passages||[],walkNetwork:adjusted.network,surfaceHeightAt});
+const installed=buildCivitaStreetFurnishing(THREE,new THREE.Group(),aligned,heightAt,{doors:furnitureModel.doors,windows:furnitureModel.windows,passages:walks.passages||[],walkNetwork:adjusted.network,surfaceHeightAt,diagnoseFreeSpace:true});
 const routeClear=routeClearanceIndex(adjusted.network);
 const segments=adjusted.network.routes.flatMap(q=>q.points.slice(1).map((b,i)=>[q.points[i],b]));
 assert.ok(installed.terraces.length>0);
@@ -420,4 +420,22 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  assert.equal(Object.values(installed.counts.stoopLateralApproaches).reduce((a,b)=>a+b,0),profiles.length);
  for(const p of profiles){const q=p.lateralApproach;assert.ok(q);if(q.status==='sampled-dogleg-contact')assert.ok(q.distance<=3&&Number.isFinite(q.x)&&Number.isFinite(q.z));}
  console.log('CIVITA-STOOP-DOGLEG-DIAGNOSTICS-OK',JSON.stringify(installed.counts.stoopLateralApproaches));
+}
+
+// MAYOR-127: bounded grid diagnostics, no installed path.
+{
+ const p={doorX:0,doorZ:0,yaw:0,entryStrip:{status:'sampled-candidate',width:.8,offset:0,tops:[.65]}};
+ const target=(x,z)=>z>3.2;
+ const wall=(x,z)=>z>1.9&&z<2.3&&x<1.1;
+ const q=sampleStoopFreeSpace(()=>.6,p,target,wall);
+ assert.equal(q.status,'sampled-grid-contact');assert.ok(q.points.some(([x])=>x>1.4));assert.ok(q.distance<=6);
+ assert.equal(sampleStoopFreeSpace(()=>.6,p,target,(x,z)=>z>1.9&&z<2.3).status,'no-sampled-grid-contact');
+ assert.equal(sampleStoopFreeSpace(()=>NaN,p,target).status,'grid-start-rejected');
+ assert.equal(sampleStoopFreeSpace(()=>.3,p,target).status,'grid-start-rejected');
+ assert.equal(sampleStoopFreeSpace((x,z)=>.6+x*.4,p,target).status,'grid-start-rejected');
+ assert.equal(sampleStoopFreeSpace(()=>.6,p,()=>false).status,'no-sampled-grid-contact');
+ const profiles=installed.layer.userData.stoopGradeProfiles.filter(p=>p.entryStrip?.status==='sampled-candidate');
+ assert.equal(Object.values(installed.counts.stoopFreeSpaceApproaches).reduce((a,b)=>a+b,0),profiles.length);
+ for(const p of profiles){const q=p.freeSpaceApproach;assert.ok(q&&q.visited<=231);if(q.status==='sampled-grid-contact'){assert.ok(q.distance<=6&&q.points.every(pt=>pt.every(Number.isFinite)));}}
+ console.log('CIVITA-STOOP-FREE-SPACE-DIAGNOSTICS-OK',JSON.stringify(installed.counts.stoopFreeSpaceApproaches));
 }

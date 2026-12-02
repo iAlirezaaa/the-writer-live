@@ -358,6 +358,15 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  g.userData.plan=WRITER_HOME_PLAN;
  const b=maker(THREE,g,K),y0=-storey,H=storey,targets=[];
  const floor=(w,d,mat,x,z,y=y0,name='')=>{const f=new THREE.Mesh(new THREE.PlaneGeometry(w,d),mat);f.rotation.x=-Math.PI/2;f.position.set(x,y+.012,z);f.receiveShadow=true;f.name=name;g.add(f);return f;};
+ // Preserve the authored UV/top plane; add only vertical finish edges down
+ // 5mm into stone. No duplicate coplanar top or bottom triangles.
+ const finishFloor=(w,d,mat,x,z,name)=>{
+  const f=floor(w,d,mat,x,z,y0+.012,name);
+  const backing=b.box(w,.017,d,mat,x,f.position.y-.0085,z,name+'-backing');
+  backing.material=Array(6).fill(mat);
+  backing.geometry.groups=backing.geometry.groups.filter(q=>q.materialIndex!==2&&q.materialIndex!==3);
+  return f;
+ };
  // Footing in the rock; the lane falls away in front, so it shows there as a plinth.
  b.stone(6.8,FOOTING_DEPTH,6.8,0,y0-.02-FOOTING_DEPTH/2,0,'house-footing');
  b.box(7,.18,.26,K.peperino,0,y0-.09,3.42,'footing-course-front');
@@ -406,7 +415,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  cross(.05,-2.925,3,.8,1.2,'partition-living-kitchen');
  cross(1.9,-2.925,3,1.95,.9,'partition-kitchen-bath');
  // Cotto sits over the stone subfloor, rather than fighting a coplanar surface.
- floor(1.8,5.8,K.cotto,1,.05,y0+.012,'kitchen-cotto-floor');
+ finishFloor(1.8,5.8,K.cotto,1,.05,'kitchen-cotto-floor');
  // Cellar cut in the rock behind the living room.
  // Extend the cellar partition 25mm into each adjacent masonry wall.
  // The opening, floor and all furniture stay at their original positions.
@@ -481,7 +490,7 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  const kitchenHit=b.box(1.6,1.3,.8,new THREE.MeshBasicMaterial({visible:false}),cx,y0+1.3,-2.5,'kitchen-target');kitchenHit.castShadow=false;
  targets.push([kitchenHit,'p-planner','آشپزخانه: برنامهٔ روز']);
  // Half bath at the street end of the right-hand band.
- floor(1,2.2,K.tileWall,2.45,1.9,y0+.012,'ground-bath-tile-floor');
+ finishFloor(1,2.2,K.tileWall,2.45,1.9,'ground-bath-tile-floor');
  // Keep the visible tile face at x=2.88; embed 5mm into the side masonry.
  b.box(.025,1.2,2.2,K.tileWall,2.8925,y0+.6,1.9,'bath-tiles');
  // Interpretive ceramic fixture: a continuous hollow bowl and foot, not a solid cylinder.

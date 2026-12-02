@@ -313,6 +313,52 @@ export function sampleLateralStoopApproach(surfaceHeightAt,profile,nearRoute,blo
  return best?{...best,attempts}:{status:'no-sampled-dogleg',attempts};
 }
 
+// MAYOR-127: opt-in bounded diagnostic, never an installed or accessible path.
+// Four-connected 0.4m grid; sample a swept full-width disk every 0.1m.
+export function sampleStoopFreeSpace(surfaceHeightAt,profile,nearRoute,blocked=()=>false){
+ const strip=profile.entryStrip;
+ if(strip?.status!=='sampled-candidate')return {status:'not-candidate',visited:0};
+ const w=strip.width,top=strip.tops.at(-1),yaw=profile.yaw,c=Math.cos(yaw),s=Math.sin(yaw),step=.4,eps=1e-8,grade=.25;
+ if(!Number.isFinite(w)||w<=0||!Number.isFinite(top)||!Number.isFinite(yaw))return {status:'invalid-strip',visited:0};
+ const ox=profile.doorX+c*strip.offset+s*1.31,oz=profile.doorZ-s*strip.offset+c*1.31;
+ const point=(i,j)=>[ox+c*i*step+s*j*step,oz-s*i*step+c*j*step];
+ const offsets=[[0,0]];
+ for(let ring=1;ring<=2;ring++)for(let k=0;k<8*ring;k++){
+  const a=k*Math.PI/(4*ring),radius=w*ring/4; offsets.push([Math.cos(a)*radius,Math.sin(a)*radius]);
+ }
+ const cache=new Map();
+ function disk(x,z){
+  const key=x.toFixed(6)+','+z.toFixed(6);if(cache.has(key))return cache.get(key);
+  const hs=[];
+  for(const [dx,dz] of offsets){const px=x+dx,pz=z+dz,h=surfaceHeightAt(px,pz);if(!Number.isFinite(h)||blocked(px,pz)){cache.set(key,null);return null;}hs.push(h);}
+  const center=hs[0],result=hs.every((h,i)=>Math.abs(h-center)<=Math.hypot(...offsets[i])*grade+eps)?hs:null;
+  cache.set(key,result);return result;
+ }
+ const start=disk(ox,oz);
+ if(!start||start.some(h=>top-h< -eps||top-h>.19+eps))return {status:'grid-start-rejected',visited:0};
+ const nodes=[{i:0,j:0,x:ox,z:oz,depth:0,parent:-1}],seen=new Set(['0,0']);
+ for(let head=0;head<nodes.length;head++){
+  const n=nodes[head];
+  if(nearRoute(n.x,n.z)){
+   const points=[];for(let k=head;k>=0;k=nodes[k].parent){const q=nodes[k];points.push([q.x,q.z]);}
+   return {status:'sampled-grid-contact',visited:head+1,distance:n.depth*step,points:points.reverse()};
+  }
+  if(n.depth>=15)continue;
+  for(const [di,dj] of [[0,1],[1,0],[-1,0],[0,-1]]){
+   const i=n.i+di,j=n.j+dj,key=i+','+j;
+   if(Math.abs(i)>10||j<0||j>10||seen.has(key))continue;
+   const [x,z]=point(i,j);let prev=disk(n.x,n.z),ok=Boolean(prev);
+   for(let k=1;k<=4&&ok;k++){
+    const hs=disk(n.x+(x-n.x)*k/4,n.z+(z-n.z)*k/4);
+    if(!hs||hs.some((h,m)=>Math.abs(h-prev[m])>.1*grade+eps))ok=false;
+    else prev=hs;
+   }
+   if(ok){seen.add(key);nodes.push({i,j,x,z,depth:n.depth+1,parent:head});}
+  }
+ }
+ return {status:'no-sampled-grid-contact',visited:nodes.length};
+}
+
 // Conservative modeled aperture clearance for the rotating ivy disks. Opening
 // metadata is interpretive; protect the pane/leaf, not a claimed surveyed opening.
 export function ivyApertureIndex(doors,windows){
@@ -337,7 +383,7 @@ export function ivyApertureIndex(doors,windows){
   return false;
  };
 }
-export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[],windows=[],passages=[],walkNetwork=null,surfaceHeightAt=heightAt}={}){
+export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[],windows=[],passages=[],walkNetwork=null,surfaceHeightAt=heightAt,diagnoseFreeSpace=false}={}){
  const layer=new THREE.Group();layer.name='civita-street-furnishing';
  layer.userData={interpretive:true,physicalCollider:false,namedPlacesSource:'OpenStreetMap ODbL'};
  const random=rng(7741);
@@ -564,7 +610,7 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  parent.add(layer);
  // Evaluate candidate continuations only after every furnishing reservation is known.
  const groundRoutes=walkNetwork?routeClearanceIndex({routes:walkNetwork.routes.filter(r=>!r.deck)}):null;
- const approachCounts={},lateralCounts={};
+ const approachCounts={},lateralCounts={},gridCounts={};
  gradeProfiles.forEach((profile,i)=>{
   if(profile.entryStrip?.status!=='sampled-candidate')return;
   const own=new Set(stoopReservations.get(stoopDoors[i])||[]);
@@ -574,8 +620,12 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
    const lateral=groundRoutes&&approach.status!=='sampled-route-contact'?sampleLateralStoopApproach(surfaceHeightAt,profile,(x,z)=>!groundRoutes(x,z,.15),
     (x,z)=>blocked(x,z,0)||reserved.some(o=>!own.has(o)&&Math.hypot(x-o.x,z-o.z)<o.r+.08)):{status:groundRoutes?'direct-contact':'no-network'};
    profile.lateralApproach=lateral;lateralCounts[lateral.status]=(lateralCounts[lateral.status]||0)+1;
+   if(diagnoseFreeSpace){
+    const grid=groundRoutes&&approach.status!=='sampled-route-contact'&&lateral.status!=='sampled-dogleg-contact'?sampleStoopFreeSpace(surfaceHeightAt,profile,(x,z)=>!groundRoutes(x,z,.15),(x,z)=>blocked(x,z,0)||reserved.some(o=>!own.has(o)&&Math.hypot(x-o.x,z-o.z)<o.r+.08)):{status:groundRoutes?'prior-contact':'no-network',visited:0};
+    profile.freeSpaceApproach=grid;gridCounts[grid.status]=(gridCounts[grid.status]||0)+1;
+   }
  });
- counts.stoopApproaches=approachCounts;counts.stoopLateralApproaches=lateralCounts;
+ counts.stoopApproaches=approachCounts;counts.stoopLateralApproaches=lateralCounts;if(diagnoseFreeSpace)counts.stoopFreeSpaceApproaches=gridCounts;
  // What a walker has to step around.
  const obstacles=reserved;
  counts.routeClearanceChecked=Boolean(walkNetwork);
