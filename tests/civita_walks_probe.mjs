@@ -263,3 +263,44 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  assert.equal(raised,groups.raised);
  console.log('CIVITA-STOOP-GRADE-GROUPS-OK',JSON.stringify(groups),JSON.stringify(installed.counts.stoopInterference));
 }
+
+ // MAYOR-117: diagnose the unresolvable profiles without changing any surveyed datum.
+ {
+ const profiles=installed.layer.userData.stoopGradeProfiles;
+ const bad=profiles.filter(p=>p.status==='infeasible');
+ assert.equal(bad.length,installed.counts.stoopGradeGroups.infeasible);
+ for(const p of profiles){
+  assert.ok([p.doorX,p.doorY,p.doorZ,p.yaw].every(Number.isFinite));
+  assert.equal(p.groundMax.length,3);
+  if(p.status==='incomplete'){assert.equal(p.aboveDoorM,null);continue;}
+  assert.ok(p.groundMax.every(Number.isFinite));
+  assert.ok(Math.abs(p.aboveDoorM-Math.max(0,...p.groundMax.map(y=>y+.01-p.doorY)))<1e-9);
+ }
+ assert.ok(bad.length>0&&bad.every(p=>p.aboveDoorM>0));
+ console.log('CIVITA-STOOP-DOOR-EXCESS-OK',JSON.stringify({groups:bad.length,min:Math.min(...bad.map(p=>p.aboveDoorM)),max:Math.max(...bad.map(p=>p.aboveDoorM)),over19cm:bad.filter(p=>p.aboveDoorM>.19).length}));
+ }
+ // All side returns attach to the slab and front rail in the rotated world frame.
+ {
+ const layer=installed.layer,slabs=layer.getObjectByName('civita-balcony-slabs'),front=layer.getObjectByName('civita-balcony-rails'),sides=layer.getObjectByName('civita-balcony-side-rails');
+ const n=installed.counts.balconies;assert.ok(n>0);assert.equal(slabs.count,n);assert.equal(sides.count,n*6);
+ const m=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();
+ const read=(mesh,i)=>{mesh.getMatrixAt(i,m);m.decompose(p,q,s);return {p:p.clone(),q:q.clone(),s:s.clone()};};
+ for(let i=0;i<n;i++){
+  const slab=read(slabs,i),rail=read(front,n*7+i),inv=slab.q.clone().invert();
+  for(let j=0;j<6;j++){
+   const piece=read(sides,i*6+j),local=piece.p.clone().sub(slab.p).applyQuaternion(inv);
+   assert.ok(Math.abs(local.x)+piece.s.x/2<=slab.s.x/2+1e-5);
+   assert.ok(Math.abs(local.z)+piece.s.z/2<=slab.s.z/2+1e-5);
+   if(j%3===0){
+    const frontLocal=rail.p.clone().sub(piece.p).applyQuaternion(inv);
+    assert.ok(Math.abs(frontLocal.z)<(piece.s.z+rail.s.z)/2);
+    assert.ok(Math.abs(frontLocal.x)<(piece.s.x+rail.s.x)/2);
+    assert.ok(Math.abs(frontLocal.y)<(piece.s.y+rail.s.y)/2);
+   }else{
+    assert.ok(piece.p.y-piece.s.y/2<=slab.p.y+slab.s.y/2+1e-5);
+    assert.ok(piece.p.y+piece.s.y/2>=rail.p.y-rail.s.y/2-1e-5);
+   }
+  }
+ }
+ console.log('CIVITA-BALCONY-RETURNS-OK',n,sides.count);
+ }

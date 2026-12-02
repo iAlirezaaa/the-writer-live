@@ -7,8 +7,8 @@ import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivit
 import {attachCivitaVectors} from './civita-osm-render.js';
 import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor104';
-import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor116';
-import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-furnishing.js?v=mayor116';
+import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor117';
+import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-furnishing.js?v=mayor117';
 import {bridgeEdges} from './civita-details.js?v=mayor107';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';

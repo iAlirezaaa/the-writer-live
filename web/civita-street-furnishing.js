@@ -338,7 +338,10 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  stoopDoors.forEach(d=>{
   const old=Array.from({length:3},(_,i)=>{const out=.5+i*.32;return {x:d.x+Math.sin(d.yaw)*out,y:d.y-.08-i*.13,z:d.z+Math.cos(d.yaw)*out,yaw:d.yaw,sx:1.5+i*.2,sy:.14,sz:.34};});
   const plan=planStoopGrades(surfaceHeightAt,d.y,old);gradeGroups[plan.status]++;
-  gradeProfiles.push({first:treads.length,doorY:d.y,status:plan.status,tops:plan.treads.map(t=>t.top)});
+  const groundMax=plan.treads.map(t=>t.maxGround);
+  const aboveDoorM=plan.treads.every(t=>t.covered)?Math.max(0,...groundMax.map(y=>y+.01-d.y)):null;
+  gradeProfiles.push({first:treads.length,doorX:d.x,doorZ:d.z,yaw:d.yaw,doorY:d.y,status:plan.status,
+   tops:plan.treads.map(t=>t.top),groundMax,aboveDoorM});
   for(const support of plan.treads){
    if(support.sy>.14+1e-8)extended++;
    if(!support.covered)missing++;
@@ -363,8 +366,16 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  const rails=balconies.flatMap(w=>{const base=out(w,.62,.0),items=[];for(let k=-3;k<=3;k++)items.push({x:base.x+Math.cos(w.yaw)*k*.2,y:base.y+.42,z:base.z-Math.sin(w.yaw)*k*.2,yaw:w.yaw,sx:.025,sy:.84,sz:.025});return items;});
  const slabs=balconies.map(w=>({...out(w,.36,-.04),sx:1.5,sy:.09,sz:.74}));
  const topRails=balconies.map(w=>({...out(w,.64,.84),sx:1.4,sy:.035,sz:.035}));
+ // Return the rail along both open slab edges. All posts meet the slab,
+ // and the return rails overlap the front rail; no extra projection.
+ const returns=balconies.flatMap(w=>[-1,1].flatMap(side=>{
+  const at=(depth,dy)=>{const p=out(w,depth,dy);return {...p,x:p.x+Math.cos(w.yaw)*side*.63,z:p.z-Math.sin(w.yaw)*side*.63};};
+  return [{...at(.37,.84),sx:.035,sy:.035,sz:.56},
+   ...[.12,.38].map(depth=>({...at(depth,.42),sx:.025,sy:.84,sz:.025}))];
+ }));
  layer.add(batch(THREE,new THREE.BoxGeometry(1,1,1),stone,slabs,'civita-balcony-slabs'),
-  batch(THREE,new THREE.BoxGeometry(1,1,1),iron,[...rails,...topRails],'civita-balcony-rails'));
+  batch(THREE,new THREE.BoxGeometry(1,1,1),iron,[...rails,...topRails],'civita-balcony-rails'),
+  batch(THREE,new THREE.BoxGeometry(1,1,1),iron,returns,'civita-balcony-side-rails'));
  counts.windowBoxes=boxes.length;counts.balconies=balconies.length;
 
  // Virginia creeper and ivy in whole sheets over parts of a front, as in the photographs.

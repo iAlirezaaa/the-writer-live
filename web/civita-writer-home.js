@@ -256,7 +256,19 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  townWindow(b,K,WINDOWS.upper[0],WINDOWS.upper[1],.92,1.5,z,'bath-window',{closed:true});
  townWindow(b,K,WINDOWS.kitchen[0],y0+WINDOWS.kitchen[1],.62,.86,z,'kitchen-window');
  // Lantern, house tile, pots on the coping and the steps.
- b.box(.05,.05,.42,K.iron,lc+1.25,y0+2.3,z+.2,'lantern-arm');b.box(.15,.26,.15,K.iron,lc+1.25,y0+2.14,z+.38,'lantern');b.cyl(.019,.019,.035,K.iron,lc+1.25,y0+2.273,z+.38,'lantern-hanger');
+ b.box(.05,.05,.42,K.iron,lc+1.25,y0+2.3,z+.2,'lantern-arm');
+ // Open framed lantern in the original envelope; panes are non-emissive.
+ // The actual light schedule/photometry is not changed by this detail.
+ const lantern=new THREE.Group();lantern.name='lantern';lantern.position.set(lc+1.25,y0+2.14,z+.38);g.add(lantern);
+ const lb=maker(THREE,lantern,K);
+ const pane=new THREE.MeshStandardMaterial({color:0xaaa89a,roughness:.28,transparent:true,opacity:.35,depthWrite:false});
+ for(const side of [-1,1]){
+  lb.box(.15,.025,.15,K.iron,0,side*.1175,0,'lantern-end');
+  for(const other of [-1,1])lb.box(.015,.235,.015,K.iron,side*.0675,0,other*.0675,'lantern-post');
+  lb.box(.124,.235,.008,pane,0,0,side*.0675,'lantern-pane').castShadow=false;
+  lb.box(.008,.235,.124,pane,side*.0675,0,0,'lantern-pane').castShadow=false;
+ }
+ b.cyl(.019,.019,.035,K.iron,lc+1.25,y0+2.273,z+.38,'lantern-hanger');
  b.box(.26,.18,.02,K.ceramic,lc+1.15,y0+1.55,z+.02,'house-number-tile');
  for(const [x,flower] of [[lx0+.5,true],[lc,false],[lx1-.5,true]]){b.cyl(.14,.1,.2,K.clay,x,1.1,z+ld-.12,'landing-pot');b.ball(.17,flower?K.geranium:K.leaf,x,1.28,z+ld-.12,'landing-plant');}
  const potX=lx1+.5,potZ=z+1.3,plinth=groundPlanterSupport(ground,potX,potZ),potY=plinth?.top??ground(potX,potZ);

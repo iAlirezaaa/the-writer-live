@@ -417,3 +417,15 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.ok(contact(leg,sec('side-table')));
  console.log('CIVITA-LIVING-FINISH-SUPPORT-OK',legs+1);
 }
+
+ // MAYOR-117: open framed lantern, with preserved overall envelope and attachment.
+ {
+ const lantern=fac('lantern'),ends=lantern.children.filter(o=>o.name==='lantern-end'),posts=lantern.children.filter(o=>o.name==='lantern-post'),panes=lantern.children.filter(o=>o.name==='lantern-pane');
+ assert.equal(ends.length,2);assert.equal(posts.length,4);assert.equal(panes.length,4);
+ const bb=bounds(lantern),size=bb.getSize(new THREE.Vector3());
+ assert.ok(Math.abs(size.x-.15)<1e-6&&Math.abs(size.y-.26)<1e-6&&Math.abs(size.z-.15)<1e-6);
+ for(const post of posts)for(const end of ends)assert.ok(contact(post,end));
+ for(const pane of panes){assert.ok(pane.material.transparent&&!pane.castShadow);assert.ok(posts.filter(post=>contact(post,pane)).length>=2);}
+ assert.ok(contact(lantern,fac('lantern-hanger')));
+ console.log('CIVITA-FRAMED-LANTERN-OK',ends.length,posts.length,panes.length);
+ }
