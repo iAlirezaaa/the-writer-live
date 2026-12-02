@@ -239,3 +239,26 @@ console.log('CIVITA-GATE-ARCH-AND-PIERS-OK',piers.length,gate.userData.pierGroun
 }
 
 console.log('CIVITA-BRIDGE-BEARING-SEATS-OK',d.layer.children.filter(o=>o.name.startsWith('civita-bridge-bearing-seat-')).length);
+
+// MAYOR-125: independent triangle-interior samples, not only corner contact.
+{
+ const under=d.layer.getObjectByName('civita-bridge-beams');
+ const seats=d.layer.children.filter(o=>o.name.startsWith('civita-bridge-bearing-seat-'));
+ let total=0,maxGap=0,maxOverlap=0;
+ for(const seat of seats){
+  const p=seat.geometry.attributes.position,cap=d.layer.getObjectByName('civita-bridge-pier-cap-'+seat.userData.pier);
+  for(let i=0;i<p.count;i+=3){
+   const a=new THREE.Vector3().fromBufferAttribute(p,i),b=new THREE.Vector3().fromBufferAttribute(p,i+1),c=new THREE.Vector3().fromBufferAttribute(p,i+2);
+   if(Math.min(a.y,b.y,c.y)<=cap.position.y+.325)continue;
+   for(const [u,v] of [[1/3,1/3],[.2,.2],[.6,.2],[.2,.6]]){
+    const q=a.clone().multiplyScalar(1-u-v).addScaledVector(b,u).addScaledVector(c,v);
+    const hit=new THREE.Raycaster(q.clone().add(new THREE.Vector3(0,2,0)),new THREE.Vector3(0,-1,0)).intersectObject(under,false)[0];
+    assert.ok(hit,'interior sample has deck coverage');
+    const overlap=q.y-hit.point.y;maxGap=Math.max(maxGap,-overlap);maxOverlap=Math.max(maxOverlap,overlap);
+    assert.ok(overlap>=-.002&&overlap<=.035,'bearing face contact '+seat.name+' '+overlap);total++;
+   }
+  }
+ }
+ assert.equal(total,26*4*4*2*4);
+ console.log('CIVITA-BEARING-FACE-SAMPLES-OK',total,maxGap,maxOverlap);
+}

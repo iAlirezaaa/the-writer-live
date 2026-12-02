@@ -375,6 +375,16 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  b.box(WIN.x1-WIN.x0+.5,.14,.56,K.peperino,(WIN.x0+WIN.x1)/2,WIN.y0-.07,-3.08,'peperino-rear-sill');
  b.box(WIN.x1-WIN.x0+.5,.24,.56,K.peperino,(WIN.x0+WIN.x1)/2,WIN.y1+.12,-3.08,'peperino-rear-lintel');
  for(const x of [WIN.x0-.12,WIN.x1+.12])b.box(.24,WIN.y1-WIN.y0,.5,K.peperino,x,(WIN.y0+WIN.y1)/2,-3.08,'peperino-rear-jamb');
+ // Recessed two-light window: interpretive timber and glass, not a surveyed opening.
+ // Keep the original masonry, central pier and opening dimensions unchanged.
+ for(const [a,c] of [[WIN.x0,(WIN.x0+WIN.x1)/2-.18],[(WIN.x0+WIN.x1)/2+.18,WIN.x1]]){
+  const x=(a+c)/2,w=c-a,cy=(WIN.y0+WIN.y1)/2,h=WIN.y1-WIN.y0,z=-3.23;
+  for(const s of [-1,1]){
+   b.box(.06,h+.02,.10,K.chestnut,x+s*(w/2-.02),cy,z,'rear-window-frame');
+   b.box(w+.02,.06,.10,K.chestnut,x,cy+s*(h/2-.02),z,'rear-window-frame');
+  }
+  b.box(w-.065,h-.065,.025,K.glass,x,cy,z,'rear-window-pane');
+ }
  // Chestnut joists with terracotta between them: how floors are carried here.
  b.box(6.4,.2,6.4,K.chestnut,0,-.16,0,'upper-floor-boards');
  const pianelle=floor(6.4,6.4,K.cotto,0,0,-.285);pianelle.rotation.x=Math.PI/2;pianelle.name='ground-ceiling-tiles';

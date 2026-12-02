@@ -512,3 +512,23 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.ok(tile.intersectsBox(boards));
  console.log('CIVITA-UPPER-BATH-BACKING-OK',1);
 }
+
+// MAYOR-125: rear two-light glazing meets all frame edges and retains the pier.
+{
+ section.group.updateMatrixWorld(true);
+ const frames=section.group.children.filter(o=>o.name==='rear-window-frame');
+ const panes=section.group.children.filter(o=>o.name==='rear-window-pane');
+ const box=o=>new THREE.Box3().setFromObject(o);
+ assert.equal(frames.length,8);assert.equal(panes.length,2);
+ const pier=box(section.group.getObjectByName('rear-window-pier'));
+ const sill=box(section.group.getObjectByName('peperino-rear-sill'));
+ const lintel=box(section.group.getObjectByName('peperino-rear-lintel'));
+ for(const pane of panes){
+  const pb=box(pane),members=frames.filter(f=>box(f).intersectsBox(pb));
+  assert.equal(members.length,4,'pane meets all frame edges');
+  assert.ok(!pb.intersectsBox(pier),'glazing leaves central pier intact');
+  assert.ok(members.some(f=>box(f).intersectsBox(pier))&&members.some(f=>box(f).intersectsBox(sill))&&members.some(f=>box(f).intersectsBox(lintel)));
+  assert.ok(new THREE.Raycaster(new THREE.Vector3(pane.position.x,pane.position.y,-4),new THREE.Vector3(0,0,1)).intersectObject(pane,false).length||new THREE.Raycaster(new THREE.Vector3(pane.position.x,pane.position.y,0),new THREE.Vector3(0,0,-1)).intersectObject(pane,false).length);
+ }
+ console.log('CIVITA-REAR-WINDOW-GLAZING-OK',panes.length,frames.length);
+}

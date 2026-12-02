@@ -198,14 +198,23 @@ function buildBridge(THREE,layer,data,heightAt){
   layer.add(cap);
   // Two geometric bearing-seat proxies; NOT measured lead pads.
   for(const side of [-.55,.55]){
-   const points=[[side-.16,-.18],[side+.16,-.18],[side+.16,.18],[side-.16,.18]];
-   const heights=points.map(([u,v])=>underside(u,v));
-   if(heights.some(h=>!Number.isFinite(h)||h<top))continue;
-   const at=(u,v,h)=>[x+nx*u+tx*v,h,z+nz*u+tz*v];
-   const low=points.map(([u,v])=>at(u,v,top-.01)),high=points.map(([u,v],j)=>at(u,v,heights[j]+.01));
-   const seat=new Strip();
-   seat.quad(...high);seat.quad(...[...low].reverse());
-   for(let j=0;j<4;j++){const n=(j+1)%4;seat.quad(low[j],low[n],high[n],high[j]);}
+   // Sample the actual triangulated underside over the footprint, not just its corners.
+   const n=4,at=(u,v,h)=>[x+nx*u+tx*v,h,z+nz*u+tz*v],high=[],low=[];
+   let valid=true;
+   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
+    const u=side-.16+.32*i/n,v=-.18+.36*j/n,h=underside(u,v);
+    if(!Number.isFinite(h)||h<top)valid=false;
+    high.push(at(u,v,h+.01));low.push(at(u,v,top-.01));
+   }
+   if(!valid)continue;
+   const seat=new Strip(),idx=(i,j)=>j*(n+1)+i;
+   for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+    const ids=[idx(i,j),idx(i+1,j),idx(i+1,j+1),idx(i,j+1)];
+    seat.quad(...ids.map(k=>high[k]));seat.quad(...ids.map(k=>low[k]).reverse());
+   }
+   const edge=(a,b)=>seat.quad(low[a],low[b],high[b],high[a]);
+   for(let i=0;i<n;i++){edge(idx(i,0),idx(i+1,0));edge(idx(i+1,n),idx(i,n));}
+   for(let j=0;j<n;j++){edge(idx(n,j),idx(n,j+1));edge(idx(0,j+1),idx(0,j));}
    const mesh=new THREE.Mesh(seat.geometry(THREE),concrete);
    mesh.name='civita-bridge-bearing-seat-'+k;mesh.userData={pier:k,interpretive:true,side};
    mesh.castShadow=mesh.receiveShadow=true;layer.add(mesh);
