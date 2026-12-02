@@ -2,7 +2,7 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
-import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades,findStoopEntryStrip,ivyApertureIndex,sampleStoopApproach,sampleLateralStoopApproach,sampleStoopFreeSpace} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades,findStoopEntryStrip,ivyApertureIndex,sampleStoopApproach,sampleLateralStoopApproach,sampleStoopFreeSpace,sampleSteppedStoopApproach} from '../web/civita-street-furnishing.js';
 import {buildCivitaDetails} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
@@ -449,4 +449,32 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  assert.equal(sampleStoopFreeSpace(()=>.6,{...p,entryStrip:{...p.entryStrip,tops:null}},()=>true).status,'invalid-strip');
  assert.equal(sampleStoopFreeSpace(()=>.6,{...p,doorX:NaN},()=>true).status,'invalid-strip');
  console.log('CIVITA-STOOP-PAIRWISE-GRADE-OK',4);
+}
+
+
+// MAYOR-129: independently level treads traverse a grade rejected by a flat strip.
+{
+ const p={doorX:0,doorZ:0,yaw:0,entryStrip:{status:'sampled-candidate',width:.8,offset:0,tops:[.65]}};
+ const ramp=(x,z)=>.6+.35*(z-1.31),target=(x,z)=>z>2.7;
+ assert.notEqual(sampleStoopFreeSpace(ramp,p,target).status,'sampled-grid-contact');
+ const q=sampleSteppedStoopApproach(ramp,p,target);
+ assert.equal(q.status,'sampled-stepped-contact');
+ assert.equal(q.levels.length,q.visited);
+ for(let k=0;k<q.levels.length;k++){
+  const level=q.levels[k];assert.ok(Math.abs(level-(k?q.levels[k-1]:.65))<=.19+1e-8);
+  for(let j=0;j<=4;j++)for(let i=0;i<=8;i++){
+   const ground=ramp(.8*(i/8-.5),1.31+.4*k+j*.1);
+   assert.ok(level>=ground+.01-1e-8&&level<=ground+.45+1e-8);
+  }
+ }
+ assert.equal(sampleSteppedStoopApproach(()=>NaN,p,target).status,'stepped-footprint-rejected');
+ assert.equal(sampleSteppedStoopApproach(ramp,p,target,(x,z)=>z>1.6).status,'stepped-footprint-rejected');
+ assert.equal(sampleSteppedStoopApproach(()=>2,p,target).status,'stepped-level-infeasible');
+ assert.equal(sampleSteppedStoopApproach(()=>.6,p,()=>false).status,'no-sampled-stepped-contact');
+}
+{
+ const profiles=installed.layer.userData.stoopGradeProfiles.filter(p=>p.entryStrip?.status==='sampled-candidate');
+ assert.equal(Object.values(installed.counts.stoopSteppedApproaches).reduce((a,b)=>a+b,0),profiles.length);
+ for(const p of profiles)assert.ok(p.steppedApproach&&p.steppedApproach.visited<=8);
+ console.log('CIVITA-STOOP-STEPPED-APPROACH-OK',JSON.stringify(installed.counts.stoopSteppedApproaches));
 }

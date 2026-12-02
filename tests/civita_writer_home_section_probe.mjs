@@ -570,3 +570,18 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  assert.equal(WRITER_HOME_PLAN.surveyedInterior,false);
  console.log('CIVITA-GROUND-STONE-BEARING-OK',.005);
 }
+
+
+// MAYOR-129: both arched timber leaves are solid with the old front plane.
+{
+ for(const name of ['civita-writer-front-door','writer-upper-door']){
+  const leaf=facade.group.getObjectByName(name),b=bounds(leaf);
+  assert.ok(Math.abs(b.max.z-3.35)<1e-6);
+  assert.ok(Math.abs(b.max.z-b.min.z-.045)<1e-6);
+  assert.equal(leaf.userData.writerExterior,true);
+  const hit=(origin,dir)=>new THREE.Raycaster(origin,dir).intersectObject(leaf,false);
+  assert.ok(hit(new THREE.Vector3(leaf.position.x,leaf.position.y+1,4),new THREE.Vector3(0,0,-1)).length>0);
+  assert.ok(hit(new THREE.Vector3(leaf.position.x,leaf.position.y+1,3),new THREE.Vector3(0,0,1)).length>0);
+ }
+}
+console.log('CIVITA-WRITER-SOLID-DOOR-LEAVES-OK',2);

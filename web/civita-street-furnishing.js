@@ -365,6 +365,39 @@ export function sampleStoopFreeSpace(surfaceHeightAt,profile,nearRoute,blocked=(
  return {status:'no-sampled-grid-contact',visited:nodes.length};
 }
 
+// Diagnostic only: independent level platforms, not a regraded terrain strip.
+// Each tread has a sampled full-width footprint and a bounded top interval.
+export function sampleSteppedStoopApproach(surfaceHeightAt,profile,nearRoute,blocked=()=>false){
+ const strip=profile?.entryStrip;
+ if(strip?.status!=='sampled-candidate')return {status:'not-candidate',visited:0};
+ const w=strip.width,top=Array.isArray(strip.tops)?strip.tops.at(-1):undefined,yaw=profile.yaw,eps=1e-8;
+ if(![w,top,yaw,strip.offset,profile.doorX,profile.doorZ].every(Number.isFinite)||w<=0)return {status:'invalid-strip',visited:0};
+ const c=Math.cos(yaw),s=Math.sin(yaw),ox=profile.doorX+c*strip.offset+s*1.31,oz=profile.doorZ-s*strip.offset+c*1.31;
+ const rows=[],rise=.19,step=.4;
+ let lo=top,hi=top;
+ for(let k=0;k<8;k++){
+  const samples=[],edge=[];
+  for(let j=0;j<=4;j++)for(let i=0;i<=8;i++){
+   const u=w*(i/8-.5),v=step*k+j*.1,x=ox+c*u+s*v,z=oz-s*u+c*v,h=surfaceHeightAt(x,z);
+   if(!Number.isFinite(h)||blocked(x,z))return {status:'stepped-footprint-rejected',visited:k};
+   samples.push(h);if(j===4)edge.push(h);
+  }
+  // At most 0.45m above any sampled ground; no sampled terrain clipping.
+  lo=Math.max(Math.max(...samples)+.01,lo-rise);
+  hi=Math.min(Math.min(...samples)+.45,hi+rise);
+  if(lo>hi+eps)return {status:'stepped-level-infeasible',visited:k+1};
+  rows.push({lo,hi});
+  const distance=step*(k+1),x=ox+s*distance,z=oz+c*distance;
+  const endHi=Math.min(hi,Math.min(...edge)+rise);
+  if(!nearRoute(x,z)||lo>endHi+eps)continue;
+  const levels=[lo];
+  for(let j=k-1;j>=0;j--)levels.push(Math.max(rows[j].lo,levels.at(-1)-rise));
+  levels.reverse();
+  return {status:'sampled-stepped-contact',visited:k+1,distance,x,z,levels};
+ }
+ return {status:'no-sampled-stepped-contact',visited:rows.length};
+}
+
 // Conservative modeled aperture clearance for the rotating ivy disks. Opening
 // metadata is interpretive; protect the pane/leaf, not a claimed surveyed opening.
 export function ivyApertureIndex(doors,windows){
@@ -616,7 +649,7 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  parent.add(layer);
  // Evaluate candidate continuations only after every furnishing reservation is known.
  const groundRoutes=walkNetwork?routeClearanceIndex({routes:walkNetwork.routes.filter(r=>!r.deck)}):null;
- const approachCounts={},lateralCounts={},gridCounts={};
+ const approachCounts={},lateralCounts={},gridCounts={},steppedCounts={};
  gradeProfiles.forEach((profile,i)=>{
   if(profile.entryStrip?.status!=='sampled-candidate')return;
   const own=new Set(stoopReservations.get(stoopDoors[i])||[]);
@@ -629,9 +662,11 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
    if(diagnoseFreeSpace){
     const grid=groundRoutes&&approach.status!=='sampled-route-contact'&&lateral.status!=='sampled-dogleg-contact'?sampleStoopFreeSpace(surfaceHeightAt,profile,(x,z)=>!groundRoutes(x,z,.15),(x,z)=>blocked(x,z,0)||reserved.some(o=>!own.has(o)&&Math.hypot(x-o.x,z-o.z)<o.r+.08)):{status:groundRoutes?'prior-contact':'no-network',visited:0};
     profile.freeSpaceApproach=grid;gridCounts[grid.status]=(gridCounts[grid.status]||0)+1;
+    const stepped=groundRoutes&&!['prior-contact','sampled-grid-contact'].includes(grid.status)?sampleSteppedStoopApproach(surfaceHeightAt,profile,(x,z)=>!groundRoutes(x,z,.15),(x,z)=>blocked(x,z,0)||reserved.some(o=>!own.has(o)&&Math.hypot(x-o.x,z-o.z)<o.r+.08)):{status:groundRoutes?'prior-contact':'no-network',visited:0};
+    profile.steppedApproach=stepped;steppedCounts[stepped.status]=(steppedCounts[stepped.status]||0)+1;
    }
  });
- counts.stoopApproaches=approachCounts;counts.stoopLateralApproaches=lateralCounts;if(diagnoseFreeSpace)counts.stoopFreeSpaceApproaches=gridCounts;
+ counts.stoopApproaches=approachCounts;counts.stoopLateralApproaches=lateralCounts;if(diagnoseFreeSpace){counts.stoopFreeSpaceApproaches=gridCounts;counts.stoopSteppedApproaches=steppedCounts;}
  // What a walker has to step around.
  const obstacles=reserved;
  counts.routeClearanceChecked=Boolean(walkNetwork);
