@@ -486,3 +486,12 @@ console.log('CIVITA-HOME-VINE-APERTURE-OK',vine.count);
  }
  console.log('CIVITA-CROSS-PARTITION-BEARINGS-OK',2);
  }
+
+ // MAYOR-122: keep the bath tile visible plane and embed the backing into masonry.
+ {
+ const tiles=bounds(sec('bath-tiles')),wall=bounds(sec('ground-wall-right'));
+ assert.ok(Math.abs(tiles.min.x-2.88)<1e-6);
+ assert.ok(Math.abs(tiles.max.x-wall.min.x-.005)<1e-6);
+ assert.ok(tiles.intersectsBox(wall));
+ console.log('CIVITA-BATH-TILE-BEARING-OK',1);
+ }

@@ -2,7 +2,7 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
-import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades,findStoopEntryStrip,ivyApertureIndex} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades,findStoopEntryStrip,ivyApertureIndex,sampleStoopApproach} from '../web/civita-street-furnishing.js';
 import {buildCivitaDetails} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
@@ -379,4 +379,27 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  assert.ok(ivy.count>0&&installed.counts.ivyApertureExcluded>0);
  for(let i=0;i<ivy.count;i++){ivy.getMatrixAt(i,m);m.decompose(v,q,s);assert.ok(!check(v.x,v.y,v.z,.15*s.x-1e-6),'ivy disk clears the modeled aperture');}
  console.log('CIVITA-IVY-APERTURES-OK',JSON.stringify({retained:ivy.count,excluded:installed.counts.ivyApertureExcluded}));
+ }
+
+ // MAYOR-122: sampled continuation evidence is separate from installed geometry.
+ {
+ const profile={doorX:0,doorZ:0,yaw:0,entryStrip:{status:'sampled-candidate',width:.8,offset:0,tops:[.8,.7,.6]}};
+ const near=(x,z)=>z>=1.81-1e-9;
+ assert.equal(sampleStoopApproach(()=>.6,profile,near).status,'sampled-route-contact');
+ assert.equal(sampleStoopApproach(()=>NaN,profile,near).status,'missing-terrain');
+ assert.equal(sampleStoopApproach(()=>.6,profile,near,(x,z)=>z>1.5).status,'blocked');
+ assert.equal(sampleStoopApproach(x=>.6+x*.3,profile,near).status,'cross-grade');
+ assert.equal(sampleStoopApproach((x,z)=>.6+(z-1.31)*.4,profile,near).status,'longitudinal-grade');
+ assert.equal(sampleStoopApproach(()=>.6,profile,()=>false).status,'no-route-within-3m');
+ assert.equal(sampleStoopApproach(()=>.2,profile,near).status,'outer-step');
+ const candidates=installed.layer.userData.stoopGradeProfiles.filter(p=>p.entryStrip?.status==='sampled-candidate');
+ assert.equal(candidates.length,Object.values(installed.counts.stoopApproaches).reduce((a,b)=>a+b,0));
+ for(const p of candidates)assert.ok(p.approach?.status);
+ console.log('CIVITA-STOOP-APPROACH-DIAGNOSTICS-OK',JSON.stringify(installed.counts.stoopApproaches));
+ const bodies=installed.layer.getObjectByName('civita-cat-bodies'),m=new THREE.Matrix4(),v=new THREE.Vector3();
+ assert.equal(bodies.count,installed.counts.cats);
+ // Instance matrices quantize X/Z and Y to float32; compare with a 1mm tolerance.
+ let maxError=0;
+ for(let i=0;i<bodies.count;i++){bodies.getMatrixAt(i,m);v.setFromMatrixPosition(m);const error=Math.abs(v.y-.16-surfaceHeightAt(v.x,v.z));assert.ok(Number.isFinite(error)&&error<.001,'cat proxy centre follows rendered ground: '+error);maxError=Math.max(maxError,error);}
+ console.log('CIVITA-CAT-SURFACE-CENTRES-OK',bodies.count,installed.counts.catGroundMissing,maxError);
  }

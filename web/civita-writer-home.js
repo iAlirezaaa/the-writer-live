@@ -470,7 +470,8 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  targets.push([kitchenHit,'p-planner','آشپزخانه: برنامهٔ روز']);
  // Half bath at the street end of the right-hand band.
  floor(1,2.2,K.tileWall,2.45,1.9,y0+.012,'ground-bath-tile-floor');
- b.box(.02,1.2,2.2,K.tileWall,2.89,y0+.6,1.9,'bath-tiles');
+ // Keep the visible tile face at x=2.88; embed 5mm into the side masonry.
+ b.box(.025,1.2,2.2,K.tileWall,2.8925,y0+.6,1.9,'bath-tiles');
  // Interpretive ceramic fixture: a continuous hollow bowl and foot, not a solid cylinder.
  const wcProfile=[[0,0],[.12,0],[.12,.14],[.17,.22],[.205,.33],[.2,.4],[.16,.4],[.15,.34],[.115,.25],[.055,.19],[0,.19]];
  const wc=new THREE.Mesh(new THREE.LatheGeometry(wcProfile.map(([r,y])=>new THREE.Vector2(r,y)),40),K.ceramic);

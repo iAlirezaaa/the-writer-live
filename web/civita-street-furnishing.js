@@ -232,6 +232,31 @@ export function findStoopEntryStrip(surfaceHeightAt,door,treads,blocked=()=>fals
  }
  return {status:'no-sampled-candidate'};
 }
+// Sample the outward continuation of a strip to a nearby non-deck route.
+// This is a diagnostic only: no installed path, continuous mesh or accessibility claim.
+export function sampleStoopApproach(surfaceHeightAt,profile,nearRoute,blocked=()=>false){
+ const strip=profile.entryStrip;
+ if(strip?.status!=='sampled-candidate')return {status:'not-candidate'};
+ const c=Math.cos(profile.yaw),s=Math.sin(profile.yaw),width=strip.width;
+ const origin=[profile.doorX+c*strip.offset+s*1.31,profile.doorZ-s*strip.offset+c*1.31];
+ let previous=null;
+ for(let j=0;j<=30;j++){
+  const distance=j*.1,x=origin[0]+s*distance,z=origin[1]+c*distance,heights=[];
+  for(let k=0;k<=8;k++){
+   const lateral=width*(k/8-.5),px=x+c*lateral,pz=z-s*lateral;
+   const h=surfaceHeightAt(px,pz);
+   if(!Number.isFinite(h))return {status:'missing-terrain',distance};
+   if(blocked(px,pz))return {status:'blocked',distance};
+   heights.push(h);
+  }
+  if(Math.max(...heights)-Math.min(...heights)>width*.25+1e-8)return {status:'cross-grade',distance};
+  if(previous&&heights.some((h,k)=>Math.abs(h-previous[k])>.025+1e-8))return {status:'longitudinal-grade',distance};
+  if(!previous&&heights.some(h=>strip.tops.at(-1)-h< -1e-8||strip.tops.at(-1)-h>.19+1e-8))return {status:'outer-step',distance};
+  if(nearRoute(x,z))return {status:'sampled-route-contact',distance,x,z};
+  previous=heights;
+ }
+ return {status:'no-route-within-3m'};
+}
 // Conservative modeled aperture clearance for the rotating ivy disks. Opening
 // metadata is interpretive; protect the pane/leaf, not a claimed surveyed opening.
 export function ivyApertureIndex(doors,windows){
@@ -379,9 +404,10 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  }
 
  // Stone stoops at some doors, and pots along them.
+ const stoopReservations=new Map();
  const stoopDoors=doors.filter(d=>{const ox=d.x+Math.sin(d.yaw)*1.2,oz=d.z+Math.cos(d.yaw)*1.2;if(!(random()<.32&&!blocked(ox,oz,.3)))return false;
   const footprints=[0,1,2].map(i=>{const out=.5+i*.32;return {x:d.x+Math.sin(d.yaw)*out,z:d.z+Math.cos(d.yaw)*out,r:Math.hypot((1.5+i*.2)/2,.17)};});
-  if(!footprints.every(o=>available(o.x,o.z,o.r)))return false;reserved.push(...footprints);return true;
+  if(!footprints.every(o=>available(o.x,o.z,o.r)))return false;reserved.push(...footprints);stoopReservations.set(d,footprints);return true;
  });
  const treads=[];let extended=0,missing=0,buried=0;
   const interference={clear:0,partial:0,'fully-buried':0,incomplete:0};
@@ -470,14 +496,27 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
 
  // Civita's cats, on doorsteps and ledges.
  const cats=doors.filter(()=>random()<.03).map(d=>({x:d.x+Math.sin(d.yaw)*1.05+Math.cos(d.yaw)*.8,y:d.y,z:d.z+Math.cos(d.yaw)*1.05-Math.sin(d.yaw)*.8,yaw:random()*6.3,tone:random()})).filter(c=>!blocked(c.x,c.z,.1));
+ let catGroundMissing=0;
+ const groundedCats=cats.flatMap(c=>{const y=surfaceHeightAt(c.x,c.z);if(!Number.isFinite(y)){catGroundMissing++;return [];}return [{...c,y}];});
  const catColor=it=>it.tone<.33?0x2a2622:it.tone<.66?0xa8763e:0x8d8a84;
  const fwd=(c,k,dy)=>({...c,x:c.x+Math.sin(c.yaw)*k,y:c.y+dy,z:c.z+Math.cos(c.yaw)*k});
- layer.add(batch(THREE,new THREE.SphereGeometry(.14,10,8),white,cats.map(c=>({...fwd(c,0,.16),sx:.9,sy:1.15,sz:1.3})),'civita-cat-bodies',{color:catColor}),
-  batch(THREE,new THREE.SphereGeometry(.09,10,8),white,cats.map(c=>fwd(c,.13,.36)),'civita-cat-heads',{color:catColor}),
-  batch(THREE,new THREE.ConeGeometry(.035,.08,4),white,cats.flatMap(c=>[-1,1].map(s=>{const h=fwd(c,.13,.45);return {...c,x:h.x+Math.cos(c.yaw)*s*.05,y:h.y,z:h.z-Math.sin(c.yaw)*s*.05,tone:c.tone};})),'civita-cat-ears',{color:catColor}));
- counts.cats=cats.length;
+ layer.add(batch(THREE,new THREE.SphereGeometry(.14,10,8),white,groundedCats.map(c=>({...fwd(c,0,.16),sx:.9,sy:1.15,sz:1.3})),'civita-cat-bodies',{color:catColor}),
+  batch(THREE,new THREE.SphereGeometry(.09,10,8),white,groundedCats.map(c=>fwd(c,.13,.36)),'civita-cat-heads',{color:catColor}),
+  batch(THREE,new THREE.ConeGeometry(.035,.08,4),white,groundedCats.flatMap(c=>[-1,1].map(s=>{const h=fwd(c,.13,.45);return {...c,x:h.x+Math.cos(c.yaw)*s*.05,y:h.y,z:h.z-Math.sin(c.yaw)*s*.05,tone:c.tone};})),'civita-cat-ears',{color:catColor}));
+ counts.cats=groundedCats.length;counts.catGroundMissing=catGroundMissing;
 
  parent.add(layer);
+ // Evaluate candidate continuations only after every furnishing reservation is known.
+ const groundRoutes=walkNetwork?routeClearanceIndex({routes:walkNetwork.routes.filter(r=>!r.deck)}):null;
+ const approachCounts={};
+ gradeProfiles.forEach((profile,i)=>{
+  if(profile.entryStrip?.status!=='sampled-candidate')return;
+  const own=new Set(stoopReservations.get(stoopDoors[i])||[]);
+  const approach=groundRoutes?sampleStoopApproach(surfaceHeightAt,profile,(x,z)=>!groundRoutes(x,z,.15),
+   (x,z)=>blocked(x,z,0)||reserved.some(o=>!own.has(o)&&Math.hypot(x-o.x,z-o.z)<o.r+.08)):{status:'no-network'};
+  profile.approach=approach;approachCounts[approach.status]=(approachCounts[approach.status]||0)+1;
+ });
+ counts.stoopApproaches=approachCounts;
  // What a walker has to step around.
  const obstacles=reserved;
  counts.routeClearanceChecked=Boolean(walkNetwork);
