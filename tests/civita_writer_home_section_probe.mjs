@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {anchorWriterHome,buildWriterFacade,buildWriterHomeSection,buildWriterChimney,WRITER_HOME_PLAN,FOOTING_DEPTH,planGroundDoorFlight,groundDoorThreshold,slopedCoping} from '../web/civita-writer-home.js';
+import {anchorWriterHome,buildWriterFacade,buildWriterHomeSection,buildWriterChimney,WRITER_HOME_PLAN,FOOTING_DEPTH,planGroundDoorFlight,groundDoorThreshold,slopedCoping,sampleGroundDoorTreads} from '../web/civita-writer-home.js';
 import {wallFoot} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -672,4 +672,19 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
   assert.ok(Math.abs(bb.max.y-p.y-.06)<1e-6&&Math.abs(bb.min.y-p.y+.06)<1e-6&&contact(jar,shelf));
  }
  console.log('CIVITA-SHELF-JAR-CAVITIES-OK',jars.length);
+}
+
+// MAYOR-137: report the actual rendered lower-flight footprint, not only its outer edge.
+{
+ const steps=[{x:0,z:0,top:1}];
+ assert.ok(sampleGroundDoorTreads(()=>.9,steps).footprintVerified);
+ assert.equal(sampleGroundDoorTreads((x,z)=>x>.7?1.1:.9,steps).counts.partial,1);
+ assert.equal(sampleGroundDoorTreads(()=>1.1,steps).counts.buried,1);
+ assert.equal(sampleGroundDoorTreads((x,z)=>z>.1?NaN:.9,steps).counts.incomplete,1);
+ assert.ok(!sampleGroundDoorTreads(()=>.9,[]).footprintVerified);
+ const plan=planGroundDoorFlight(home.groundAt),diag=plan.treadFootprints;
+ assert.equal(diag.treads.length,plan.steps.length);assert.equal(Object.values(diag.counts).reduce((a,b)=>a+b,0),plan.steps.length);
+ for(const t of diag.treads){assert.equal(t.samples,114);assert.ok(t.buried<=t.finite&&t.finite<=t.samples);}
+ assert.deepEqual(facade.group.userData.groundDoorFlight.treadFootprints,diag);
+ console.log('CIVITA-WRITER-ENTRY-FOOTPRINT-OK',JSON.stringify(diag));
 }

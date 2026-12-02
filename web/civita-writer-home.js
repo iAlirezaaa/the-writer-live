@@ -334,11 +334,26 @@ function addGroundThreshold(b,K,storey){
  * Keep the existing 1.9m arch width and maximum six treads within the envelope.
  * Side grade is diagnostic: a flat flight cannot match arbitrary cross-slope.
  */
+export function sampleGroundDoorTreads(groundAt,steps){
+ const counts={clear:0,partial:0,buried:0,incomplete:0},treads=[];
+ for(const step of steps){
+  let finite=0,buried=0,max=-Infinity,min=Infinity;
+  for(let i=0;i<=18;i++)for(let j=0;j<=5;j++){
+   const h=groundAt(step.x-.89+1.78*i/18,step.z-.125+.25*j/5);
+   if(!Number.isFinite(h))continue;
+   finite++;const delta=step.top-h;min=Math.min(min,delta);max=Math.max(max,delta);if(delta<=1e-8)buried++;
+  }
+  const samples=114,status=finite!==samples?'incomplete':buried===0?'clear':buried===samples?'buried':'partial';
+  counts[status]++;treads.push({status,samples,finite,buried,minClearanceM:finite?min:null,maxClearanceM:finite?max:null});
+ }
+ return {counts,treads,footprintVerified:steps.length>0&&counts.clear===steps.length};
+}
+
 export function planGroundDoorFlight(groundAt,storey=STOREY){
  const x=(LANDING_X0+LANDING_X1)/2,z=FACADE_Z,y=-storey;
  const edge=n=>z+.325+(n-1)*.24;
  const initial=groundAt(x,z+1);
- if(!Number.isFinite(initial))return {steps:[],terrainVerified:false};
+ if(!Number.isFinite(initial))return {steps:[],terrainVerified:false,treadFootprints:sampleGroundDoorTreads(groundAt,[])};
  let n=0,gap=0,outerZ=z+.325,terrainVerified=false;
  const firstGround=groundAt(x,outerZ);
  if(initial<y||(Number.isFinite(firstGround)&&firstGround<y)){
@@ -367,7 +382,7 @@ export function planGroundDoorFlight(groundAt,storey=STOREY){
   current=acceptable(edgeSamples[i-1])&&acceptable(edgeSamples[i])?current+edgeSamples[i].x-edgeSamples[i-1].x:0;
   maxApproachWidthM=Math.max(maxApproachWidthM,current);
  }
- return {steps,outerZ,outerGround,terrainVerified,fullWidthVerified,minEdgeDrop,maxEdgeDrop,centerDrop:last-outerGround[1],crossSlopeM:Math.max(...outerGround)-Math.min(...outerGround),sampledClearEdgeWidthM:maxApproachWidthM,doorWidthAligned:alignedDoorWidth,doorWidthEdgeVerified:terrainVerified&&finite&&alignedDoorWidth};
+ return {steps,outerZ,outerGround,terrainVerified,fullWidthVerified,treadFootprints:sampleGroundDoorTreads(groundAt,steps),minEdgeDrop,maxEdgeDrop,centerDrop:last-outerGround[1],crossSlopeM:Math.max(...outerGround)-Math.min(...outerGround),sampledClearEdgeWidthM:maxApproachWidthM,doorWidthAligned:alignedDoorWidth,doorWidthEdgeVerified:terrainVerified&&finite&&alignedDoorWidth};
 }
 
 /* The house opened along its street wall, inside its own surveyed walls and under its own roof. */

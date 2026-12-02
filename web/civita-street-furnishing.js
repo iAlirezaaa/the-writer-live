@@ -409,6 +409,53 @@ export function sampleSteppedStoopApproach(surfaceHeightAt,profile,nearRoute,blo
  return {status:'no-sampled-stepped-contact',visited:rows.length};
 }
 
+// Diagnostic only: a bounded square-cell stepped route with one turning landing.
+// The local footprint is sampled, not installed or certified as a real stair.
+export function sampleTurningStoopApproach(surfaceHeightAt,profile,nearRoute,blocked=()=>false){
+ const strip=profile?.entryStrip;
+ if(strip?.status!=='sampled-candidate')return {status:'not-candidate',tested:0};
+ const w=strip.width,top=strip.tops?.at(-1),yaw=profile.yaw;
+ if(![w,top,yaw,strip.offset,profile.doorX,profile.doorZ].every(Number.isFinite)||w<.6||w>1.8)return {status:'invalid-strip',tested:0};
+ const c=Math.cos(yaw),s=Math.sin(yaw),eps=1e-8,rise=.19;
+ const ox=profile.doorX+c*strip.offset+s*1.31,oz=profile.doorZ-s*strip.offset+c*1.31;
+ const point=(u,v)=>[ox+c*u+s*v,oz-s*u+c*v];
+ const cache=new Map();
+ const platform=(i,j)=>{
+  const key=i+','+j;if(cache.has(key))return cache.get(key);
+  const u=i*w,v=(j+.5)*w,n=Math.ceil(w/.1),heights=[];
+  for(let k=0;k<=n;k++)for(let l=0;l<=n;l++){
+   const [x,z]=point(u+w*(k/n-.5),v+w*(l/n-.5)),h=surfaceHeightAt(x,z);
+   if(!Number.isFinite(h)||blocked(x,z)){cache.set(key,null);return null;}heights.push(h);
+  }
+  const lo=Math.max(...heights)+.01,hi=Math.min(...heights)+.45;
+  const q=lo<=hi+eps?{i,j,lo,hi}:null;cache.set(key,q);return q;
+ };
+ let tested=0;
+ // Square cells tile without area overlap; the corner cell is a level turning landing.
+ for(let forward=1;forward<=4;forward++)for(const side of [-1,1])for(let lateral=1;lateral<=4;lateral++){
+  tested++;
+  const cells=[...Array.from({length:forward},(_,j)=>[0,j]),...Array.from({length:lateral},(_,i)=>[side*(i+1),forward-1])];
+  const rows=[];let lo=top,hi=top;
+  for(const [i,j] of cells){
+   const q=platform(i,j);if(!q)break;
+   lo=Math.max(q.lo,lo-rise);hi=Math.min(q.hi,hi+rise);
+   if(lo>hi+eps)break;rows.push({...q,lo,hi});
+  }
+  if(rows.length!==cells.length)continue;
+  const last=rows.at(-1),u=(last.i+side*.5)*w,v=(last.j+.5)*w,[x,z]=point(u,v);
+  if(!nearRoute(x,z))continue;
+  const edge=[],n=Math.ceil(w/.1);
+  for(let k=0;k<=n;k++){const [ex,ez]=point(u,v+w*(k/n-.5));edge.push(surfaceHeightAt(ex,ez));}
+  if(edge.some(h=>!Number.isFinite(h)))continue;
+  const endLo=Math.max(last.lo,Math.max(...edge)),endHi=Math.min(last.hi,Math.min(...edge)+rise);
+  if(endLo>endHi+eps)continue;
+  const levels=[endLo];for(let k=rows.length-2;k>=0;k--)levels.push(Math.max(rows[k].lo,levels.at(-1)-rise));
+  levels.reverse();
+  return {status:'sampled-turning-contact',tested,width:w,turnIndex:forward-1,platforms:rows.map((r,k)=>({center:point(r.i*w,(r.j+.5)*w),level:levels[k]})),end:[x,z]};
+ }
+ return {status:'no-sampled-turning-contact',tested};
+}
+
 // Conservative modeled aperture clearance for the rotating ivy disks. Opening
 // metadata is interpretive; protect the pane/leaf, not a claimed surveyed opening.
 export function ivyApertureIndex(doors,windows){
@@ -669,7 +716,7 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  parent.add(layer);
  // Evaluate candidate continuations only after every furnishing reservation is known.
  const groundRoutes=walkNetwork?routeClearanceIndex({routes:walkNetwork.routes.filter(r=>!r.deck)}):null;
- const approachCounts={},lateralCounts={},gridCounts={},steppedCounts={};
+ const approachCounts={},lateralCounts={},gridCounts={},steppedCounts={},turningCounts={};
  gradeProfiles.forEach((profile,i)=>{
   if(profile.entryStrip?.status!=='sampled-candidate')return;
   const own=new Set(stoopReservations.get(stoopDoors[i])||[]);
@@ -684,9 +731,11 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
     profile.freeSpaceApproach=grid;gridCounts[grid.status]=(gridCounts[grid.status]||0)+1;
     const stepped=groundRoutes&&!['prior-contact','sampled-grid-contact'].includes(grid.status)?sampleSteppedStoopApproach(surfaceHeightAt,profile,(x,z)=>!groundRoutes(x,z,.15),(x,z)=>blocked(x,z,0)||reserved.some(o=>!own.has(o)&&Math.hypot(x-o.x,z-o.z)<o.r+.08)):{status:groundRoutes?'prior-contact':'no-network',visited:0};
     profile.steppedApproach=stepped;steppedCounts[stepped.status]=(steppedCounts[stepped.status]||0)+1;
+    const turning=groundRoutes&&!['prior-contact','sampled-stepped-contact'].includes(stepped.status)?sampleTurningStoopApproach(surfaceHeightAt,profile,(x,z)=>!groundRoutes(x,z,.15),(x,z)=>blocked(x,z,0)||reserved.some(o=>!own.has(o)&&Math.hypot(x-o.x,z-o.z)<o.r+.08)):{status:groundRoutes?'prior-contact':'no-network',tested:0};
+    profile.turningApproach=turning;turningCounts[turning.status]=(turningCounts[turning.status]||0)+1;
    }
  });
- counts.stoopApproaches=approachCounts;counts.stoopLateralApproaches=lateralCounts;if(diagnoseFreeSpace){counts.stoopFreeSpaceApproaches=gridCounts;counts.stoopSteppedApproaches=steppedCounts;}
+ counts.stoopApproaches=approachCounts;counts.stoopLateralApproaches=lateralCounts;if(diagnoseFreeSpace){counts.stoopFreeSpaceApproaches=gridCounts;counts.stoopSteppedApproaches=steppedCounts;counts.stoopTurningApproaches=turningCounts;}
  // What a walker has to step around.
  const obstacles=reserved;
  counts.routeClearanceChecked=Boolean(walkNetwork);

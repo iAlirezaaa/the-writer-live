@@ -2,7 +2,7 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
-import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades,findStoopEntryStrip,ivyApertureIndex,sampleStoopApproach,sampleLateralStoopApproach,sampleStoopFreeSpace,sampleSteppedStoopApproach} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades,findStoopEntryStrip,ivyApertureIndex,sampleStoopApproach,sampleLateralStoopApproach,sampleStoopFreeSpace,sampleSteppedStoopApproach,sampleTurningStoopApproach} from '../web/civita-street-furnishing.js';
 import {buildCivitaDetails} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
@@ -511,4 +511,19 @@ console.log('CIVITA-WELL-INWARD-LINING-OK');
  const a=new THREE.Matrix4(),b=new THREE.Matrix4(),pa=new THREE.Vector3(),pb=new THREE.Vector3();
  for(let i=0;i<boxes.count;i++){boxes.getMatrixAt(i,a);soil.getMatrixAt(i,b);pa.setFromMatrixPosition(a);pb.setFromMatrixPosition(b);const tol=Math.max(1e-5,2**(Math.floor(Math.log2(Math.max(1,Math.abs(pa.y),Math.abs(pb.y))))-22));assert.ok(Math.abs(pa.x-pb.x)<1e-6&&Math.abs(pa.z-pb.z)<1e-6&&Math.abs(pa.y-pb.y-.005)<tol,`soil centre offset ${pa.y-pb.y}, tolerance ${tol}`);}
  console.log('CIVITA-WINDOW-BOX-CAVITY-OK',boxes.count);
+}
+
+// MAYOR-137: one turn with level square platforms; no installation on inferred ground.
+{
+ const p={doorX:0,doorZ:0,yaw:0,entryStrip:{status:'sampled-candidate',width:.8,offset:0,tops:[.65]}};
+ const near=(x,z)=>x>1.15&&z>1.5&&z<2.2;
+ const q=sampleTurningStoopApproach(()=>.6,p,near);
+ assert.equal(q.status,'sampled-turning-contact');assert.equal(q.turnIndex,0);assert.equal(q.platforms.length,2);
+ for(let i=0;i<q.platforms.length;i++){const t=q.platforms[i];assert.ok(t.level>=.61-1e-8&&t.level<=1.05);assert.ok(Math.abs(t.level-(i?q.platforms[i-1].level:.65))<=.19+1e-8);}
+ for(const [height,target,blocked] of [[()=>.6,near,(x,z)=>x>.35],[()=>NaN,near,()=>false],[()=>2,near,()=>false],[()=>.6,()=>false,()=>false]])assert.equal(sampleTurningStoopApproach(height,p,target,blocked).status,'no-sampled-turning-contact');
+ assert.equal(sampleTurningStoopApproach(()=>.6,{...p,yaw:NaN},near).status,'invalid-strip');
+ const profiles=installed.layer.userData.stoopGradeProfiles.filter(p=>p.entryStrip?.status==='sampled-candidate');
+ assert.equal(Object.values(installed.counts.stoopTurningApproaches).reduce((a,b)=>a+b,0),profiles.length);
+ for(const p of profiles){const t=p.turningApproach;assert.ok(t&&t.tested<=32);if(t.status==='sampled-turning-contact'){assert.ok(t.platforms.length<=8&&t.end.every(Number.isFinite));}}
+ console.log('CIVITA-STOOP-TURNING-APPROACH-OK',JSON.stringify(installed.counts.stoopTurningApproaches));
 }
