@@ -2,7 +2,7 @@
  * Offline fixture; actual AWS DEM raster is separately checked in Pages CI.
  */
 import assert from 'node:assert/strict';
-import {buildSurveyMassingFallback} from '../web/town-civita.js';
+import {buildSurveyMassingFallback,stageSurveyBuildings} from '../web/town-civita.js';
 import {terrainMaterial} from '../web/civita-measured-terrain.js';
 import {readFileSync} from 'node:fs';
 import {sampleCivitaTerrain,applyCivitaTerrainToMap,CIVITA_TERRAIN_ATTRIBUTION} from '../web/civita-terrain.js';
@@ -82,3 +82,32 @@ for(const mesh of fallback.children){
 assert.equal(fallback.userData.volumes,fallback.children.length);
 assert.ok(shader.fragmentShader.includes('float vertical=')&&shader.fragmentShader.includes('slope-normal*dot(normal,slope)'));
 console.log('CIVITA-SURVEY-FALLBACK-OK',JSON.stringify(fallback.userData));
+
+// MAYOR-158: optional route snapshot may be absent; never seal the known
+// surveyed gate passage or replace the protected authored room with a box.
+const noWalks=buildSurveyMassingFallback(THREE,dbt,()=>NaN);
+assert.ok(noWalks.children.length>450);
+for(const id of ['VT334_0000036750-253','VT334_0000036755-260']){
+ assert.ok(noWalks.userData.excluded.includes(id));
+ assert.ok(!noWalks.children.some(o=>o.userData.sourceId===id));
+}
+const retained=new THREE.Group(),last=new THREE.Group();
+retained.add(last);
+const disposable=new THREE.BoxGeometry(1,1,1);let disposed=0;
+disposable.addEventListener('dispose',()=>disposed++);
+assert.throws(()=>stageSurveyBuildings(THREE,retained,staging=>{
+ const partial=new THREE.Group();staging.add(partial);
+ partial.add(new THREE.Mesh(disposable,new THREE.MeshBasicMaterial()));
+ throw new Error('injected renderer failure');
+}),/injected renderer failure/);
+assert.equal(disposed,1);assert.deepEqual(retained.children,[last]);
+assert.throws(()=>stageSurveyBuildings(THREE,retained,staging=>{
+ const partial=new THREE.Group();staging.add(partial);return {layer:partial,counts:{volumes:1}};
+},()=>{throw new Error('injected preparation failure');}),/injected preparation failure/);
+assert.deepEqual(retained.children,[last]);
+const recovered=stageSurveyBuildings(THREE,retained,staging=>{
+ const layer=new THREE.Group();staging.add(layer);return {layer,counts:{volumes:508}};
+});
+assert.equal(recovered.layer.parent,retained);
+assert.deepEqual(retained.children,[last,recovered.layer]);
+console.log('CIVITA-SURVEY-RECOVERY-OK',JSON.stringify({noWalks:noWalks.children.length,injectedBuildFailure:true,injectedPreparationFailure:true,recovered:true}));
