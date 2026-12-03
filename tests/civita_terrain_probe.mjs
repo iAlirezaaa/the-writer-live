@@ -2,6 +2,7 @@
  * Offline fixture; actual AWS DEM raster is separately checked in Pages CI.
  */
 import assert from 'node:assert/strict';
+import {terrainMaterial} from '../web/civita-measured-terrain.js';
 import {readFileSync} from 'node:fs';
 import {sampleCivitaTerrain,applyCivitaTerrainToMap,CIVITA_TERRAIN_ATTRIBUTION} from '../web/civita-terrain.js';
 import {MAP_TILES,MAP_ZOOM,mapTileRect,tileLon,tileLat,CIVITA_ORIGIN,civitaToGeo,geoToCivita} from '../web/civita-geo.mjs';
@@ -49,3 +50,14 @@ console.log('CIVITA-TERRAIN-THREE-OK',JSON.stringify({
  rasterTiles:2,terrainVertices:allHeights.length,relativeElevationSpanM:(Math.max(...allHeights)-Math.min(...allHeights)).toFixed(1),
  cityWriterAppearanceUnchanged:writer.parent===scene,surveyed5m:false
 }));
+
+// MAYOR-148: exercise the actual material injection without pretending to compile GLSL.
+const cliff=terrainMaterial(THREE,-3),shader={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>'};
+cliff.onBeforeCompile(shader);
+assert.equal(shader.uniforms.civitaStreetY.value,-3);
+assert.ok(shader.fragmentShader.includes('vec2 cliffXZ=vCivitaPos.xz;'));
+assert.ok(!shader.fragmentShader.includes('vCivitaPos.x+vCivitaPos.z'));
+assert.ok(shader.fragmentShader.includes('float mineral=')&&shader.fragmentShader.includes('vec3 cobble='));
+assert.ok(shader.vertexShader.includes('vCivitaNormal=normalize'));
+assert.equal(cliff.transparent,false);
+console.log('CIVITA-CLIFF-MATERIAL-INJECTION-OK');
