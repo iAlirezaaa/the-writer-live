@@ -172,13 +172,28 @@ function addWalls(batch,v,roof,floor=null,facade=null){
  }
 }
 
+// MAYOR-153: shared physical slope-distance tile coordinates; the existing
+// surveyed envelope and protected home/landmark finish remain unchanged.
+export function streetRoofUV(v,roof,x,z){
+ const [cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx;
+ const u=((x-cx)*dx+(z-cz)*dz)/1.6;
+ const d=(x-cx)*nx+(z-cz)*nz;
+ const phase=((v.seed>>>0)%31)/31;
+ return [u+phase,Math.abs(d)*Math.hypot(1,roof.slope)/1.6+phase];
+}
+// Conservative envelope includes the entire cap, not just chimney centre.
+export function streetChimneySupported(ring,x,z,w){
+ if(!Number.isFinite(w)||w<=0||!insideRing(x,z,ring))return false;
+ const radius=Math.hypot(w/2+.13,w*.6+.13)+.04;
+ return ring.every((a,i)=>nearSegment(x,z,a,ring[(i+1)%ring.length])>=radius);
+}
 function addRoof(THREE,batch,v,roof){
  const [cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx;
  for(const half of roof.halves){
   const contour=half.map(([x,z])=>new THREE.Vector2(x,z));
   for(const [a,b,c] of THREE.ShapeUtils.triangulateShape(contour,[])){
    const P=[a,b,c].map(i=>{const [x,z]=half[i];return [x,roofHeightAt(roof,v.eave_y,x,z)+.04,z];});
-   const U=P.map(([x,,z])=>{const along=(x-cx)*dx+(z-cz)*dz,across=(x-cx)*nx+(z-cz)*nz;return [along/1.6,across/1.6];});
+   const U=P.map(([x,,z])=>{if(streetRowEligible(v))return streetRoofUV(v,roof,x,z);const along=(x-cx)*dx+(z-cz)*dz,across=(x-cx)*nx+(z-cz)*nz;return [along/1.6,across/1.6];});
    const ux=P[1][0]-P[0][0],uz=P[1][2]-P[0][2],vx=P[2][0]-P[0][0],vz=P[2][2]-P[0][2];
    if(ux*vz-uz*vx>0)batch.tri(P[0],P[2],P[1],U[0],U[2],U[1]);else batch.tri(P[0],P[1],P[2],U[0],U[1],U[2]);
   }
@@ -623,7 +638,9 @@ function addRoofDetail(roofs,trim,v,roof,extras){
   const segments=roofEdgeSegments(roof,v.eave_y,a,b),o=.42,drop=.07;
    for(const {p,q,hp,hq,u0,u1} of segments){
     const A=[p[0],hp+.05,p[1]],B=[q[0],hq+.05,q[1]],C=[q[0]+ox*o,hq-drop,q[1]+oz*o],D=[p[0]+ox*o,hp-drop,p[1]+oz*o];
-    roofs.quad(A,B,C,D,[u0,0],[u1,0],[u1,.26],[u0,.26]);
+    const uv=P=>streetRoofUV(v,roof,P[0],P[2]);
+    if(streetRowEligible(v))roofs.quad(A,B,C,D,uv(A),uv(B),uv(C),uv(D));
+    else roofs.quad(A,B,C,D,[u0,0],[u1,0],[u1,.26],[u0,.26]);
    }
    const heights=segments.flatMap(({hp,hq})=>[hp,hq]);
    const palaceFront=v.id===ALEMANNI_FACADE_REFERENCE.volumeId&&i===ALEMANNI_FACADE_REFERENCE.edge;
@@ -652,6 +669,7 @@ function addRoofDetail(roofs,trim,v,roof,extras){
    let inside=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;}
    if(!inside||r()<.2)continue;
    const y=roofHeightAt(roof,v.eave_y,x,z),h=1.1+r()*.8,w=.5+r()*.25,yaw=Math.atan2(dx,dz);
+   if(streetRowEligible(v)&&!streetChimneySupported(ring,x,z,w))continue;
    const sunk=.7;extras.chimneys.push({x,y:y+(h-sunk)/2,z,yaw,scale:[w,h+sunk,w*1.2]});
    extras.caps.push({x,y:y+h+.03,z,yaw,scale:[w+.26,.1,w*1.2+.26]});
   }
