@@ -65,13 +65,23 @@ async function sourceCensus(){
    page.setDefaultTimeout(45000);
    page.on('pageerror',e=>session.errors.push(String(e.message)));
    page.on('console',m=>{if(/THREE.WebGLProgram|shader error|WebGL.*INVALID|WebGLRenderer.*Context Lost/i.test(m.text()))session.errors.push(m.text());});
+   let injectArchitectureFailure=false;
    await page.route('**/*',async route=>{
     const u=new URL(route.request().url());
     if(!['GET','HEAD'].includes(route.request().method())||u.origin!==origin||!u.pathname.startsWith(prefix))return route.abort();
     let rel;try{rel=decodeURIComponent(u.pathname.slice(prefix.length));}catch{return route.abort();}
     if(!rel||rel.endsWith('/'))rel+='index.html';
     const file=path.resolve(root,rel);if(!file.startsWith(root+path.sep))return route.abort();
-    try{return await route.fulfill({status:200,contentType:mime[path.extname(file)]||'application/octet-stream',body:await fs.readFile(file)});}
+    try{
+     if(injectArchitectureFailure&&rel==='web/data/civita-walks.json')return route.abort();
+     let body=await fs.readFile(file);
+     if(injectArchitectureFailure&&rel==='web/civita-buildings.js'){
+      const marker='export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=null,passages=[],surfaceHeightAt=heightAt,walkClear=null}={}){';
+      const source=body.toString('utf8');assert.equal(source.split(marker).length,2,'Exact injection point');
+      body=Buffer.from(source.replace(marker,marker+"throw new Error('CIVITA_TEST_INJECTED_ARCHITECTURE_FAILURE');"));
+     }
+     return await route.fulfill({status:200,contentType:mime[path.extname(file)]||'application/octet-stream',body});
+    }
     catch{session.missingAssets.push(rel);return route.fulfill({status:404,body:'not found'});}
    });
    const state=()=>page.evaluate(()=>window.__civitaQA());
@@ -209,6 +219,26 @@ async function sourceCensus(){
       });
      }else if(name==='mobile')await attempt('tour:historic',()=>tourCheck(1,'historic'));
     }
+    // On one shard only: use the actual production renderer and local survey,
+    // but explicitly fault its architecture module and omit the walks asset.
+    if(name==='desktop'&&shard==='west'&&!smoke)await attempt('forced-architecture-failure',async()=>{
+     injectArchitectureFailure=true;
+     await page.reload({waitUntil:'domcontentloaded',timeout:120000});
+     await page.waitForFunction(()=>{const q=window.__civitaQA?.();return q?.writerPlacementReady&&q.fallbackMassingCount>450&&q.frame>2&&!q.moving;},{},{timeout:180000});
+     const q=await state();
+     assert.match(q.buildingStatus,/CIVITA_TEST_INJECTED_ARCHITECTURE_FAILURE/);
+     assert.equal(q.ready,false,'A degraded city cannot claim normal readiness');
+     assert.ok(q.triangles>1000,'Actual fallback must render');
+     await page.evaluate(async()=>{await window.__civitaQAControl.pause();});
+     try{
+      const file='desktop-forced-architecture-failure.png';
+      await page.screenshot({path:path.join(dir,file),timeout:60000,animations:'disabled'});
+      session.captures.push({label:'forced-architecture-failure',file,state:await state(),layout:await viewportState(),captureMethod:'page-screenshot'});
+      session.interactions.push({type:'forced-architecture-failure',fallbackMassingCount:q.fallbackMassingCount,writerPlacementReady:q.writerPlacementReady});
+      await persist();
+     }finally{await page.evaluate(async()=>{await window.__civitaQAControl.resume();});}
+     injectArchitectureFailure=false;
+    });
     assert.deepEqual(session.errors,[],'No uncaught page, shader, or WebGL-context errors');
     assert.deepEqual(session.missingAssets,[],'No missing checkout assets');
     session.status=report.failures.some(f=>f.name===name)?'failed':'passed';
