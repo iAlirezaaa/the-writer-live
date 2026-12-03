@@ -42,8 +42,8 @@ export function planPublicPaving(data,walks,heightAt){
 export function planVenuePlaques(data,doors,windows,walks,heightAt){
  const solid=realmSolidIndex(data.volumes),used=new Set(),out=[],[dx,dz]=walks?.osm_offset||[0,0];
  const names=new Set();
- for(const p of data.places){if(!p.name||!/^(restaurant|cafe|bar|wine|deli|fast_food|shop|guest_house|museum|events_venue)$/.test(p.kind))continue;
-  const key=p.name.toLocaleLowerCase();if(names.has(key))continue;names.add(key);
+ for(const p of data.places){if(!p.name||!/^(restaurant|cafe|bar|wine|deli|fast_food|shop|perfumery|guest_house|museum|events_venue)$/.test(p.kind))continue;
+  const key=p.name.toLocaleLowerCase();if(names.has(key))continue;
   const px=p.x+dx,pz=p.z+dz;if(!inArea(px,pz))continue;
   const candidates=doors.map((d,i)=>({d,i,dist:Math.hypot(d.x-px,d.z-pz)})).filter(o=>!used.has(o.i)&&o.dist<=7).sort((a,b)=>a.dist-b.dist);
   for(const {d,i,dist:distance} of candidates){
@@ -58,7 +58,7 @@ export function planVenuePlaques(data,doors,windows,walks,heightAt){
     if(clashes||out.some(o=>Math.hypot(o.x-x,o.z-z)<.85))continue;
     found={name:p.name,kind:p.kind,sourceId:p.id,x:x+sx*.065,z:z+sz*.065,y,yaw:d.yaw,w,h,offsetM:distance,interpretive:true};break;
    }
-   if(found){out.push(found);used.add(i);break;}
+   if(found){out.push(found);used.add(i);names.add(key);break;}
   }
  }
  return out;
@@ -76,15 +76,34 @@ function pavingTexture(THREE){
  }
  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
 }
+/* MAYOR-143: OSM-category signs are original interpretive graphics, not copies of actual signs. */
+export function venueSignStyle(kind){
+ const styles={
+  restaurant:['RISTORANTE','#d9c3a0','#594332','#793c2c'],fast_food:['RISTORO','#e0c9a1','#594332','#8b5330'],deli:['GASTRONOMIA','#e4d3af','#4c4835','#69613e'],cafe:['CAFFÈ','#dcc7a8','#57412e','#78613a'],bar:['BAR','#dcc7a8','#57412e','#78613a'],wine:['ENOTECA','#e0c9b1','#57372f','#76423e'],museum:['MUSEO','#dad9c7','#414b45','#465b50'],guest_house:['OSPITALITÀ','#d6ceba','#514b3d','#686f53'],events_venue:['SPAZIO EVENTI','#e1cdb5','#53473b','#6d5d4d'],perfumery:['PROFUMERIA','#e5d9c4','#4e5241','#687058'],shop:['BOTTEGA','#e1d2b0','#4d4536','#75613f']
+ };
+ const [label,paper,ink,accent]=styles[kind]||['','#e0ceb0','#45382b','#72583f'];return {label,paper,ink,accent};
+}
+export function venueSignLines(name,measure,maxWidth=436,maxLines=4){
+ const words=String(name).trim().split(/\s+/).filter(Boolean);
+ for(let size=42;size>=22;size-=2){
+  const rows=[];let row='';
+  for(const word of words){const next=row?row+' '+word:word;if(row&&measure(next,size)>maxWidth){rows.push(row);row=word;}else row=next;}
+  if(row)rows.push(row);if(rows.length<=maxLines&&rows.every(s=>measure(s,size)<=maxWidth))return {rows,size};
+ }
+ // Long or unusual source names remain complete; Canvas maxWidth compresses them instead of truncating.
+ const count=Math.min(maxLines,Math.max(1,words.length));const rows=Array.from({length:count},(_,i)=>words.slice(Math.floor(i*words.length/count),Math.floor((i+1)*words.length/count)).join(' '));return {rows,size:22};
+}
 function signTexture(THREE,p){
  if(typeof document==='undefined')return null;
- const c=document.createElement('canvas');c.width=512;c.height=280;const g=c.getContext('2d');
- g.fillStyle='#e0ceb0';g.fillRect(0,0,512,280);g.strokeStyle='#72583f';g.lineWidth=14;g.strokeRect(12,12,488,256);
- g.fillStyle='#45382b';g.textAlign='center';g.textBaseline='middle';g.font='bold 38px Georgia, serif';
- const words=p.name.split(' '),lines=[];let line='';
- for(const word of words){const next=line?line+' '+word:word;if(g.measureText(next).width>425&&line){lines.push(line);line=word;}else line=next;}if(line)lines.push(line);
- lines.slice(0,4).forEach((t,i)=>g.fillText(t,256,140+(i-(Math.min(4,lines.length)-1)/2)*48,425));
- const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;return tex;
+ const c=document.createElement('canvas');c.width=512;c.height=280;const g=c.getContext('2d'),s=venueSignStyle(p.kind);
+ g.fillStyle=s.paper;g.fillRect(0,0,512,280);g.strokeStyle=s.accent;g.lineWidth=12;g.strokeRect(12,12,488,256);
+ g.strokeStyle=s.ink;g.lineWidth=2;g.strokeRect(25,25,462,230);
+ g.fillStyle=s.accent;g.fillRect(26,26,460,43);
+ g.textAlign='center';g.textBaseline='middle';g.fillStyle=s.paper;g.font='bold 22px Georgia, serif';g.fillText(s.label,256,48,425);
+ const measure=(text,size)=>{g.font='bold '+size+'px Georgia, serif';return g.measureText(text).width;};
+ const {rows,size}=venueSignLines(p.name,measure);g.font='bold '+size+'px Georgia, serif';g.fillStyle=s.ink;
+ rows.forEach((line,i)=>g.fillText(line,256,162+(i-(rows.length-1)/2)*Math.min(44,size+5),436));
+ const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;return tex;
 }
 export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[],windows=[]}={}){
  const layer=new THREE.Group();layer.name='civita-public-realm';layer.userData={interpretivePaving:true,interpretivePlaques:true,source:'Lazio DBGT + OSM aligned walking network',physicalCollider:false};
