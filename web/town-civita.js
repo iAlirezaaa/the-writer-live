@@ -23,7 +23,8 @@ import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor1
  // and the protected authored house rather than visually sealing their openings.
 export function buildSurveyMassingFallback(THREE,data,heightAt,passages=[],home=null){
  const layer=new THREE.Group();layer.name='civita-survey-massing-fallback';
- const excluded=new Set([home?.volumeId,'VT334_0000036750-253',...passages.flatMap(p=>p.volumes.map(v=>v.volume))]);
+ // The source-backed gate passage must remain clear even if the walks JSON failed.
+ const excluded=new Set([home?.volumeId,'VT334_0000036750-253','VT334_0000036755-260',...passages.flatMap(p=>p.volumes.map(v=>v.volume))]);
  const material=new THREE.MeshStandardMaterial({color:0xb6a087,roughness:1});
  let rejected=0;
  for(const v of data.volumes){
@@ -40,6 +41,24 @@ export function buildSurveyMassingFallback(THREE,data,heightAt,passages=[],home=
  }
  layer.userData={source:'Regione Lazio DBGT 2014 (CC BY 4.0)',fallback:true,physicalCollider:false,volumes:layer.children.length,rejected,excluded:[...excluded].filter(Boolean)};
  return layer;
+}
+
+// Stage the detailed renderer off-scene. Never replace the last usable layer
+// until the new one is built and validated; a partial result must not leak.
+export function stageSurveyBuildings(THREE,parent,make,prepare=()=>{}){
+ const staging=new THREE.Group();
+ try{
+   const next=make(staging);
+   if(!next?.layer||next.layer.parent!==staging||!next.counts?.volumes)throw new Error('Incomplete survey architecture');
+   prepare(next);
+   parent.add(next.layer);
+   return next;
+ }catch(error){
+   const geometries=new Set();staging.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.isInstancedMesh)o.dispose();});
+   for(const g of geometries)g.dispose();
+   staging.clear();
+   throw error;
+ }
 }
 
 export function buildCivitaTown({THREE,scene,streetY=-3}){
@@ -131,11 +150,10 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
  const renderMeasuredBuildings=()=>{
    if(!measuredWorld)return;
    const previous=buildingModel;
-   buildingModel=buildCivitaBuildings(THREE,measuredLayer,measuredWorld.data,measuredWorld.heightAt,{site:writerSite,home:writerHome,passages:walks?.passages||[],surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt,walkClear:walks?.routes?.length?routeClearanceIndex(walks):null});
+   buildingModel=stageSurveyBuildings(THREE,measuredLayer,staging=>buildCivitaBuildings(THREE,staging,measuredWorld.data,measuredWorld.heightAt,{site:writerSite,home:writerHome,passages:walks?.passages||[],surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt,walkClear:walks?.routes?.length?routeClearanceIndex(walks):null}),next=>next.cutHome?.(homeCut,writerHome));
    if(previous){measuredLayer.remove(previous.layer);releaseGeometry(previous.layer);}
    if(fallbackMassing){measuredLayer.remove(fallbackMassing);releaseGeometry(fallbackMassing);fallbackMassing.children[0]?.material.dispose();fallbackMassing=null;group.userData.cityBuild.fallbackMassingCount=0;}
-   buildingModel.cutHome?.(homeCut,writerHome);
-   Object.assign(group.userData.cityBuild,{realBuildingHeightsMeasured:true,measuredBuildingCount:buildingModel.counts.volumes,
+   Object.assign(group.userData.cityBuild,{buildingStatus:'ready',realBuildingHeightsMeasured:true,measuredBuildingCount:buildingModel.counts.volumes,
      roofsAndOpeningsInterpretive:true,facadeRecesses:buildingModel.layer.userData.facadeRecesses});
    if(detailModel){measuredLayer.remove(detailModel.layer);releaseGeometry(detailModel.layer);}
    try{
@@ -172,6 +190,24 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      group.userData.cityBuild.gardenStatus=gardens?'ready':'source unavailable';
    }catch(error){group.userData.cityBuild.gardenStatus='failed: '+String(error.message);}
    try{populate();group.userData.cityBuild.populationStatus=ambientPedestrians?'ready':'waiting';}catch(error){group.userData.cityBuild.populationStatus='failed: '+String(error.message);}
+ };
+ // Retry from a source-backed envelope or keep the last valid architecture.
+ const tryRenderMeasuredBuildings=()=>{
+   if(!measuredWorld)return;
+   try{renderMeasuredBuildings();}
+   catch(error){
+     const message=String(error?.message||error).slice(0,140);
+     group.userData.cityBuild.buildingStatus='failed: '+message;
+     if(buildingModel){group.userData.cityBuild.buildingStatus+='; retained previous architecture';return;}
+     if(fallbackMassing?.children.length){group.userData.cityBuild.buildingStatus+='; surveyed envelopes only ('+fallbackMassing.children.length+')';return;}
+     try{
+       const next=buildSurveyMassingFallback(THREE,measuredWorld.data,measuredWorld.surfaceHeightAt||measuredWorld.heightAt,walks?.passages||[],writerHome);
+       if(!next.children.length)throw new Error('no valid surveyed envelopes');
+       measuredLayer.add(next);fallbackMassing=next;
+       group.userData.cityBuild.fallbackMassingCount=next.userData.volumes;
+       group.userData.cityBuild.buildingStatus+='; surveyed envelopes only ('+next.userData.volumes+')';
+     }catch(fallbackError){group.userData.cityBuild.buildingStatus+='; envelope fallback failed: '+String(fallbackError.message).slice(0,80);}
+   }
  };
  const groundSourceGeometry=()=>{
    if(!sourceRelief)return;
@@ -236,23 +272,14 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      });
    };
    measuredLayer=new THREE.Group();measuredLayer.name='civita-measured-world';group.add(measuredLayer);
-   const walksReady=fetch(new URL('./data/civita-walks.json',import.meta.url),{cache:'default'}).then(r=>r.ok?r.json():null).catch(()=>null);
+   const walksReady=fetch(new URL('./data/civita-walks.json',import.meta.url),{cache:'default',signal:AbortSignal.timeout(15000)}).then(r=>r.ok?r.json():null).catch(()=>null);
    const gardensReady=loadCivitaGardens(url=>fetch(url,{signal:AbortSignal.timeout(10000)}));
    void Promise.all([loadCivitaMeasuredTerrain(THREE,measuredLayer,{streetY,onStatus:message=>{group.userData.cityBuild.terrainStatus=message;}}),walksReady,gardensReady]).then(([result,walkData,gardenData])=>{
      walks=walkData;measuredWorld=result;gardenSource=gardenData;
      sourceRelief={heightAtLocal:result.heightAt};
      Object.assign(group.userData.cityBuild,{terrainReliefSource:result.data.source.attribution,terrainElevationSurveyed:true,terrainSurveyScale:result.data.source.scale});
-     try{renderMeasuredBuildings();}catch(error){group.userData.cityBuild.buildingStatus='failed: '+String(error.message);}
-     if(buildingModel){survey.visible=false;marker.visible=false;group.userData.cityBuild.buildingStatus='ready';}
-     else{
-       survey.visible=false;marker.visible=false;
-       try{
-         fallbackMassing=buildSurveyMassingFallback(THREE,result.data,result.surfaceHeightAt||result.heightAt,walks?.passages||[],writerHome);
-         measuredLayer.add(fallbackMassing);
-         group.userData.cityBuild.fallbackMassingCount=fallbackMassing.userData.volumes;
-         group.userData.cityBuild.buildingStatus+='; surveyed envelopes only ('+fallbackMassing.userData.volumes+')';
-       }catch(error){group.userData.cityBuild.buildingStatus+='; envelope fallback failed: '+String(error.message).slice(0,80);}
-     }
+     tryRenderMeasuredBuildings();
+     if(buildingModel||fallbackMassing?.children.length){survey.visible=false;marker.visible=false;}
      groundSourceGeometry();
      resolveSurvey(result);
    }).catch(error=>{
@@ -300,7 +327,8 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      writerPlacedWayId=464102189;
      writerSite={x:site.x,z:site.z};
      writerHome=site.home||null;
-     renderMeasuredBuildings();
+     tryRenderMeasuredBuildings();
+     groundSourceGeometry();
      group.userData.cityBuild.writerSourceWayId=writerPlacedWayId;
      group.userData.cityBuild.authorHomeLocation='official Institute plan D / candidate OSM way/464102189';
      group.userData.cityBuild.writerParcelCadastralVerified=false;
