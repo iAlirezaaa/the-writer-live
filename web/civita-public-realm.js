@@ -30,6 +30,18 @@ export function planPublicPaving(data,walks,heightAt){
   const xx=r.map(q=>q[0]),zz=r.map(q=>q[1]);for(let ix=Math.floor(Math.min(...xx)/CELL);ix<=Math.floor(Math.max(...xx)/CELL);ix++)for(let iz=Math.floor(Math.min(...zz)/CELL);iz<=Math.floor(Math.max(...zz)/CELL);iz++)if(inside((ix+.5)*CELL,(iz+.5)*CELL,r)){add(ix,iz,'square');if(p.id==='way/161289959')gravelCells.add(key(ix,iz));}
  }
  const output=[];let rejected=0;
+ // MAYOR-150: a second, conservative finish band where mapped named streets
+ // and the surveyed-free route surface agree. Do not alter paths or square extents.
+ // Only one cell beyond the original accepted surface; no recursive flood fill.
+ const namedStreetSegments=[];
+ for(const p of data.paths){
+  if(!/^Via\s/i.test(p.name||'')||!['service','pedestrian','footway','path','residential'].includes(p.kind))continue;
+  for(let i=1;i<p.points.length;i++){
+   const a=p.points[i-1],b=p.points[i];
+   if(![a[0],a[1],b[0],b[1]].every(Number.isFinite))continue;
+   namedStreetSegments.push({id:p.id,a:[a[0]+dx,a[1]+dz],b:[b[0]+dx,b[1]+dz]});
+  }
+ }
  for(const [k,kind] of cells){const [i,j]=k.split(',').map(Number),x=i*CELL,z=j*CELL;
   const probes=[];for(const u of [0,.5,1])for(const v of [0,.5,1])probes.push([x+u*CELL,z+v*CELL]);
   if(probes.some(p=>solid(...p))){rejected++;continue;}
@@ -37,7 +49,24 @@ export function planPublicPaving(data,walks,heightAt){
   // Split into four sub-quads so the finish follows the rendered terrain.
   output.push({x,z,kind,finish:gravelCells.has(k)?'san-donato-gravel':'stone',heights:h.map(y=>y+LIFT)});
  }
- return {cells:output,rejected,squareSources,sourceSegments:unique.size,cellSize:CELL,lift:LIFT,interpretive:true};
+ const extensionSeen=new Set(output.map(q=>key(Math.round(q.x/CELL),Math.round(q.z/CELL))));
+ const baseLanes=output.filter(q=>q.kind==='lane'),extension=[];
+ for(const q of baseLanes){
+  const i=Math.round(q.x/CELL),j=Math.round(q.z/CELL);
+  for(const [di,dj] of [[-1,0],[1,0],[0,-1],[0,1]]){
+   const ix=i+di,iz=j+dj,k=key(ix,iz),x=ix*CELL,z=iz*CELL;
+   // Never reclassify a rejected original cell or extend the gravel plaza.
+   if(extensionSeen.has(k)||cells.has(k)||!inArea(x+CELL/2,z+CELL/2))continue;
+   const source=namedStreetSegments.find(s=>dist(x+CELL/2,z+CELL/2,s.a,s.b)<=2.0);
+   if(!source)continue;
+   const probes=[];for(const u of [0,.5,1])for(const v of [0,.5,1])probes.push([x+u*CELL,z+v*CELL]);
+   if(probes.some(p=>solid(...p)))continue;
+   const h=probes.map(p=>heightAt(...p));if(h.some(y=>!Number.isFinite(y))||Math.max(...h)-Math.min(...h)>.30)continue;
+   extensionSeen.add(k);extension.push({x,z,kind:'lane',finish:'stone',heights:h.map(y=>y+LIFT),extensionSourceId:source.id});
+  }
+ }
+ output.push(...extension);
+ return {cells:output,rejected,squareSources,sourceSegments:unique.size,streetExtensionCells:extension.length,streetExtensionSources:[...new Set(extension.map(q=>q.extensionSourceId))].sort(),cellSize:CELL,lift:LIFT,interpretive:true};
 }
 export function planVenuePlaques(data,doors,windows,walks,heightAt){
  const solid=realmSolidIndex(data.volumes),used=new Set(),out=[],[dx,dz]=walks?.osm_offset||[0,0];
@@ -145,5 +174,5 @@ export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[
   const backing=new THREE.Mesh(new THREE.BoxGeometry(p.w+.04,p.h+.04,.075),new THREE.MeshStandardMaterial({color:0x69513a,roughness:.92}));backing.castShadow=true;board.add(backing);
   const texture=signTexture(THREE,p),face=new THREE.Mesh(new THREE.PlaneGeometry(p.w,p.h),new THREE.MeshStandardMaterial({color:texture?0xffffff:0xe0ceb0,map:texture,roughness:.88}));face.position.z=.039;board.add(face);layer.add(board);
  }
- parent.add(layer);return {layer,counts:{pavingCells:plan.cells.length,pavingM2:plan.cells.length*CELL*CELL,squareSources:plan.squareSources,sanDonatoGravelCells:plan.cells.filter(q=>q.finish==='san-donato-gravel').length,venuePlaques:plaques.length,rejectedPavingCells:plan.rejected},plan,plaques};
+ parent.add(layer);return {layer,counts:{pavingCells:plan.cells.length,pavingM2:plan.cells.length*CELL*CELL,squareSources:plan.squareSources,sanDonatoGravelCells:plan.cells.filter(q=>q.finish==='san-donato-gravel').length,venuePlaques:plaques.length,streetExtensionCells:plan.streetExtensionCells,streetExtensionM2:plan.streetExtensionCells*CELL*CELL,streetExtensionSources:plan.streetExtensionSources,rejectedPavingCells:plan.rejected},plan,plaques};
 }
