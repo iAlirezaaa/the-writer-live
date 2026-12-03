@@ -111,3 +111,6 @@ const recovered=stageSurveyBuildings(THREE,retained,staging=>{
 assert.equal(recovered.layer.parent,retained);
 assert.deepEqual(retained.children,[last,recovered.layer]);
 console.log('CIVITA-SURVEY-RECOVERY-OK',JSON.stringify({noWalks:noWalks.children.length,injectedBuildFailure:true,injectedPreparationFailure:true,recovered:true}));
+
+// The garden fixture must execute in the existing city data-regression gate.
+await import('./civita_gardens_probe.mjs');
