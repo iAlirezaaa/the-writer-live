@@ -292,6 +292,10 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  const shader={vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>'};
  weatheredWall(new THREE.MeshStandardMaterial(),{districtStudy:true}).onBeforeCompile(shader);
  assert.ok(shader.vertexShader.includes('attribute float masonryStyle')&&shader.vertexShader.includes('vMasonryUv=uv;'));
+ // GLSL ES 3.00 reserves `patch`; the synthetic hook test alone did not catch this.
+ assert.doesNotMatch(shader.fragmentShader,/\bfloat\s+patch\b/);
+ assert.match(shader.fragmentShader,/\bfloat stuccoMask\b/);
+ assert.match(shader.fragmentShader,/smoothstep\(\.33,\.58,stuccoMask\)/);
  assert.ok(shader.fragmentShader.includes('vMasonryStyle>.5')&&shader.fragmentShader.includes('coverage*.89')&&shader.fragmentShader.includes('float wHash'));
  console.log('CIVITA-DISTRICT-MASONRY-OK',JSON.stringify({volumes:rec.volumeCount,edges:rec.records.length,linearM:rec.records.reduce((n,r)=>n+r.lengthM,0),coursedEdges:rec.records.filter(r=>r.style===1).length,stuccoEdges:rec.records.filter(r=>r.style===2).length}));
 }
