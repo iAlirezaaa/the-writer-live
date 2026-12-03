@@ -12,6 +12,10 @@ const root=path.resolve(__dirname,'..'),prefix='/the-writer-live/',origin='https
 const dir=path.resolve(process.env.CIVITA_QA_ARTIFACTS||path.join(root,'civita-browser-artifacts'));
 const smoke=process.env.CIVITA_QA_PROFILE==='smoke';
 const device=process.env.CIVITA_QA_DEVICE||'all';
+const shard=process.env.CIVITA_QA_SHARD||'full';
+const desktopViews={full:['piazza','palazzo','gate','bridge','east','home','building','overview'],west:['piazza','palazzo','gate','bridge'],east:['east','home'],interior:['building','overview'],tours:[]};
+assert.ok(Object.hasOwn(desktopViews,shard),'Unknown CIVITA_QA_SHARD');
+assert.ok(shard==='full'||device==='desktop','Shards apply only to desktop');
 assert.ok(['all','desktop','mobile'].includes(device),'Unknown CIVITA_QA_DEVICE');
 const mime={'.html':'text/html','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.u16':'application/octet-stream','.gz':'application/octet-stream'};
 const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -42,7 +46,7 @@ async function sourceCensus(){
 
 (async()=>{
  await fs.mkdir(dir,{recursive:true});
- const report={schema:2,profile:smoke?'smoke':'full',device,startedAt:new Date().toISOString(),sourceCoverage:await sourceCensus(),sessions:[],failures:[]};
+ const report={schema:2,profile:smoke?'smoke':'full',device,shard,startedAt:new Date().toISOString(),sourceCoverage:await sourceCensus(),sessions:[],failures:[]};
  async function persist(){
   await fs.writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2));
   const cards=report.sessions.flatMap(s=>s.captures.map(c=>'<figure><a href="'+escapeHTML(c.file)+'"><img src="'+escapeHTML(c.file)+'" alt="'+escapeHTML(s.name+' '+c.label)+'" loading="lazy"></a><figcaption><strong>'+escapeHTML(s.name+' / '+c.label)+'</strong><br>Actual WebGL frame '+c.state.frame+'; '+c.state.triangles.toLocaleString('en-US')+' main-color-pass triangles; '+c.state.drawCalls+' main-color-pass draw calls (shadow passes excluded).<br>'+escapeHTML(c.captureMethod==='canvas-fallback'?'Canvas-only export after page screenshot timeout; UI not included.':'Page screenshot including UI.')+' Paused after rendering for capture. This is visual evidence for review, not automatic fidelity approval.</figcaption></figure>')).join('');
@@ -146,6 +150,7 @@ async function sourceCensus(){
     session.readyAfterMs=Date.now()-started;
     assert.equal(await page.evaluate(()=>typeof window.__civitaQAControl?.pause==='function'&&typeof window.__civitaQAControl?.resume==='function'),true,'Opt-in real-render capture controls');
     const initial=await state();
+    assert.ok(initial.paving.sanDonatoGravelCells>0,'San Donato must install source-bounded gravel finish');
     assert.equal(initial.buildingStatus,'ready');assert.equal(initial.publicRealmStatus,'ready');assert.equal(initial.detailStatus,'ready');
     assert.equal(initial.writerPlacementReady,true,'Initial town waits for the placed writer home and its source-volume rebuild');
     assert.equal(initial.lighting.pointLights,0,'Outdoor town must not retain room point lights');assert.equal(initial.lighting.roomLightsFollowHome,true,'Room lights follow the placed writer home');
@@ -170,8 +175,8 @@ async function sourceCensus(){
      session.interactions.push({type:'startup-view-parity',cameraDistance:distance(first.camera,reselected.camera),targetDistance:distance(first.target,reselected.target)});
     });
     if(!smoke){
-     for(const view of name==='desktop'?['piazza','palazzo','gate','bridge','east','home','building','overview']:['piazza','palazzo','bridge','east','home','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
-     if(name==='desktop'){
+     for(const view of name==='desktop'?desktopViews[shard]:['piazza','palazzo','bridge','east','home','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
+     if(name==='desktop'&&(shard==='full'||shard==='tours')){
       for(const [i,id] of ['bridge','historic','north','east'].entries())await attempt('tour:'+id,()=>tourCheck(i,id,id==='historic'));
       await attempt('view:piazza-night',async()=>{
        await selectView('piazza');await page.locator('#open-settings').click();
@@ -179,9 +184,10 @@ async function sourceCensus(){
        await page.waitForFunction(f=>{const q=window.__civitaQA();return q.previewHour===22&&q.frame>f+1;},before.frame,{timeout:60000});
        await capture('piazza-night');session.interactions.push({type:'preview-hour',hour:22});
       });
-     }else await attempt('tour:historic',()=>tourCheck(1,'historic'));
+     }else if(name==='mobile')await attempt('tour:historic',()=>tourCheck(1,'historic'));
     }
     assert.deepEqual(session.errors,[],'No uncaught page, shader, or WebGL-context errors');
+    assert.deepEqual(session.missingAssets,[],'No missing checkout assets');
     session.status=report.failures.some(f=>f.name===name)?'failed':'passed';
    }catch(e){
     session.status='failed';session.error=String(e);session.lastState=await page.evaluate(()=>window.__civitaQA?.()??null).catch(()=>null);
