@@ -359,6 +359,34 @@ function buildSanDonato(THREE,layer,data,surfaceHeightAt){
  }
  for(const [dy,h,d] of [[-.28,.12,.17],[-.11,.20,.22],[.09,.14,.28]])
   named('san-donato-lower-entablature',trim,W+.06,h,d,(left+right)/2,L+dy,.52);
+ // Source-described Renaissance/Baroque frontage: projecting mouldings, scroll
+ // shoulders, and the broken curved central portal crown. Geometry is original
+ // and approximate; existing facade width, shell, route and stairs are retained.
+ g.userData.ornamentStudy={interpretive:true,sourceUrl:'https://www.chiesasandonatocivita.it/la-chiesa/',restorationSource:'https://sabapviterboetruria.cultura.gov.it/civita-di-bagnoregio-la-chiesa-di-san-donato-gli-interventi-passati-e-le-trasformazioni-fino-a-quelli-recenti-e-futuri-della-soprintendenza/'};
+ // Extend the architectural shadow bands across the whole surveyed frontage.
+ for(const [dy,h,d,z] of [[-.43,.08,.21,.57],[-.34,.09,.28,.63],[.20,.09,.32,.63],[.29,.07,.25,.63]])
+  named('san-donato-profile-course',trim,W+.06,h,d,(left+right)/2,L+dy,z);
+ for(const sign of [-1,1]){
+  const edge=sign<0?left:right,x=edge-sign*1.05;
+  const points=[];
+  for(let j=0;j<=48;j++){
+   const t=j/48,r=.29*(1-t)+.045*t,a=t*Math.PI*3.1;
+   points.push(new THREE.Vector3(x+sign*r*Math.cos(a),L+.41+r*Math.sin(a),.62));
+  }
+  const scroll=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),48,.055,6,false),trim);
+  scroll.name='san-donato-shoulder-volute';scroll.castShadow=scroll.receiveShadow=true;g.add(scroll);
+ }
+ // The central portal has a broken curved tympanum, not a second generic lintel.
+ // Two separate curved mouldings leave the middle open; no invented coat of arms.
+ for(const sign of [-1,1]){
+  const pts=[];
+  for(let j=0;j<=24;j++){
+   const t=j/24,x=sign*(1.54-1.12*t),y=.68+4.05+.73+.43*Math.sin(t*Math.PI/2);
+   pts.push(new THREE.Vector3(x,y,.67));
+  }
+  const crown=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),24,.085,8,false),stone);
+  crown.name='san-donato-broken-portal-crown';crown.castShadow=crown.receiveShadow=true;g.add(crown);
+ }
  named('san-donato-stone-dado',stone,W,.60,.08,(left+right)/2,.30,.55);
  for(const x of [left+.24,-C/2,C/2,right-.24]){
   named('san-donato-lower-pilaster',trim,.32,L-.6,.15,x,(L+.6)/2,.53);
