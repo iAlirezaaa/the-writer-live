@@ -147,6 +147,7 @@ async function sourceCensus(){
     assert.equal(await page.evaluate(()=>typeof window.__civitaQAControl?.pause==='function'&&typeof window.__civitaQAControl?.resume==='function'),true,'Opt-in real-render capture controls');
     const initial=await state();
     assert.equal(initial.buildingStatus,'ready');assert.equal(initial.publicRealmStatus,'ready');assert.equal(initial.detailStatus,'ready');
+    assert.equal(initial.writerPlacementReady,true,'Initial town waits for the placed writer home and its source-volume rebuild');
     assert.equal(initial.lighting.pointLights,0,'Outdoor town must not retain room point lights');assert.equal(initial.lighting.roomLightsFollowHome,true,'Room lights follow the placed writer home');
     assert.equal(initial.gardenStatus,'ready');assert.equal(initial.gardens.gardenSources,1);assert.ok(initial.facadeRecesses.volumes>0,'Source-volume facade recesses are installed');
     assert.ok(initial.buildings>0);assert.ok(initial.paving.pavingM2>1000);assert.ok(initial.paving.venuePlaques>0);assert.equal(initial.previewHour,12);

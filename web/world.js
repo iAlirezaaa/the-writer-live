@@ -1935,6 +1935,12 @@ function setView(name) {
       camGoal.target.applyMatrix4(writerInteriorWorldRoot.matrixWorld);
     }
     if (["town", "building", "publisher", "bookstore", "east"].includes(name)) camGoal.pos.sub(camGoal.target).multiplyScalar(Math.max(1, Math.min(1.8, 1.2 / camera.aspect))).add(camGoal.target);
+    // The measured San Donato front is centered at (12.79, -1.12). In portrait,
+    // frame that elevation rather than the adjacent wall; lift above nearby walkers.
+    if (name === "piazza" && camera.aspect < 1) {
+      camGoal.pos.set(-18, 1.5, 8);
+      camGoal.target.set(12.79, 3.4, -1.12);
+    }
     // In portrait, see the palace above the northern roofs instead of backing
     // an eye-height camera into those buildings to fit its long frontage.
     if (name === "palazzo" && camera.aspect < 1) camGoal.pos.set(-21, 24, -44);
@@ -3004,9 +3010,10 @@ $("town-search")?.addEventListener("input",()=>{
 if(new URLSearchParams(location.search).get("cityqa")==="1"){
 Object.defineProperty(window,"__civitaQA",{value:()=>{
   const b=town.group.userData.cityBuild;
+  const writerPlacementReady=b.writerSourceWayId===464102189;
   const lighting={pointLights:0,shadowLights:0,roomLightsFollowHome:[deskLight,floorLampLight,ceilingLight,bedLight,nightLight].every(light=>light.parent===writerInteriorWorldRoot)};
   scene.traverseVisible(o=>{if(o.isPointLight)lighting.pointLights++;if(o.isLight&&o.castShadow)lighting.shadowLights++;});
-  return {ready:b.buildingStatus==="ready"&&b.publicRealmStatus==="ready",buildingStatus:b.buildingStatus??null,publicRealmStatus:b.publicRealmStatus??null,detailStatus:b.detailStatus??null,populationStatus:b.populationStatus??null,buildings:b.measuredBuildingCount||0,paving:b.publicRealmCounts??null,details:b.detailCounts??null,furnishing:b.furnishingCounts??null,walkers:b.ambientPedestrianCount||0,facadeRecesses:b.facadeRecesses??null,gardens:b.gardenCounts??null,gardenStatus:b.gardenStatus??null,view:sceneSpace,moving:camMoving,previewHour,frame:renderer.info.render.frame,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,camera:camera.position.toArray(),target:controls.target.toArray(),paused:qaPaused,lighting,renderCountersIncludeShadows:false,frames:{...frameTiming},tour:{active:Boolean(cityTour),id:cityTour?.tour.spec.id??null,progress:cityTour?cityTour.distance/cityTour.tour.total:null}};
+  return {ready:b.buildingStatus==="ready"&&b.publicRealmStatus==="ready"&&writerPlacementReady,writerPlacementReady,buildingStatus:b.buildingStatus??null,publicRealmStatus:b.publicRealmStatus??null,detailStatus:b.detailStatus??null,populationStatus:b.populationStatus??null,buildings:b.measuredBuildingCount||0,paving:b.publicRealmCounts??null,details:b.detailCounts??null,furnishing:b.furnishingCounts??null,walkers:b.ambientPedestrianCount||0,facadeRecesses:b.facadeRecesses??null,gardens:b.gardenCounts??null,gardenStatus:b.gardenStatus??null,view:sceneSpace,moving:camMoving,previewHour,frame:renderer.info.render.frame,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,camera:camera.position.toArray(),target:controls.target.toArray(),paused:qaPaused,lighting,renderCountersIncludeShadows:false,frames:{...frameTiming},tour:{active:Boolean(cityTour),id:cityTour?.tour.spec.id??null,progress:cityTour?cityTour.distance/cityTour.tour.total:null}};
 }});
 Object.defineProperty(window,"__civitaQAControl",{value:Object.freeze({
   pause(){qaPaused=true;if(animationFrame!==null)cancelAnimationFrame(animationFrame);animationFrame=null;renderer.render(scene,camera);return true;},

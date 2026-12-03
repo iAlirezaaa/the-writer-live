@@ -56,7 +56,7 @@
   "schema": 1,
   "script_version": 2,
   "city_geometry_sync": {
-    "private_source_commit": "80cb26e1a4c5332371c60d7901991a0615d72aa2",
+    "private_source_commit": "c7a6dcaf096537d15f14f764bbd52668f3725336",
     "paths": [
       ".github/scripts/verify_live_sync.py",
       ".github/workflows/civita-city-browser.yml",
@@ -92,7 +92,7 @@
       "web/town.js",
       "web/world.js"
     ],
-    "verification": "MAYOR-141/142 merged private-first: actual v1/v2 images reviewed and rejected for RTL scrolling, garden overlay and ivy-obstructed cutaway. Revision3 fixes these, adds photographed Alemanni north facade and source-classified restaurant/well handling, retains concurrent terrain shading and rooted tufts. Geometry, source, protected room and export gates pass; desktop/mobile matrix WebGL review pending before main release.",
+    "verification": "MAYOR-141/142 private-first merged city. Revision3 mobile job143891393001 (run47000472912) passed7 actual full-page WebGL captures with full viewport, grounded garden, warm room, restored exterior ivy and moving tour. Actual images exposed a portrait piazza composition defect; revision4 centers the complete measured San Donato frontage and gates initial QA on final writer placement. Source/geometry/protected-room/export checks pass. Final desktop/mobile images and main release pending.",
     "garden_source": {
       "source_id": "way/692742596",
       "version": 1,
