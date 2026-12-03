@@ -373,9 +373,20 @@ function buildSanDonato(THREE,layer,data,surfaceHeightAt){
   const central=i===1,w=central?2.2:1.45,h=central?4.05:3.05,y=.68;
   const frame=arch(THREE,g,stone,wood,w,h,x,y,.54);frame.name='san-donato-portal-frame';
   named('san-donato-portal-lintel',stone,w+.76,.24,.24,x,y+h+.48,.60);
+  // Distinguish the historic double-leaf timber doors from plain solid fills.
+  const panel=new THREE.MeshStandardMaterial({color:0x79573d,roughness:.91});
+  for(const side of [-1,1]){
+   named('san-donato-door-leaf-panel',panel,w*.36,h*.30,.025,x+side*w*.24,y+h*.24,.60);
+   named('san-donato-door-leaf-panel',panel,w*.36,h*.25,.025,x+side*w*.24,y+h*.57,.60);
+  }
+  named('san-donato-door-leaf-join',dark,.045,h-w/2-.12,.025,x,y+(h-w/2-.12)/2,.62);
+  named('san-donato-portal-cap',trim,w+.68,.09,.18,x,y+h+.67,.61);
   if(!central){
    const ring=new THREE.Mesh(new THREE.TorusGeometry(.62,.13,10,32),stone);ring.position.set(x,L*.77,.60);ring.name='san-donato-side-oculus';g.add(ring);
    const pane=new THREE.Mesh(new THREE.CircleGeometry(.60,32),dark);pane.position.set(x,L*.77,.56);g.add(pane);
+   for(let j=0;j<6;j++){
+    const t=j*Math.PI/3,m=named('san-donato-oculus-tracery',trim,.044,.52,.025,x+Math.sin(t)*.26,L*.77+Math.cos(t)*.26,.625);m.rotation.z=-t;
+   }
   }
  }
  const wy=L+(H-L)*.48;
@@ -383,6 +394,11 @@ function buildSanDonato(THREE,layer,data,surfaceHeightAt){
  named('san-donato-upper-window',dark,1.04,1.65,.05,0,wy,.65);
  named('san-donato-window-mullion',trim,.055,1.65,.04,0,wy,.69);
  named('san-donato-window-transom',trim,1.04,.055,.04,0,wy,.69);
+ named('san-donato-upper-window-crown',stone,1.64,.16,.22,0,wy+1.12,.63);
+ named('san-donato-upper-window-sill',stone,1.62,.14,.23,0,wy-1.10,.63);
+ for(const sign of [-1,1]){
+  const dx=.78,dy=.36,m=named('san-donato-upper-window-pediment',stone,Math.hypot(dx,dy),.13,.19,sign*dx/2,wy+1.30,.64);m.rotation.z=-sign*Math.atan2(dy,dx);
+ }
  const cross=new THREE.Group();cross.position.set(0,peak+.5,.25);g.add(cross);box(THREE,cross,stone,.1,1,.1,0,0,0);box(THREE,cross,stone,.55,.1,.1,0,.14,0);
  // Preserve the existing partial approach. Do not extend stairs across
  // the 52 route corridors encountered by a speculative full-width stair.
@@ -403,15 +419,38 @@ function buildSanDonato(THREE,layer,data,surfaceHeightAt){
  return true;
 }
 
+// MAYOR-146: retain the surveyed tower shell and distinguish the historic
+// square plaza clock from the bell openings on the four major elevations.
+// The architectural features are original interpretive overlays, not scans.
+export function planBellTower(data){
+ const v=data.volumes.find(b=>b.id==='VT334_0000034072-003');if(!v)return null;
+ const walls=v.walls.map(([ox,oz],i)=>{const a=v.ring[i],b=v.ring[(i+1)%v.ring.length];return {a,b,ox,oz,i,len:Math.hypot(b[0]-a[0],b[1]-a[1])};}).filter(w=>w.len>3);
+ if(walls.length!==4||v.eave_y-v.base_y<19)return null;
+ const clockWall=walls.reduce((best,w)=>w.ox*(-.95)+w.oz*.25>best.ox*(-.95)+best.oz*.25?w:best);
+ return {sourceVolume:v.id,base:v.base_y,eave:v.eave_y,walls,clockEdge:clockWall.i,interpretive:true};
+}
 function buildBellTower(THREE,layer,data){
- const v=data.volumes.find(b=>b.id.endsWith('-003')&&b.edifice.endsWith('034072'));
- if(!v)return false;
- const stone=new THREE.MeshStandardMaterial({color:0x8d8676,roughness:.95}),dark=new THREE.MeshStandardMaterial({color:0x0f1113,roughness:.6}),face=new THREE.MeshStandardMaterial({color:0xd8d0bf,roughness:.8});
- for(const wall of v.walls.map((_,i)=>{const a=v.ring[i],b=v.ring[(i+1)%v.ring.length];return {a,b,len:Math.hypot(b[0]-a[0],b[1]-a[1]),ox:v.walls[i][0],oz:v.walls[i][1]};}).filter(w=>w.len>3)){
-  const g=wallFrame(THREE,layer,wall,v.eave_y-6.6,'civita-bell-chamber');
-  arch(THREE,g,stone,dark,1.7,4.6,0,0,.1);
-  box(THREE,g,stone,wall.len+.3,.22,.3,0,-.5,.08);
-  const dial=new THREE.Mesh(new THREE.CircleGeometry(.8,24),face);dial.position.set(0,-2.6,.14);g.add(dial);
+ const p=planBellTower(data);if(!p)return false;
+ const stone=new THREE.MeshStandardMaterial({color:0x9d876a,roughness:.96}),dark=new THREE.MeshStandardMaterial({color:0x18191a,roughness:.9}),face=new THREE.MeshStandardMaterial({color:0xc1a18a,roughness:.93}),metal=new THREE.MeshStandardMaterial({color:0x35302a,roughness:.85});
+ const root=new THREE.Group();root.name='civita-san-donato-bell-tower';root.userData={sourceVolume:p.sourceVolume,clockEdge:p.clockEdge,interpretive:true,surveyShellUnchanged:true,clockIsDecorative:true,sourceUrl:'https://commons.wikimedia.org/wiki/File:Civita_di_bagnoregio,_san_donato,_esterno_00.jpg'};layer.add(root);
+ for(const wall of p.walls){
+  const g=wallFrame(THREE,root,wall,p.eave,'civita-bell-chamber');
+  const part=(name,mat,w,h,d,x,y,z)=>{const m=box(THREE,g,mat,w,h,d,x,y,z);m.name=name;return m;};
+  const a=arch(THREE,g,stone,dark,1.65,3.8,0,-5.1,.14);a.name='bell-tower-upper-arch';
+  // The solid survey wall remains; this is an inset-looking visual treatment.
+  for(const x of [-.45,0,.45])part('bell-tower-upper-grille',metal,.045,2.75,.06,x,-3.70,.20);
+  for(const y of [-4.45,-3.65,-2.85])part('bell-tower-upper-grille',metal,1.55,.045,.06,0,y,.20);
+  const bell=new THREE.Mesh(new THREE.CylinderGeometry(.26,.49,.68,16),metal);bell.position.set(0,-3.25,.21);bell.name='bell-tower-bell-study';g.add(bell);
+  part('bell-tower-eave-cornice',stone,wall.len-.08,.20,.30,0,-.11,.09);
+  part('bell-tower-stringcourse',stone,wall.len-.08,.20,.26,0,-14.55,.08);
+  const slit=arch(THREE,g,stone,dark,.65,2.5,0,-13.6,.12);slit.name='bell-tower-lower-slit';
+  if(wall.i===p.clockEdge){
+   part('bell-tower-clock-surround',stone,2.35,2.35,.18,0,-8.45,.13);
+   part('bell-tower-clock-square',face,2.03,2.03,.06,0,-8.45,.245);
+   // Twelve small markers and decorative hands, not a claimed live clock.
+   for(let i=0;i<12;i++){const t=i*Math.PI/6,m=part('bell-tower-clock-marker',metal,.055,.125,.04,Math.sin(t)*.78,-8.45+Math.cos(t)*.78,.29);m.rotation.z=-t;}
+   for(const [t,len] of [[-Math.PI/3,.54],[Math.PI/5,.75]]){const m=part('bell-tower-clock-hand',metal,.065,len,.055,Math.sin(t)*len/2,-8.45+Math.cos(t)*len/2,.32);m.rotation.z=-t;}
+  }
  }
  return true;
 }

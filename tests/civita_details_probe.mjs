@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,wallGroundNode,doorPlanterSupport,arch,stairTerrainBacking,firstStairTop,planSanDonatoFront} from '../web/civita-details.js';
+import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,wallGroundNode,doorPlanterSupport,arch,stairTerrainBacking,firstStairTop,planSanDonatoFront,planBellTower} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -354,4 +354,21 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  }
  assert.ok(n>0&&min>=p.maxFacadeProjection+.35,'front clearance '+min);
  console.log('CIVITA-SAN-DONATO-THREE-VOLUME-FRONT-OK',JSON.stringify({width:p.width,centralWidth:p.centralWidth,maxDeviation:p.maxDeviation,minRouteCenterline:min,samples:n}));
+ }
+
+ // MAYOR-146: actual surveyed tower, four elevations but only one clock.
+ {
+ const p=planBellTower(data),g=d.layer.getObjectByName('civita-san-donato-bell-tower');
+ assert.ok(p&&g);assert.equal(p.sourceVolume,'VT334_0000034072-003');assert.equal(p.walls.length,4);
+ assert.equal(p.clockEdge,2);assert.equal(g.userData.surveyShellUnchanged,true);assert.equal(g.userData.clockIsDecorative,true);
+ assert.equal(planBellTower({volumes:[]}),null);
+ const counts={};g.traverse(o=>{counts[o.name]=(counts[o.name]||0)+1;assert.ok(o.position.toArray().every(Number.isFinite));});
+ for(const [name,count] of [['civita-bell-chamber',4],['bell-tower-upper-arch',4],['bell-tower-lower-slit',4],['bell-tower-eave-cornice',4],['bell-tower-clock-square',1],['bell-tower-clock-hand',2],['bell-tower-clock-marker',12]])assert.equal(counts[name],count,name);
+ assert.equal(g.children.filter(o=>o.getObjectByName('bell-tower-clock-square')).length,1);
+ const church=d.layer.getObjectByName('civita-san-donato-facade');
+ for(const [name,count] of [['san-donato-door-leaf-panel',12],['san-donato-door-leaf-join',3],['san-donato-oculus-tracery',12],['san-donato-upper-window-pediment',2]])assert.equal(church.children.filter(o=>o.name===name).length,count,name);
+ for(const o of church.children.filter(o=>/door-leaf|oculus-tracery|window-pediment|portal-cap|window-crown|window-sill/.test(o.name))){
+   o.geometry.computeBoundingBox();assert.ok(o.position.z+o.geometry.boundingBox.max.z<=.80,'within existing facade envelope: '+o.name);
+ }
+ console.log('CIVITA-PIAZZA-LANDMARK-DETAIL-OK',JSON.stringify({tower:p.sourceVolume,clockEdge:p.clockEdge,majorFaces:p.walls.length,ornamentMeshes:29}));
  }
