@@ -39,11 +39,11 @@ export function resolveRoof(volume){
 }
 
 class Batch{
- constructor(){this.p=[];this.n=[];this.uv=[];this.c=[];this.tint=[1,1,1];}
+ constructor(){this.p=[];this.n=[];this.uv=[];this.c=[];this.styles=[];this.style=0;this.tint=[1,1,1];}
  tri(a,b,c,ua,ub,uc){
   const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
   let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;
-  this.p.push(...a,...b,...c);this.n.push(nx,ny,nz,nx,ny,nz,nx,ny,nz);this.uv.push(...ua,...ub,...uc);this.c.push(...this.tint,...this.tint,...this.tint);
+  this.p.push(...a,...b,...c);this.n.push(nx,ny,nz,nx,ny,nz,nx,ny,nz);this.uv.push(...ua,...ub,...uc);this.c.push(...this.tint,...this.tint,...this.tint);this.styles.push(this.style,this.style,this.style);
  }
  quad(a,b,c,d,ua,ub,uc,ud){this.tri(a,b,c,ua,ub,uc);this.tri(a,c,d,ua,uc,ud);}
  geometry(THREE){
@@ -52,6 +52,7 @@ class Batch{
   g.setAttribute('normal',new THREE.Float32BufferAttribute(this.n,3));
   g.setAttribute('uv',new THREE.Float32BufferAttribute(this.uv,2));
   g.setAttribute('color',new THREE.Float32BufferAttribute(this.c,3));
+  g.setAttribute('masonryStyle',new THREE.Float32BufferAttribute(this.styles,1));
   return g;
  }
 }
@@ -152,6 +153,7 @@ function addWalls(batch,v,roof,floor=null,facade=null){
  let run=0;
  for(let i=0;i<ring.length;i++){
   const a=ring[i],b=ring[(i+1)%ring.length],o=v.walls[i];
+  batch.style=facade?.styleForEdge?.(i)??0;
   const holes=facade?.plans.filter(p=>p.edge===i);
   if(holes?.length){addFacadeWall(facade.THREE,batch,facade.reveals,a,b,o,roof,v.eave_y,base,uvBase,run,holes);run+=Math.hypot(b[0]-a[0],b[1]-a[1]);continue;}
   const pts=[a];
@@ -608,9 +610,20 @@ function tintFor(walls,roofs,v){
 }
 
 /* Plaster remains, rain marks and darkening, at the scale of a whole front: what keeps walls from looking tiled. */
-export function weatheredWall(material){
+// The walking guide (pp. 3, 6) distinguishes squared tight-jointed tufa from irregular rebuilt walls,
+// and surviving stucco on Renaissance palazzi. Only the known north facade is assigned the plaster
+// study; ordinary central/northern selections are illustrative, not dating or finish surveys.
+export function masonryStyleForEdge(v,edge){
+ if(v.id===ALEMANNI_FACADE_REFERENCE.volumeId)return edge===ALEMANNI_FACADE_REFERENCE.edge?2:0;
+ if(!streetRowEligible(v)||v.id===PRIEST_FRONT_STUDY.volumeId)return 0;
+ const x=v.ring.reduce((n,p)=>n+p[0],0)/v.ring.length,z=v.ring.reduce((n,p)=>n+p[1],0)/v.ring.length;
+ if(x< -48||x>95||z< -112||z>57)return 0;
+ return (v.seed>>>0)%3!==0?1:0;
+}
+export function weatheredWall(material,{districtStudy=false}={}){
  material.onBeforeCompile=shader=>{
   shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWallPos;').replace('#include <fog_vertex>','#include <fog_vertex>\nvWallPos=(modelMatrix*vec4(transformed,1.0)).xyz;');
+  if(districtStudy)shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float masonryStyle;\nvarying float vMasonryStyle;\nvarying vec2 vMasonryUv;').replace('#include <fog_vertex>','#include <fog_vertex>\nvMasonryStyle=masonryStyle; vMasonryUv=uv;');
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
 varying vec3 vWallPos;
 float wHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -625,7 +638,33 @@ float wNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix
  diffuseColor.rgb*=1.0-smoothstep(.62,.9,streak)*.3;
  diffuseColor.rgb*=.86+wNoise(q*.11+3.0)*.28;
 }`);
+  if(districtStudy){
+   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vMasonryStyle;\nvarying vec2 vMasonryUv;').replace('#include <color_fragment>',`#include <color_fragment>
+   if(vMasonryStyle>.5 && vMasonryStyle<1.5){
+    // Metre-scaled original masonry pattern. Stagger rows; keep thin joints rather than the broad rubble mortar.
+    vec2 metres=vMasonryUv*3.6;
+    float row=floor(metres.y/.27); float stagger=mod(row,2.0)*.5;
+    vec2 p=vec2(metres.x/.46+stagger,metres.y/.27);
+    vec2 cell=floor(p);vec2 f=fract(p);
+    float edge=min(min(f.x,1.0-f.x)*.46,min(f.y,1.0-f.y)*.27);
+    float joint=1.0-smoothstep(.004,.014,edge);
+    float block=wHash(cell+vec2(row*.17,17.0));
+    float grit=wNoise(metres*23.0);
+    vec3 tufa=vec3(.43,.32,.205)*(.86+block*.32+grit*.10);
+    vec3 mortar=vec3(.49,.43,.34);
+    diffuseColor.rgb=mix(diffuseColor.rgb,mix(tufa,mortar,joint),.84);
+   } else if(vMasonryStyle>1.5){
+    // Remnants are an original interpretive material study, not copied pixels or mapped patch outlines.
+    vec2 p=vMasonryUv*3.6;
+    float stuccoMask=wNoise(p*.47)*.72+wNoise(p*1.8+8.0)*.28;
+    float coverage=smoothstep(.33,.58,stuccoMask);
+    vec3 stucco=vec3(.57,.43,.29)*(.86+wNoise(p*12.0)*.23);
+    diffuseColor.rgb=mix(diffuseColor.rgb,stucco,coverage*.89);
+   }
+   `);
+  }
  };
+ material.customProgramCacheKey=()=>districtStudy?'civita-wall-district-masonry-v2':'civita-wall-original-v1';
  return material;
 }
 
@@ -769,6 +808,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const volumes=data.volumes.filter(v=>home?v.id!==home.volumeId:!overlapsSite(v,site));
  const homeVolume=home?data.volumes.find(v=>v.id===home.volumeId):null;
  const walls=new Batch(),roofs=new Batch(),trim=new Batch(),reveals=new Batch(),batter=new Batch(),batterRecords=[],openings=[],extras={chimneys:[],caps:[],pipes:[]};
+ const masonryRecords=[];
  const facadeCounts={volumes:0,windows:0,doors:0},streetRows={volumes:0,aligned:0,added:0,interpretive:true};
  const support={volumes:0,lowered:0,samples:0,missing:0,maxLowering:0,missingCentre:0,incompleteVolumes:[]};
  const supportVolume=v=>{
@@ -816,7 +856,9 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   }
   const plans=village?planFacadeRecesses(v,roof,volumeOpenings,.22,occluded):[];
   if(plans.length){facadeCounts.volumes++;for(const p of plans)facadeCounts[p.opening.kind==='window'?'windows':'doors']++;}
-  addWalls(walls,v,roof,null,plans.length?{THREE,plans,reveals}:null);addRoof(THREE,roofs,v,roof);
+  const styleForEdge=edge=>masonryStyleForEdge(v,edge);
+  for(let edge=0;edge<v.ring.length;edge++){const style=styleForEdge(edge);if(style){const a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length];masonryRecords.push({volumeId:v.id,edge,style,lengthM:Math.hypot(b[0]-a[0],b[1]-a[1])});}}
+  addWalls(walls,v,roof,null,{THREE,plans,reveals,styleForEdge});addRoof(THREE,roofs,v,roof);
   openings.push(...volumeOpenings);
  }
  const texture=(canvas,repeat)=>{
@@ -825,7 +867,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  };
  const wallMat=weatheredWall(new THREE.MeshStandardMaterial({color:0xffffff,map:texture(stoneCanvas(drawTufa),1),roughness:.96,side:THREE.DoubleSide,vertexColors:true}));
  const roofMat=new THREE.MeshStandardMaterial({color:0xffffff,map:texture(stoneCanvas(drawTiles),1),roughness:.88,side:THREE.DoubleSide,vertexColors:true});
- const streetWallMat=weatheredWall(new THREE.MeshStandardMaterial({color:0xffffff,map:texture(stoneCanvas(drawStreetTufa),1),roughness:.96,side:THREE.DoubleSide,vertexColors:true}));
+ const streetWallMat=weatheredWall(new THREE.MeshStandardMaterial({color:0xffffff,map:texture(stoneCanvas(drawStreetTufa),1),roughness:.96,side:THREE.DoubleSide,vertexColors:true}),{districtStudy:true});
  const wallMesh=new THREE.Mesh(walls.geometry(THREE),streetWallMat);wallMesh.name='civita-building-walls';wallMesh.castShadow=true;wallMesh.receiveShadow=true;
  const roofMesh=new THREE.Mesh(roofs.geometry(THREE),roofMat);roofMesh.name='civita-building-roofs';roofMesh.castShadow=true;roofMesh.receiveShadow=true;
  layer.add(wallMesh,roofMesh);
@@ -944,7 +986,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   for(const m of homeShells)m.castShadow=!active;
  };
  layer.userData={source:data.source.attribution,buildingCount:volumes.length,windows:windows.length,doors:doors.length,
-  heightsMeasured:true,roofsAndOpeningsInterpretive:true,streetRowStudy:streetRows,streetMaterialStudy:{interpretive:true,stoneTexture:'procedural street tufa',timberColors:'stable position hash',protectedHomeUnchanged:true},facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support,
+  heightsMeasured:true,roofsAndOpeningsInterpretive:true,masonryStudy:{interpretive:true,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',records:masonryRecords,volumeCount:new Set(masonryRecords.map(r=>r.volumeId)).size},streetRowStudy:streetRows,streetMaterialStudy:{interpretive:true,stoneTexture:'procedural street tufa',timberColors:'stable position hash',protectedHomeUnchanged:true},facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support,
   priestBatterStudy:{sourceUrl:PRIEST_FRONT_STUDY.sourceUrl,identityVerified:false,interpretive:true,segments:batterRecords,linearM:batterRecords.reduce((n,s)=>n+s.end-s.start,0)},priestFrontStudy:{...PRIEST_FRONT_STUDY,installed:windows.filter(o=>o.facadeStudy==='priest-house-candidate').length},landmarkFacades:palace?[{...ALEMANNI_FACADE_REFERENCE,windows:palace.openings.filter(o=>o.kind==='window').length,doors:2}]:[]};
  parent.add(layer);
  return {layer,homeLayer,litGlass,doors,windows,cutHome,wallMap:wallMat.map,counts:{volumes:volumes.length+(homeVolume?1:0),windows:windows.length+homeCounts.windows.length,doors:doors.length+homeCounts.doors.length,recessedFacades:facadeCounts.volumes,recessedWindows:facadeCounts.windows,recessedDoors:facadeCounts.doors}};
