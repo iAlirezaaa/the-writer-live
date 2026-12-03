@@ -656,15 +656,15 @@ float wNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix
    } else if(vMasonryStyle>1.5){
     // Remnants are an original interpretive material study, not copied pixels or mapped patch outlines.
     vec2 p=vMasonryUv*3.6;
-    float patch=wNoise(p*.47)*.72+wNoise(p*1.8+8.0)*.28;
-    float coverage=smoothstep(.33,.58,patch);
+    float stuccoMask=wNoise(p*.47)*.72+wNoise(p*1.8+8.0)*.28;
+    float coverage=smoothstep(.33,.58,stuccoMask);
     vec3 stucco=vec3(.57,.43,.29)*(.86+wNoise(p*12.0)*.23);
     diffuseColor.rgb=mix(diffuseColor.rgb,stucco,coverage*.89);
    }
    `);
   }
  };
- material.customProgramCacheKey=()=>districtStudy?'civita-wall-district-masonry-v1':'civita-wall-original-v1';
+ material.customProgramCacheKey=()=>districtStudy?'civita-wall-district-masonry-v2':'civita-wall-original-v1';
  return material;
 }
 
