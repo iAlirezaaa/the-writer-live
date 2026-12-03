@@ -171,7 +171,19 @@ async function sourceCensus(){
     const start=await state();
     await page.waitForFunction(s=>{const q=window.__civitaQA();return q.tour?.active&&q.tour.progress>s.progress+.002&&Math.hypot(...q.camera.map((v,i)=>v-s.camera[i]))>.2;},{progress:start.tour.progress,camera:start.camera},{timeout:60000});
     const moved=await state();
-    if(withImage)await capture('tour-'+id);
+    if(withImage){
+     // Reproducible physical position, not an arbitrary animation frame.
+     for(const d of [1,12,30]){
+     assert.equal(await page.evaluate(d=>window.__civitaQAControl.seekTourDistance(d),d),true);
+     const q=await capture('tour-'+id+'-'+d+'m');
+     assert.ok(Math.abs(q.tour.distance-d)<1e-7,'Fixed street-tour distance');
+     const p=q.tour.pose;
+     assert.ok(p&&Math.abs(q.camera[0]-p.x)<.01&&Math.abs(q.camera[2]-p.z)<.01);
+     assert.ok(Math.abs(q.camera[1]-(p.groundY+1.65-3))<.01,'Tour eye is not displaced by orbit controls');
+     assert.ok(Math.abs(q.target[1]-q.camera[1]-4*p.aimGrade)<.01,'Rendered camera follows bounded grade aim');
+     assert.ok(Math.abs(p.aimGrade)<=.45,'Avoid ceiling-directed pitch');
+     }
+    }
     await page.locator('#stop-city-tour').click();
     await page.waitForFunction(()=>!window.__civitaQA().tour.active);
     assert.equal(await page.locator('#stop-city-tour').isVisible(),false,'Stop control hides after tour');
