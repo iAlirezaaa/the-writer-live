@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {validateCivitaGardens,loadCivitaGardens,planCivitaGardens,buildCivitaGardens,gardenPlantSupport,gardenClearance} from '../web/civita-gardens.js';
-import {decodeDem,createTerrainSurfaceSampler} from '../web/civita-measured-terrain.js';
+import {decodeDem,createTerrainSurfaceSampler,terrainGeometry,terrainInnerHole} from '../web/civita-measured-terrain.js';
 const file=n=>new URL('../web/data/'+n,import.meta.url),data=JSON.parse(readFileSync(file('civita-dbt.json'))),source=JSON.parse(readFileSync(file('civita-gardens.json'))),walks=JSON.parse(readFileSync(file('civita-walks.json')));
 const sourceText=readFileSync(file('civita-gardens.json'),'utf8');assert.ok(!/"(?:user|uid)"\s*:/.test(sourceText),'no contributor personal metadata');
 assert.equal(validateCivitaGardens(source),source);
@@ -13,19 +13,19 @@ assert.equal(await loadCivitaGardens(async()=>({ok:true,json:async()=>({})})),nu
 assert.deepEqual(await loadCivitaGardens(async()=>({ok:true,json:async()=>source})),source);
 assert.equal(planCivitaGardens(null,data,walks,()=>0),null);
 const grid=g=>{const b=readFileSync(file(g.file));return decodeDem(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),g,data.dem.encoding);};
-const heightAt=createTerrainSurfaceSampler(grid(data.dem.inner),grid(data.dem.outer));
+const inner=grid(data.dem.inner),outer=grid(data.dem.outer),heightAt=createTerrainSurfaceSampler(inner,outer);
 const hash=o=>createHash('sha256').update(JSON.stringify(o)).digest('hex'),before=hash([data,walks,source]);
 const plan=planCivitaGardens(source,data,walks,heightAt);
-assert.ok(plan.areaM2>100&&plan.areaM2<130);assert.ok(plan.ground.length*.25>60);assert.ok(plan.plants.length>15&&plan.plants.length<200);
+assert.ok(plan.areaM2>100&&plan.areaM2<130);assert.ok(plan.plants.length>40&&plan.plants.length<150);
 const clear=gardenClearance(data,walks);
-assert.ok(plan.tufts.length>0&&plan.tufts.length<700,'bounded rooted groundcover');
+assert.ok(plan.tufts.length>0&&plan.tufts.length<700,'bounded rooted grass retained from MAYOR-142');
 for(const t of plan.tufts){
  assert.ok(clear(t.x,t.z,.11)&&Number.isFinite(t.height)&&t.height>.1&&t.height<.32);
  const h=[heightAt(t.x,t.z),...Array.from({length:8},(_,i)=>heightAt(t.x+.07*Math.cos(i*Math.PI/4),t.z+.07*Math.sin(i*Math.PI/4)))];
  assert.ok(h.every(Number.isFinite));assert.ok(Math.abs(t.y-(Math.min(...h)-.012))<1e-9);
- assert.ok(plan.plants.every(p=>Math.hypot(p.x-t.x,p.z-t.z)>=p.r+.13-1e-9));
+ assert.ok(plan.plants.every(p=>Math.hypot(p.x-t.x,p.z-t.z)>=p.r+.13-1e-9),'tufts respect the revised shrub distribution');
 }
-for(const p of plan.plants){assert.ok(gardenPlantSupport(p.x,p.z,p.r,plan.ring,heightAt,clear));assert.ok(p.support.max-p.support.min<=p.r*.9+1e-9);assert.equal(p.y,heightAt(p.x,p.z));}
+for(const p of plan.plants){assert.ok(gardenPlantSupport(p.x,p.z,p.r,plan.ring,heightAt,clear));assert.ok(p.support.max-p.support.min<=p.r*1.5+1e-9);assert.equal(p.y,heightAt(p.x,p.z));assert.ok(p.h<.7,'low shrubs preserve the view');}
 const square=[[-2,-2],[2,-2],[2,2],[-2,2],[-2,-2]];
 assert.ok(gardenPlantSupport(0,0,.2,square,(x,z)=>x*.2,()=>true));
 assert.equal(gardenPlantSupport(0,0,.2,square,()=>NaN,()=>true),null);
@@ -37,17 +37,57 @@ const buildingClear=gardenClearance({volumes:[{ring:square}]},{routes:[]});asser
 const pathClear=gardenClearance({volumes:[]},{routes:[{points:[[-5,0,1],[5,0,1]]}]});assert.equal(pathClear(0,1.1,.2),false);assert.equal(pathClear(0,1.3,.2),true);
 const text=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8'),THREE=await import('data:text/javascript;base64,'+Buffer.from(text).toString('base64'));
 const parent=new THREE.Group(),built=buildCivitaGardens(THREE,parent,source,data,walks,heightAt);assert.equal(buildCivitaGardens(THREE,parent,null,data,walks,heightAt),null);
-const ground=built.layer.getObjectByName('civita-garden-groundcover'),p=ground.geometry.attributes.position;
-let groundTriangles=0,worstGroundDifference=0;
-for(let i=0;i<p.count;i+=3){
- let x=0,y=0,z=0;for(let j=0;j<3;j++){x+=p.getX(i+j)/3;y+=p.getY(i+j)/3;z+=p.getZ(i+j)/3;}
- worstGroundDifference=Math.max(worstGroundDifference,Math.abs(y-heightAt(x,z)-.018));assert.ok(Math.abs(y-heightAt(x,z)-.018)<.0041,'groundcover follows actual rendered terrain within 4mm');groundTriangles++;
+assert.equal(built.layer.getObjectByName('civita-garden-groundcover'),undefined,'no opaque replacement terrain or fake terrace');
+assert.equal(built.counts.groundcoverM2,0);assert.equal(built.layer.userData.groundcoverPolicy,'retain-source-terrain');
+// Compare plant supports to the real indexed mesh triangles, independently of
+// the height sampler used for placement. Keep the exact inner/outer cutout and
+// overlap; filter only distant triangle indices to make the probe inexpensive.
+const terrain=[];
+for(const [g,hole,dy] of [[inner,null,0],[outer,terrainInnerHole(inner),-.05]]){
+ const geometry=terrainGeometry(THREE,g,hole),pos=geometry.attributes.position,indices=[];
+ const index=geometry.index.array,[minX,minZ,maxX,maxZ]=plan.bounds;
+ for(let i=0;i<index.length;i+=3){
+  const tri=[index[i],index[i+1],index[i+2]],xs=tri.map(k=>pos.getX(k)),zs=tri.map(k=>pos.getZ(k));
+  if(Math.max(...xs)<minX||Math.min(...xs)>maxX||Math.max(...zs)<minZ||Math.min(...zs)>maxZ)continue;
+  indices.push(...tri);
+ }
+ geometry.setIndex(indices);const mesh=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial());mesh.position.y=dy;mesh.updateMatrixWorld(true);terrain.push(mesh);
 }
-const groundHeights=Array.from(p.array).filter((_,i)=>i%3===1);assert.ok(Math.max(...groundHeights)-Math.min(...groundHeights)>5,'original terrain relief retained');
+const ray=new THREE.Raycaster(),down=new THREE.Vector3(0,-1,0);let supportRaycasts=0,worstSupportDifference=0;
+const actualHeight=(x,z)=>{ray.set(new THREE.Vector3(x,100,z),down);const hit=ray.intersectObjects(terrain)[0];assert.ok(hit,'plant footprint has actual rendered terrain');supportRaycasts++;return hit.point.y;};
+for(const p of plan.plants){
+ for(const radius of [0,.5,1])for(let i=0;i<(radius?12:1);i++){
+  const x=p.x+Math.cos(i*Math.PI/6)*p.r*radius,z=p.z+Math.sin(i*Math.PI/6)*p.r*radius,d=Math.abs(actualHeight(x,z)-heightAt(x,z));
+  worstSupportDifference=Math.max(worstSupportDifference,d);assert.ok(d<1e-5,'support matches the actual mesh, including overlap');
+ }
+}
+const stems=built.layer.getObjectByName('civita-garden-stems'),matrix=new THREE.Matrix4(),root=new THREE.Vector3();
+for(let i=0;i<stems.count;i++){
+ stems.getMatrixAt(i,matrix);root.set(0,-.5,0).applyMatrix4(matrix);const penetration=actualHeight(root.x,root.z)-root.y;
+ assert.ok(penetration>0&&penetration<.05,'actual rendered stem is rooted in the original surface');
+}
+const blades=built.layer.getObjectByName('civita-garden-rooted-groundcover');
+assert.equal(blades.count,plan.tufts.length*3);assert.equal(built.counts.groundcoverBlades,blades.count);
+let bladeRootContacts=0,maxBladePenetration=0;
+const bp=blades.geometry.attributes.position;
+for(let i=0;i<blades.count;i++){
+ blades.getMatrixAt(i,matrix);
+ for(let j=0;j<bp.count;j++)if(bp.getY(j)<-.49){
+  root.fromBufferAttribute(bp,j).applyMatrix4(matrix);const penetration=actualHeight(root.x,root.z)-root.y;
+  assert.ok(penetration>0&&penetration<.13,'every rendered blade base vertex enters the real terrain');
+  assert.ok(clear(root.x,root.z,0),'blade root clears source buildings/routes');
+  maxBladePenetration=Math.max(maxBladePenetration,penetration);bladeRootContacts++;
+ }
+ root.set(0,.5,0).applyMatrix4(matrix);
+ assert.ok(root.y>actualHeight(root.x,root.z)+.01,'blade tip remains visible above the terrain');
+}
+const plantHeights=plan.plants.map(p=>p.y),terrainReliefM=Math.max(...plantHeights)-Math.min(...plantHeights);assert.ok(terrainReliefM>5,'planting retains the sloping terrain');
+const quadrants=[0,0,0,0];for(const p of plan.plants)quadrants[(p.x>plan.center.x?1:0)+(p.z>plan.center.z?2:0)]++;
+assert.ok(quadrants.every(n=>n>=5),'planting is distributed through the source polygon');
 let instances=0,instanceDisposals=0,geometryDisposals=0,materialDisposals=0;const gs=new Set(),ms=new Set();
 built.layer.traverse(o=>{if(o.isInstancedMesh){instances+=o.count;assert.ok(o.frustumCulled&&o.boundingSphere?.radius>0);o.addEventListener('dispose',()=>instanceDisposals++);}if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);});
 for(const g of gs)g.addEventListener('dispose',()=>geometryDisposals++);for(const m of ms)m.addEventListener('dispose',()=>materialDisposals++);
-assert.equal(built.counts.groundcoverBlades,plan.tufts.length*3);
 assert.ok(instances<2700);built.dispose();assert.equal(parent.children.length,0);assert.equal(instanceDisposals,4);assert.equal(geometryDisposals,gs.size);assert.equal(materialDisposals,ms.size);
 assert.equal(hash([data,walks,source]),before,'source terrain/buildings/routes are immutable');
-console.log('CIVITA-GARDENS-OK',JSON.stringify({...built.counts,groundTriangles,worstGroundDifference,instances,center:plan.center,terrainReliefM:Math.max(...groundHeights)-Math.min(...groundHeights),disposal:{instances:instanceDisposals,geometries:geometryDisposals,materials:materialDisposals}}));
+for(const mesh of terrain){mesh.geometry.dispose();mesh.material.dispose();}
+console.log('CIVITA-GARDENS-OK',JSON.stringify({...built.counts,supportRaycasts,worstSupportDifference,bladeRootContacts,maxBladePenetration,instances,quadrants,center:plan.center,terrainReliefM,disposal:{instances:instanceDisposals,geometries:geometryDisposals,materials:materialDisposals}}));

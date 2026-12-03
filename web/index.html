@@ -22,7 +22,7 @@
   </script>
   <link rel="stylesheet" href="/web/style.css?v=20261109-three-mind-layers-v1">
   <link rel="stylesheet" href="/web/book.css?v=reader-20261109-graph-v1">
-  <link rel="stylesheet" href="./web/observer.css?v=observatory-20261203-mayor141-v1">
+  <link rel="stylesheet" href="./web/observer.css?v=observatory-20261203-mayor141-v3">
   <script type="importmap">
   {
     "imports": {
@@ -52,7 +52,7 @@
       <button id="city-day-tour" type="button" aria-pressed="false" title="پیش‌نمایش روشنایی شهر، مستقل از ساعت واقعی">نمای روز</button>
     </div>
 
-    <p class="hud-thought" id="thought"><span id="thought-text">—</span> <span class="time" id="thought-time"></span></p>
+    <p class="hud-thought" id="thought" hidden><span id="thought-text"></span> <span class="time" id="thought-time"></span></p>
 
     <div class="hud-hint" id="hud-hint" hidden>
       <p>صحنه را بکشید تا بگردید. روی هر چیزی بزنید تا بدانید چیست.</p>
@@ -75,6 +75,7 @@
         <button data-view="town">شهر — نمای نزدیک</button>
         <button id="writer-block-map-view" type="button" data-view="civita" aria-pressed="false">شهر و پل از بالا</button>
         <button data-view="piazza">میدان سان دوناتو</button>
+        <button data-view="palazzo">کاخ آلمانی</button>
         <button data-view="gate">دروازهٔ شهر</button>
         <button data-view="bridge">پل</button>
         <button data-view="cliffs">صخره‌ها و دره</button>
@@ -336,6 +337,6 @@
 
   <div class="toast" id="toast" hidden></div>
   <div class="drop-overlay" id="drop-overlay" hidden><div>فایل را رها کنید تا به جهان داستانی اضافه شود</div></div>
-  <script type="module" src="/web/world.js?v=city-world-20261203-mayor141-v2"></script>
+  <script type="module" src="/web/world.js?v=city-world-20261203-mayor141-v3"></script>
 </body>
 </html>

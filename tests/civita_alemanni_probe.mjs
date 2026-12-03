@@ -1,0 +1,91 @@
+/* MAYOR-141: the photographed three-tier palace is a real, closed, recessed facade.
+ * Raycast the built survey mesh, including the enlarged round portal; retain all
+ * other openings and all roof vertices from the pre-landmark renderer. */
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {ALEMANNI_FACADE_REFERENCE,buildCivitaBuildings,planOpenings,planAlemanniFacade} from '../web/civita-buildings.js';
+import {decodeDem,createHeightSampler,createTerrainSurfaceSampler} from '../web/civita-measured-terrain.js';
+
+const THREE=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8')).toString('base64'));
+const read=n=>readFileSync(new URL('../web/data/'+n,import.meta.url));
+const data=JSON.parse(read('civita-dbt.json')),walks=JSON.parse(read('civita-walks.json'));
+const grid=g=>{const b=read(g.file);return decodeDem(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),g,data.dem.encoding);};
+const inner=grid(data.dem.inner),outer=grid(data.dem.outer),heightAt=createHeightSampler(inner,outer),surfaceHeightAt=createTerrainSurfaceSampler(inner,outer);
+const hash=x=>createHash('sha256').update(x).digest('hex');
+const volume=data.volumes.find(v=>v.id===ALEMANNI_FACADE_REFERENCE.volumeId),profile=planAlemanniFacade(volume,heightAt);
+assert.ok(profile);
+const {a,b,len,yaw}=profile,sx=Math.sin(yaw),sz=Math.cos(yaw);
+const onFront=o=>Math.abs((o.x-a[0])*(b[1]-a[1])-(o.z-a[1])*(b[0]-a[0]))/len<1e-6&&Math.cos(o.yaw-yaw)>.999;
+
+// This digest was captured before the palace change: neither a neighboring wing
+// nor another wall may shift when the random front is replaced.
+const unchangedOpenings=data.volumes.map(v=>[v.id,planOpenings(v,heightAt).filter(o=>v.id!==volume.id||!onFront(o))]);
+assert.equal(hash(JSON.stringify(unchangedOpenings)),'5aa2b4ae293f4a55a88e2e7399e0b81a75adeb4b1e820cf891f65a78754d3587','all unrelated openings, including the lower wing and protected house, remain identical');
+assert.equal(planAlemanniFacade(data.volumes.find(v=>v.id==='VT334_0000036776-301'),heightAt),null,'the neighboring lower volume is not relabeled or restyled');
+assert.deepEqual(planOpenings(volume,heightAt),planOpenings(volume,heightAt),'facade is deterministic');
+const measured=()=>JSON.stringify(data.volumes.map(v=>[v.id,v.ring,v.base_y,v.eave_y,v.height_m,v.roof,v.walls]));
+const measuredBefore=measured();
+const model=buildCivitaBuildings(THREE,new THREE.Group(),data,heightAt,{home:{volumeId:'VT334_0000036750-253',facade:{a:[0,0],ox:0,oz:1}},passages:walks.passages||[],surfaceHeightAt});
+assert.equal(measured(),measuredBefore,'survey geometry and roof specification remain unchanged');
+const roofPositions=model.layer.getObjectByName('civita-building-roofs').geometry.getAttribute('position').array;
+assert.equal(hash(new Uint8Array(roofPositions.buffer,roofPositions.byteOffset,roofPositions.byteLength)),'417681a017edf70e0f8a3cf9fee897158a374178446aff55df8a8c613b3de1e1','actual roof vertices remain byte-identical');
+
+model.layer.updateMatrixWorld(true);
+const openings=[...model.windows,...model.doors].filter(o=>o.facadeLandmark==='palazzo-alemanni');
+const principal=openings.filter(o=>o.facadeTier==='principal'),attic=openings.filter(o=>o.facadeTier==='attic');
+const doors=openings.filter(o=>o.kind==='door'),portal=doors.find(o=>o.arched);
+assert.equal(principal.length,7);assert.equal(attic.length,7);
+assert.equal(openings.filter(o=>o.facadeTier==='ground'&&o.kind==='window').length,6);
+assert.equal(doors.length,2);assert.equal(openings.length,22);
+assert.equal(portal.facadeAxis,4);assert.equal(doors.find(o=>!o.arched).facadeAxis,2);
+assert.ok(Math.abs(portal.w/1.12-portal.h/2.2)<1e-12,'the enlarged arch and its leaf scale uniformly');
+assert.ok(principal.every(o=>o.h>2*attic[0].h&&o.w>1.5*attic[0].w),'principal windows have a visibly larger hierarchy');
+assert.equal(new Set(principal.map(o=>o.y)).size,1,'principal sill line is continuous across the elevation');
+assert.deepEqual(principal.map(o=>o.facadeAxis),[1,2,3,4,5,6,7]);
+assert.ok(openings.every(o=>onFront(o)&&o.recessDepth===.22&&o.facadeSourceVolumeId===volume.id),'all authored openings are real recesses on the measured north facade');
+
+const walls=model.layer.getObjectByName('civita-building-walls'),reveals=model.layer.getObjectByName('civita-facade-reveals');
+const leaves=['civita-window-panes','civita-window-panes-lit','civita-window-inner-shutters','civita-door-leaves','civita-door-arched-leaves'].map(n=>model.layer.children.find(o=>o.name===n));
+const ray=new THREE.Raycaster(),inward=new THREE.Vector3(-sx,0,-sz);
+const setRay=(o,side,y)=>{ray.set(new THREE.Vector3(o.x+sx*.65+sz*side,y,o.z+sz*.65-sx*side),inward);ray.near=0;ray.far=1.1;};
+let apertureRays=0,leafRays=0,revealRays=0;
+for(const o of openings){
+ for(const level of [.15,.48,.77,.94]){
+  const y=o.y+o.h*level,r=o.w/2,spring=o.y+o.h-r;
+  const half=o.arched&&y>spring?Math.sqrt(Math.max(0,r*r-(y-spring)**2)):r;
+  for(const side of [-.72,0,.72].map(f=>f*half)){
+   setRay(o,side,y);
+   assert.equal(ray.intersectObject(walls,false).filter(q=>Math.abs(q.distance-.65)<.003).length,0,'the aperture must cut the actual wall: '+JSON.stringify({axis:o.facadeAxis,tier:o.facadeTier,side,level}));apertureRays++;
+   const leaf=ray.intersectObjects(leaves,false)[0],expected=.65+.22-(o.kind==='door'&&!o.arched?.06:.035);
+   assert.ok(leaf&&Math.abs(leaf.distance-expected)<.003,'the complete opening, including arch shoulders, must be closed by its inset leaf');leafRays++;
+  }
+ }
+ ray.set(new THREE.Vector3(o.x-sx*.11,o.y+o.h*.4,o.z-sz*.11),new THREE.Vector3(sz,0,-sx));ray.near=0;ray.far=o.w/2+.02;
+ const reveal=ray.intersectObject(reveals,false)[0];
+ assert.ok(reveal&&Math.abs(reveal.distance-o.w/2)<.003,'every opening has a stone jamb return');revealRays++;
+}
+// The arch has masonry over its curved shoulders, rather than a rectangular void.
+for(const side of [-1,1]){
+ setRay(portal,side*portal.w*.45,portal.y+portal.h-.04);
+ assert.ok(ray.intersectObject(walls,false).some(q=>Math.abs(q.distance-.65)<.003),'masonry remains above the curved arch shoulder');
+}
+// A nonexistent fourth floor must not survive as a second row of random holes.
+for(const o of principal){
+ setRay(o,0,volume.base_y+4.55);
+ assert.ok(ray.intersectObject(walls,false).some(q=>Math.abs(q.distance-.65)<.003),'solid wall separates the ground openings from the principal floor');
+}
+
+const stonework=model.layer.getObjectByName('civita-alemanni-stonework');
+assert.ok(stonework&&stonework.isInstancedMesh&&stonework.count===10);
+assert.equal(stonework.userData.metricDetailsInterpretive,true);
+assert.equal(stonework.userData.sourceUrl,ALEMANNI_FACADE_REFERENCE.sourceUrl);
+let courseRays=0;
+for(const c of profile.courses)for(const t of [.06,.24,.43,.64,.87]){
+ const x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;
+ setRay({x,z},0,c.y+c.h/2);
+ const hit=ray.intersectObject(stonework,false)[0];
+ assert.ok(hit&&Math.abs(hit.distance-(.65-c.out))<.006,'the sill course and cornice project continuously along the frontage');courseRays++;
+}
+assert.equal(model.homeLayer.getObjectByName('civita-recessed-timber-frames').count,0,'protected writer-home facade keeps its separate contract');
+console.log('CIVITA-ALEMANNI-OK',JSON.stringify({volumeId:volume.id,tiers:3,principalWindows:principal.length,atticWindows:attic.length,groundWindows:6,doors:doors.length,apertureRays,leafRays,revealRays,courseRays,unchangedOtherOpenings:true,unchangedRoofVertices:true}));

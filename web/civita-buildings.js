@@ -3,11 +3,24 @@
  * INTERPRETIVE (not in any open source): roof form, where each opening falls, stone and tile finish.
  * Interpretive parts are generated from each volume's stable seed, so they never change between loads, and
  * follow documented practice: tufa blocks, stone-framed small windows, low clay-tile roofs.
+ * Alemanni's north elevation follows the cited photograph's visible pattern; its metric detailing is interpretive.
  */
 const FLOOR_H=3.05, WINDOW_W=.92, WINDOW_H=1.42, DOOR_W=1.12, DOOR_H=2.2, WALL_TILE=3.6;
 // Stone tones seen on Civita's fronts: honey tufa, grey-brown, warm ochre, weathered dark.
 const WALL_TINTS=[[1.06,.98,.84],[.92,.9,.86],[1.1,.94,.74],[.82,.76,.68],[1.0,.92,.8],[.96,.86,.72]];
 const ROOF_TINTS=[[1.08,.96,.86],[.94,.9,.86],[1.16,.94,.76],[.84,.8,.76]];
+
+/* MAYOR-141. The OSM name is aligned to this measured volume, not used to reshape it.
+ * Pro Loco's north-elevation photograph establishes three tiers, seven principal
+ * windows, seven attic windows, and the two entrance positions. No photo pixels
+ * are included as textures. Sizes, spacing, frame profiles and depth are interpretive. */
+export const ALEMANNI_FACADE_REFERENCE=Object.freeze({
+ volumeId:'VT334_0000036776-300',edge:1,name:'Palazzo Alemanni',
+ sourceUrl:'https://www.prolocobagnoregio.it/2022/02/15/palazzo-alemanni-mazzocchi/',
+ photographUrl:'https://www.prolocobagnoregio.it/wp-content/uploads/2022/02/palazzo-alemanni-720x380.jpg',
+ identityMatch:'Aligned OSM named place inside survey footprint; geometric inference',
+ observedTiers:3,principalWindows:7,atticWindows:7,metricDetailsInterpretive:true,
+});
 
 function rng(seed){let s=seed>>>0||1;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
 
@@ -193,6 +206,41 @@ function addPassagePieces(THREE,batch,cut,base,top){
  }
 }
 
+export function planAlemanniFacade(v,heightAt){
+ if(v.id!==ALEMANNI_FACADE_REFERENCE.volumeId)return null;
+ const edge=ALEMANNI_FACADE_REFERENCE.edge,a=v.ring[edge],b=v.ring[edge+1],[ox,oz]=v.walls[edge];
+ const len=Math.hypot(b[0]-a[0],b[1]-a[1]),yaw=Math.atan2(ox,oz),h=v.eave_y-v.base_y;
+ const principalSill=v.base_y+h*.465,openings=[];
+ const window=(pose,tier,y,w,wh,frame)=>openings.push({...pose,kind:'window',facadeTier:tier,y,w,h:wh,
+  shutter:false,closed:false,small:tier==='attic',lit:false,...frame});
+ for(let axis=1;axis<=7;axis++){
+  // Left-to-right as seen from Piazza San Donato. These proportions are a visual
+  // interpretation of the oblique photo, not photogrammetry or surveyed openings.
+  const t=.125+(axis-1)*.134,x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;
+  const sampled=heightAt(x+ox,z+oz),ground=Math.max(v.base_y,Number.isFinite(sampled)?sampled:v.base_y);
+  const pose={x,z,yaw,facadeLandmark:'palazzo-alemanni',facadeAxis:axis,facadeSourceEdge:edge};
+  window(pose,'principal',principalSill,len*.038,h*.19,{frameWidth:.30,frameLintel:.28,frameSill:.16,frameDepth:.24});
+  window(pose,'attic',v.base_y+h*.87,len*.021,h*.06,{frameWidth:.16,frameLintel:.15,frameSill:.10,frameDepth:.16});
+  if(axis===4){
+   // Scale the shared round-arch geometry uniformly, preserving a semicircular
+   // head in the wall opening, stone frame and recessed timber leaf alike.
+   const w=1.95;openings.push({...pose,kind:'door',facadeTier:'ground',y:ground,w,h:w*DOOR_H/DOOR_W,arched:true});
+  }else if(axis===2){
+   openings.push({...pose,kind:'door',facadeTier:'ground',y:ground,w:1.10,h:2.45,arched:false});
+   window(pose,'ground',ground+3.10,.72,.76,{frameWidth:.16,frameLintel:.15,frameSill:.10,frameDepth:.16});
+  }else if(axis===7){
+   window(pose,'ground',ground+2.70,.78,.94,{frameWidth:.18,frameLintel:.17,frameSill:.10,frameDepth:.17});
+  }else{
+   window(pose,'ground',Math.max(v.base_y+h*.105,ground+1.10),len*.036,h*.16,{frameWidth:.27,frameLintel:.25,frameSill:.14,frameDepth:.22});
+  }
+ }
+ return {edge,a,b,len,yaw,openings,courses:[
+  {kind:'principal-sill',y:principalSill-.20,h:.16,out:.22},
+  {kind:'cornice-lower',y:v.eave_y-.49,h:.18,out:.24},
+  {kind:'cornice-upper',y:v.eave_y-.31,h:.16,out:.36},
+ ]};
+}
+
 /* Openings for one volume: only on free walls, only above ground, one row per floor. */
 export function planOpenings(v,heightAt){
  if(v.height_m>20)return [];   // the bell tower gets its own openings in civita-details.js
@@ -230,7 +278,12 @@ export function planOpenings(v,heightAt){
    }
   }
  }
- return out;
+ const palace=planAlemanniFacade(v,heightAt);
+ if(!palace)return out;
+ // Keep the original RNG consumption on the complete volume before substituting
+ // this one elevation; every other wall and every other building stays identical.
+ const {a,b,len,yaw}=palace;
+ return out.filter(o=>Math.abs((o.x-a[0])*(b[1]-a[1])-(o.z-a[1])*(b[0]-a[0]))/len>1e-6||Math.cos(o.yaw-yaw)<.999).concat(palace.openings);
 }
 
 function stoneCanvas(draw,w=1024,h=1024){
@@ -403,7 +456,8 @@ function addRoofDetail(roofs,trim,v,roof,extras){
     roofs.quad(A,B,C,D,[u0,0],[u1,0],[u1,.26],[u0,.26]);
    }
    const heights=segments.flatMap(({hp,hq})=>[hp,hq]);
-   if(Math.max(...heights)-Math.min(...heights)<.05&&len>2){
+   const palaceFront=v.id===ALEMANNI_FACADE_REFERENCE.volumeId&&i===ALEMANNI_FACADE_REFERENCE.edge;
+   if(Math.max(...heights)-Math.min(...heights)<.05&&len>2&&!palaceFront){
    const band=(y,h,out)=>{const P=[a[0]+ox*out,y,a[1]+oz*out],Q=[b[0]+ox*out,y,b[1]+oz*out],R=[b[0]+ox*out,y+h,b[1]+oz*out],S=[a[0]+ox*out,y+h,a[1]+oz*out];trim.quad(P,Q,R,S,[0,0],[1,0],[1,1],[0,1]);trim.quad([a[0],y+h,a[1]],[b[0],y+h,b[1]],R,S,[0,0],[1,0],[1,1],[0,1]);trim.quad([a[0],y,a[1]],[b[0],y,b[1]],Q,P,[0,0],[1,0],[1,1],[0,1]);};
    band(v.eave_y-.34,.3,.14);
    if(big)for(let f=1;f*FLOOR_H<v.height_m-2;f++)band(v.base_y+f*FLOOR_H+.08,.14,.07);
@@ -525,6 +579,8 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const closed=windows.filter(o=>o.closed),clear=windows.filter(o=>!o.closed);
  const recess=(o,normal)=>o.recessDepth?-o.recessDepth+normal:normal;
  const pane=o=>at(o,recess(o,.015),o.h/2,0,[o.w+(o.recessDepth ? .012 : 0),o.h+(o.recessDepth ? .012 : 0),.04]);
+ const doorW=o=>o.w??DOOR_W,doorH=o=>o.h??DOOR_H;
+ const archScale=o=>[doorW(o)/DOOR_W,doorH(o)/DOOR_H,1];
  // Plain square doors have a lintel; the rest take a round stone arch and an arched leaf.
  const square=doors.filter(o=>!o.arched),arched=doors.filter(o=>o.arched);
  const R=DOOR_W/2,spring=DOOR_H-R;
@@ -538,16 +594,16 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   instanced(THREE,one,wood,clear.map(o=>at(o,recess(o,.04),o.h/2,0,[.05,o.h,.03])),'civita-window-mullions'),
   instanced(THREE,one,wood,clear.map(o=>at(o,recess(o,.04),o.h*.62,0,[o.w,.05,.03])),'civita-window-transoms'),
   instanced(THREE,one,wood,closed.map(o=>at(o,recess(o,.04),o.h/2,0,[.03,o.h,.02])),'civita-window-shutter-joins'),
-  instanced(THREE,one,stone,windows.map(o=>at(o,.07,o.h+.11,0,[o.w+.5,.22,.16])),'civita-window-lintels'),
-  instanced(THREE,one,stone,windows.map(o=>at(o,.09,-.06,0,[o.w+.56,.12,.22])),'civita-window-sills'),
-  instanced(THREE,one,stone,windows.flatMap(o=>[-1,1].map(s=>at(o,.06,o.h/2,s*(o.w/2+.12),[.24,o.h,.14]))),'civita-window-jambs'),
+  instanced(THREE,one,stone,windows.map(o=>at(o,o.frameDepth?o.frameDepth/2-.01:.07,o.h+(o.frameLintel??.22)/2,0,[o.w+2*(o.frameWidth??.25),o.frameLintel??.22,o.frameDepth??.16])),'civita-window-lintels'),
+  instanced(THREE,one,stone,windows.map(o=>at(o,o.frameDepth?o.frameDepth/2+.02:.09,-(o.frameSill??.12)/2,0,[o.w+2*(o.frameWidth!=null?o.frameWidth+.05:.28),o.frameSill??.12,o.frameDepth!=null?o.frameDepth+.08:.22])),'civita-window-sills'),
+  instanced(THREE,one,stone,windows.flatMap(o=>[-1,1].map(s=>at(o,o.frameDepth?o.frameDepth/2-.01:.06,o.h/2,s*(o.w/2+(o.frameWidth??.24)/2),[o.frameWidth??.24,o.h,o.frameDepth??.14]))),'civita-window-jambs'),
   instanced(THREE,one,shutter,windows.filter(o=>o.shutter).flatMap(o=>[-1,1].map(s=>at(o,.1,o.h/2,s*(o.w*.82+.2),[o.w/2,o.h,.04]))),'civita-window-shutters'),
-  instanced(THREE,one,door,square.map(o=>at(o,recess(o,.03),DOOR_H/2,0,[DOOR_W,DOOR_H,.06])),'civita-door-leaves'),
-  instanced(THREE,one,stone,square.map(o=>at(o,.07,DOOR_H+.15,0,[DOOR_W+.6,.3,.2])),'civita-door-lintels'),
-  instanced(THREE,one,stone,square.flatMap(o=>[-1,1].map(s=>at(o,.06,DOOR_H/2,s*(DOOR_W/2+.13),[.26,DOOR_H,.18]))),'civita-door-jambs'),
-  instanced(THREE,new THREE.ShapeGeometry(leafShape,10),door,arched.map(o=>at(o,o.recessDepth ? -o.recessDepth+.035 : .05,0)),'civita-door-arched-leaves'),
-  instanced(THREE,frameGeo,stone,arched.map(o=>at(o,-.01,0)),'civita-door-arches'),
-  instanced(THREE,one,stone,doors.map(o=>at(o,.26,.05,0,[DOOR_W+.5,.16,.5])),'civita-door-steps'),
+  instanced(THREE,one,door,square.map(o=>at(o,recess(o,.03),doorH(o)/2,0,[doorW(o),doorH(o),.06])),'civita-door-leaves'),
+  instanced(THREE,one,stone,square.map(o=>at(o,.07,doorH(o)+.15,0,[doorW(o)+.6,.3,.2])),'civita-door-lintels'),
+  instanced(THREE,one,stone,square.flatMap(o=>[-1,1].map(s=>at(o,.06,doorH(o)/2,s*(doorW(o)/2+.13),[.26,doorH(o),.18]))),'civita-door-jambs'),
+  instanced(THREE,new THREE.ShapeGeometry(leafShape,10),door,arched.map(o=>at(o,o.recessDepth ? -o.recessDepth+.035 : .05,0,0,archScale(o))),'civita-door-arched-leaves'),
+  instanced(THREE,frameGeo,stone,arched.map(o=>at(o,-.01,0,0,archScale(o))),'civita-door-arches'),
+  instanced(THREE,one,stone,doors.map(o=>at(o,.26,.05,0,[doorW(o)+.5*(o.arched?doorW(o)/DOOR_W:1),.16,.5])),'civita-door-steps'),
   instanced(THREE,one,new THREE.MeshStandardMaterial({color:0x8c7654,roughness:.96}),ex.chimneys,'civita-chimneys'),
   instanced(THREE,one,new THREE.MeshStandardMaterial({color:0x8b5a40,roughness:.9}),ex.caps,'civita-chimney-caps'),
   instanced(THREE,new THREE.CylinderGeometry(.05,.05,1,6),new THREE.MeshStandardMaterial({color:0x5c4a3e,roughness:.7,metalness:.2}),ex.pipes,'civita-downpipes'),
@@ -561,7 +617,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   ...[.035,o.h-.035].map(y=>at(o,-o.recessDepth+.055,y,0,[o.w,.07,.10]))
  ]);
  const shutterBoards=insetClosed.flatMap(o=>[-.3,-.1,.1,.3].map(f=>at(o,-o.recessDepth+.038,o.h/2,o.w*f,[.014,o.h-.04,.012])));
- const doorBoards=doors.filter(o=>o.recessDepth).flatMap(o=>[-.36,-.18,0,.18,.36].map(x=>at(o,-o.recessDepth+.064,o.arched?.8:DOOR_H/2,x,[.014,o.arched?1.52:DOOR_H-.10,.01])));
+ const doorBoards=doors.filter(o=>o.recessDepth).flatMap(o=>[-.36,-.18,0,.18,.36].map(x=>at(o,-o.recessDepth+.064,o.arched?.8*doorH(o)/DOOR_H:doorH(o)/2,x*doorW(o)/DOOR_W,[.014,o.arched?1.52*doorH(o)/DOOR_H:doorH(o)-.10,.01])));
  const iron=new THREE.MeshStandardMaterial({color:0x393b35,roughness:.72,metalness:.35});
  const hardware=insetClosed.flatMap(o=>[.23,o.h-.23].flatMap(y=>[-1,1].map(sign=>at(o,-o.recessDepth+.05,y,sign*o.w*.23,[o.w*.35,.035,.025]))));
  target.add(instanced(THREE,one,innerTimber,frameParts,'civita-recessed-timber-frames'),instanced(THREE,one,innerTimber,shutterBoards,'civita-recessed-shutter-boards'),instanced(THREE,one,innerTimber,doorBoards,'civita-recessed-door-boards'),instanced(THREE,one,iron,hardware,'civita-recessed-shutter-hardware'));
@@ -569,6 +625,17 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  return {windows,doors};
  };
  const {windows,doors}=dress(layer,openings,extras,trim);
+ const palaceVolume=volumes.find(v=>v.id===ALEMANNI_FACADE_REFERENCE.volumeId);
+ const palace=palaceVolume?planAlemanniFacade(palaceVolume,heightAt):null;
+ if(palace){
+  const {a,b,len,yaw,courses}=palace,sx=Math.sin(yaw),sz=Math.cos(yaw);
+  const coursesAndCaps=courses.map(c=>({x:(a[0]+b[0])/2+sx*c.out/2,y:c.y+c.h/2,z:(a[1]+b[1])/2+sz*c.out/2,yaw,scale:[len,c.h,c.out]}));
+  for(const o of palace.openings.filter(o=>o.facadeTier==='principal'))coursesAndCaps.push({x:o.x+sx*.16,y:o.y+o.h+o.frameLintel+.05,z:o.z+sz*.16,yaw,scale:[o.w+2*o.frameWidth+.22,.10,.34]});
+  const stonework=instanced(THREE,new THREE.BoxGeometry(1,1,1),stone,coursesAndCaps,'civita-alemanni-stonework');
+  stonework.castShadow=true;
+  stonework.userData={...ALEMANNI_FACADE_REFERENCE,courses,principalWindowCaps:7,interpretive:true};
+  layer.add(stonework);
+ }
  if(homeLayer){
   // The chimney over the fireplace is added with the house; a second, random one would sit in the cut part.
   const own=dress(homeLayer,homeOpenings,{chimneys:[],caps:[],pipes:homeExtras.pipes},homeTrim);homeCounts=own;
@@ -583,7 +650,8 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   for(const m of homeShells)m.castShadow=!active;
  };
  layer.userData={source:data.source.attribution,buildingCount:volumes.length,windows:windows.length,doors:doors.length,
-  heightsMeasured:true,roofsAndOpeningsInterpretive:true,facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support};
+  heightsMeasured:true,roofsAndOpeningsInterpretive:true,facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support,
+  landmarkFacades:palace?[{...ALEMANNI_FACADE_REFERENCE,windows:palace.openings.filter(o=>o.kind==='window').length,doors:2}]:[]};
  parent.add(layer);
  return {layer,homeLayer,litGlass,doors,windows,cutHome,wallMap:wallMat.map,counts:{volumes:volumes.length+(homeVolume?1:0),windows:windows.length+homeCounts.windows.length,doors:doors.length+homeCounts.doors.length,recessedFacades:facadeCounts.volumes,recessedWindows:facadeCounts.windows,recessedDoors:facadeCounts.doors}};
 }

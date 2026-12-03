@@ -1,9 +1,9 @@
 /* MAYOR-141: OSM garden outline + unmodified Lazio rendered terrain.
- * Cultivated ground cover, plant shapes, colours and spacing are interpretive.
+ * Low plant shapes, colours and spacing are interpretive.
  * No new path, terrace, pergola, fence, species or measured planting claim.
  */
 import {geoToCivita} from './civita-geo.mjs?v=mayor139';
-const CELL=.5,LIFT=.018;
+const PLANT_SPACING=.95,MAX_SUPPORT_RELIEF=1.5;
 const inside=(x,z,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;};
 const distance=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);};
 const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
@@ -55,28 +55,25 @@ export function gardenPlantSupport(x,z,r,ring,heightAt,clear){
  }
  if(!clear(x,z,r))return null;
  const min=Math.min(...samples),max=Math.max(...samples);
- if(max-min>r*.9)return null; // Reject steep support; do not flatten the DEM.
+ // Small rooted shrubs can follow a sloping bed. Reject support with more
+ // relief than a continuous ~37 degree slope across the crown's diameter;
+ // the mesh remains upright and its stem enters the original ground.
+ if(max-min>r*MAX_SUPPORT_RELIEF)return null;
  return {y:samples[0],min,max,samples:samples.length};
 }
 export function planCivitaGardens(source,data,walks,heightAt){
  if(!source)return null;validateCivitaGardens(source);
  const [dx,dz]=walks?.osm_offset||[0,0],ring=source.feature.coordinates.map(([lon,lat])=>{const p=geoToCivita(lat,lon);return [p.x+dx,p.z+dz];});
- const bounds=[Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))],clear=gardenClearance(data,walks),ground=[],plants=[],tufts=[];
- let rejectedGround=0,rejectedPlants=0,seed=141;
+ const bounds=[Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))],clear=gardenClearance(data,walks),plants=[],tufts=[];
+ let rejectedPlants=0,seed=141;
  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
- for(let ix=Math.floor(bounds[0]/CELL);ix<Math.ceil(bounds[2]/CELL);ix++)for(let iz=Math.floor(bounds[1]/CELL);iz<Math.ceil(bounds[3]/CELL);iz++){
-  const x=ix*CELL,z=iz*CELL,probes=[];
-  for(const u of [0,.5,1])for(const v of [0,.5,1])probes.push([x+u*CELL,z+v*CELL]);
-  if(probes.some(p=>!inside(...p,ring)||!clear(...p,0))){rejectedGround++;continue;}
-  const heights=probes.map(p=>heightAt(...p));if(heights.some(h=>!Number.isFinite(h))){rejectedGround++;continue;}
-  ground.push({x,z,heights:heights.map(y=>y+LIFT)});
- }
- for(let x=Math.ceil(bounds[0]/.8)*.8;x<bounds[2];x+=.8)for(let z=Math.ceil(bounds[1]/.8)*.8;z<bounds[3];z+=.8){
-  const px=x+(rand()-.5)*.32,pz=z+(rand()-.5)*.32,r=.17+rand()*.11,h=.2+rand()*.21,tone=rand(),flower=rand()<.38,yaw=rand()*Math.PI*2;
+ for(let x=Math.ceil(bounds[0]/PLANT_SPACING)*PLANT_SPACING;x<bounds[2];x+=PLANT_SPACING)for(let z=Math.ceil(bounds[1]/PLANT_SPACING)*PLANT_SPACING;z<bounds[3];z+=PLANT_SPACING){
+  const px=x+(rand()-.5)*.42,pz=z+(rand()-.5)*.42,r=.22+rand()*.14,h=.28+rand()*.25,tone=rand(),flower=rand()<.3,yaw=rand()*Math.PI*2;
   const support=gardenPlantSupport(px,pz,r,ring,heightAt,clear);
   if(!support){rejectedPlants++;continue;}
-  plants.push({x:px,z:pz,y:support.y,r,h,tone,flower,yaw,support});
+  plants.push({x:px,z:pz,y:support.y,r,h:Math.max(h,support.max-support.y+.23),tone,flower,yaw,support});
  }
+ // MAYOR-142 reconciliation: retain the rooted tufts alongside the 85 shrubs.
  // Smaller rooted groundcover on sloped ground, not a new terrace or species.
  // The entire conservative .11m envelope must remain inside the source and
  // clear of buildings/routes; only the small root footprint bears on the DEM.
@@ -91,45 +88,16 @@ export function planCivitaGardens(source,data,walks,heightAt){
   tufts.push({x:px,z:pz,y:base,height:top-base,tone,yaw});
  }
  const center=[ring.slice(0,-1).reduce((n,p)=>n+p[0],0)/(ring.length-1),ring.slice(0,-1).reduce((n,p)=>n+p[1],0)/(ring.length-1)];
- return {ring,bounds,ground,plants,tufts,rejectedGround,rejectedPlants,areaM2:area(ring),center:{x:center[0],z:center[1],y:heightAt(...center)},sourceId:'way/'+source.feature.source_id,sourceVersion:source.feature.version,interpretivePlanting:true};
+ return {ring,bounds,plants,tufts,rejectedPlants,areaM2:area(ring),center:{x:center[0],z:center[1],y:heightAt(...center)},sourceId:'way/'+source.feature.source_id,sourceVersion:source.feature.version,interpretivePlanting:true};
 }
 export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
  const plan=planCivitaGardens(source,data,walks,heightAt);if(!plan)return null;
  const layer=new THREE.Group();layer.name='civita-giardino-del-poeta';
- layer.userData={sourceId:plan.sourceId,version:plan.sourceVersion,sourceURL:source.source.feature_url,license:'ODbL-1.0',terrainSource:'Regione Lazio DBGT 2014, CC BY 4.0',outlineMapped:true,plantingInterpretive:true,physicalCollider:false};
- const positions=[],colours=[];let groundAreaM2=0,omittedGroundTriangles=0;
- const emit=(a,b,c,depth=0)=>{
-  const midpoint=(p,q)=>{const x=(p[0]+q[0])/2,z=(p[2]+q[2])/2;return [x,heightAt(x,z)+LIFT,z];};
-  const ab=midpoint(a,b),bc=midpoint(b,c),ca=midpoint(c,a),x=(a[0]+b[0]+c[0])/3,z=(a[2]+b[2]+c[2])/3;
-  const delta=Math.max(Math.abs(ab[1]-(a[1]+b[1])/2),Math.abs(bc[1]-(b[1]+c[1])/2),Math.abs(ca[1]-(c[1]+a[1])/2),Math.abs(heightAt(x,z)+LIFT-(a[1]+b[1]+c[1])/3));
-  // The inner/outer DEM overlap can form a crease or a discontinuity. Resolve
-  // it against the actual visible sampler; never bridge it with a flat patch.
-  if(!Number.isFinite(delta)){omittedGroundTriangles++;return;}
-  if(delta>.004){if(depth>=4){omittedGroundTriangles++;return;}emit(a,ab,ca,depth+1);emit(ab,b,bc,depth+1);emit(ca,bc,c,depth+1);emit(ab,bc,ca,depth+1);return;}
-  groundAreaM2+=Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))/2;
-  for(const p of [a,b,c]){const [x,,z]=p,t=.5+.5*Math.sin(x*1.31+Math.sin(z*1.7))*Math.sin(z*1.11);positions.push(...p);colours.push(.075+t*.06,.105+t*.07,.035+t*.025);}
- };
- for(const cell of plan.ground)for(let i=0;i<2;i++)for(let j=0;j<2;j++){
-  const a=i*3+j,b=(i+1)*3+j,c=i*3+j+1,d=(i+1)*3+j+1;
-  const p=k=>[cell.x+Math.floor(k/3)*CELL/2,cell.heights[k],cell.z+(k%3)*CELL/2];
-  emit(p(a),p(c),p(b));emit(p(b),p(c),p(d));
- }
- const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(colours,3));geo.computeVertexNormals();
- const groundMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
- // Continuous world-space micro-colour reduces the artificial flat green patch.
- // Does not smooth or modify the actual DEM geometry.
- groundMaterial.onBeforeCompile=shader=>{
-  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vGardenXZ;').replace('#include <fog_vertex>','#include <fog_vertex>\nvGardenXZ=position.xz;');
-  shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
- varying vec2 vGardenXZ;
- float gardenHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
- float gardenNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(gardenHash(i),gardenHash(i+vec2(1,0)),f.x),mix(gardenHash(i+vec2(0,1)),gardenHash(i+vec2(1,1)),f.x),f.y);}`)
-  .replace('#include <color_fragment>',`#include <color_fragment>
- float patch=gardenNoise(vGardenXZ*2.7),grain=gardenNoise(vGardenXZ*28.0);
- diffuseColor.rgb*=.72+patch*.55+grain*.16;
- diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.087,.048),smoothstep(.71,.88,patch)*.48);`);
- };
- const ground=new THREE.Mesh(geo,groundMaterial);ground.name='civita-garden-groundcover';ground.receiveShadow=true;layer.add(ground);
+ layer.userData={sourceId:plan.sourceId,version:plan.sourceVersion,sourceURL:source.source.feature_url,license:'ODbL-1.0',terrainSource:'Regione Lazio DBGT 2014, CC BY 4.0',outlineMapped:true,plantingInterpretive:true,groundcoverPolicy:'retain-source-terrain',physicalCollider:false};
+ // Keep the original textured, smoothly shaded terrain visible. An opaque
+ // patch with independent flat normals looked like a raised terrace even
+ // though raycasts put it only 18–20 mm above the ground. The mapped outline
+ // bounds the planting; it is not evidence for a new surface or terrace.
  const foliage=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),stemMaterial=new THREE.MeshStandardMaterial({color:0x53633b,roughness:1}),flowerMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
  const m=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3(),c=new THREE.Color();
  const batch=(name,geometry,material,items,place)=>{
@@ -151,6 +119,6 @@ export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
   c.setRGB(.10+it.tone*.08,.19+it.tone*.12,.045+it.tone*.04);
  });
  parent.add(layer);
- const counts={gardenSources:1,gardenAreaM2:plan.areaM2,groundcoverM2:groundAreaM2,omittedGroundTriangles,lowPlants:plan.plants.length,flowerHeads:blooms.length,rootedTufts:plan.tufts.length,groundcoverBlades:blades.length,rejectedPlants:plan.rejectedPlants};
+ const counts={gardenSources:1,gardenAreaM2:plan.areaM2,groundcoverM2:0,groundcoverPolicy:'retain-source-terrain',lowPlants:plan.plants.length,flowerHeads:blooms.length,rootedTufts:plan.tufts.length,groundcoverBlades:blades.length,rejectedPlants:plan.rejectedPlants};
  return {layer,counts,plan,dispose(){parent.remove(layer);const geometries=new Set(),materials=new Set();layer.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)materials.add(m);});for(const g of geometries)g.dispose();for(const m of materials)m.dispose();}};
 }

@@ -2,7 +2,7 @@
  * and the crowd walks it without leaving it. Usage: node tests/civita_walks_probe.mjs
  */
 import assert from 'node:assert/strict';
-import {routeClearanceIndex,buildCivitaStreetFurnishing,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades,findStoopEntryStrip,ivyApertureIndex,sampleStoopApproach,sampleLateralStoopApproach,sampleStoopFreeSpace,sampleSteppedStoopApproach,sampleTurningStoopApproach} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,buildCivitaStreetFurnishing,isMappedWaterWell,cafeFootGround,planCafeTerrace,cafeCanopyRadius,cafeEaveRadius,fixtureGroundSpan,stoopGroundSupport,planStoopGrades,findStoopEntryStrip,ivyApertureIndex,sampleStoopApproach,sampleLateralStoopApproach,sampleStoopFreeSpace,sampleSteppedStoopApproach,sampleTurningStoopApproach} from '../web/civita-street-furnishing.js';
 import {buildCivitaDetails} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {readFileSync} from 'node:fs';
@@ -70,7 +70,28 @@ assert.ok(Math.abs(obstacleLateralRoom(0,0,3,[{x:2,z:0,r:.5}])-1.15)<1e-9);
 assert.equal(obstacleLateralRoom(0,0,3,[{x:.2,z:0,r:.5}]),0);
 const furnitureModel=buildCivitaBuildings(THREE,new THREE.Group(),data,heightAt,{home,passages:walks.passages||[]});
 const [odx,odz]=walks.osm_offset,aligned={...data,places:data.places.map(q=>({...q,x:q.x+odx,z:q.z+odz})),paths:data.paths.map(q=>({...q,points:q.points.map(v=>[v[0]+odx,v[1]+odz,...v.slice(2)])}))};
+const actualSourceBefore=JSON.stringify(aligned);
 const installed=buildCivitaStreetFurnishing(THREE,new THREE.Group(),aligned,heightAt,{doors:furnitureModel.doors,windows:furnitureModel.windows,passages:walks.passages||[],walkNetwork:adjusted.network,surfaceHeightAt,diagnoseFreeSpace:true});
+// F-120: a restaurant's name cannot create a well. Keep real source checks
+// separate from the synthetic geometry fixture used by the contact regressions.
+const restaurant=aligned.places.find(p=>p.id==='node/10000656998');
+assert.equal(restaurant.name,'il pozzo dei desideri');assert.equal(restaurant.kind,'restaurant');
+assert.equal(isMappedWaterWell(restaurant),false);
+assert.equal(isMappedWaterWell({name:'Pozzo antico'}),false);
+assert.equal(isMappedWaterWell({name:'Well cafe',kind:'cafe'}),false);
+assert.equal(isMappedWaterWell({tags:{amenity:'drinking_water'}}),false);
+assert.equal(isMappedWaterWell({kind:'water_well'}),true);
+assert.equal(isMappedWaterWell({tags:{man_made:'water_well'}}),true);
+assert.equal(installed.counts.well,false);assert.equal(installed.layer.getObjectByName('civita-well'),undefined);
+assert.ok(installed.terraces.some(t=>t.sourceId===restaurant.id),'the restaurant retains a supported cafe layout');
+assert.equal(JSON.stringify(aligned),actualSourceBefore,'source places and measured data stay unchanged');
+const syntheticWellHeight=(x,z)=>.12*x-.07*z;
+const wellFixture=buildCivitaStreetFurnishing(THREE,new THREE.Group(),{volumes:[],paths:[],places:[{
+ id:'fixture/explicit-water-well',name:'Synthetic geometry fixture',x:50,z:0,tags:{man_made:'water_well'}
+}]},syntheticWellHeight,{surfaceHeightAt:syntheticWellHeight});
+assert.equal(wellFixture.counts.well,true);
+assert.equal(wellFixture.layer.getObjectByName('civita-well').userData.sourceId,'fixture/explicit-water-well');
+console.log('CIVITA-WELL-SOURCE-GATE-OK',JSON.stringify({actualWell:installed.counts.well,restaurantSource:restaurant.id,syntheticWell:wellFixture.counts.well}));
 const routeClear=routeClearanceIndex(adjusted.network);
 const segments=adjusted.network.routes.flatMap(q=>q.points.slice(1).map((b,i)=>[q.points[i],b]));
 assert.ok(installed.terraces.length>0);
@@ -78,7 +99,7 @@ for(const t of installed.terraces){const footprintRadius=cafeCanopyRadius(t.x,t.
 assert.equal(installed.counts.parasols+installed.counts.unshadedTerraces,installed.terraces.length);
 const parasolMesh=installed.layer.getObjectByName('civita-parasols'),parasolMatrix=new THREE.Matrix4();
 assert.equal(parasolMesh.count,installed.counts.parasols);
-for(let i=0;i<parasolMesh.count;i++){parasolMesh.getMatrixAt(i,parasolMatrix);assert.ok(Math.abs(parasolMatrix.elements[5]-1)<1e-7,'canopy height and pole contact retained when radius shrinks');}assert.equal(installed.counts.well,true);
+for(let i=0;i<parasolMesh.count;i++){parasolMesh.getMatrixAt(i,parasolMatrix);assert.ok(Math.abs(parasolMatrix.elements[5]-1)<1e-7,'canopy height and pole contact retained when radius shrinks');}
 assert.equal(installed.counts.routeConflictObjects,0,'installed furniture leaves 0.55m route shoulder');
 for(const o of installed.obstacles){
  assert.ok(routeClear(o.x,o.z,o.r+.55),'object clears adjusted network');
@@ -181,7 +202,7 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  console.log('CIVITA-STOOP-SURFACE-OK',JSON.stringify({treads:mesh.count,covered,missing,buried,extended:installed.counts.stoopTreadsExtended}));
 }
 
-// MAYOR-112: separate sampled tread interference and verify actual well support.
+// MAYOR-112/F-120: actual tread interference, plus synthetic tagged well support.
 {
  const tread={x:0,z:0,y:1,yaw:0,sx:2,sy:.14,sz:.4};
  assert.equal(stoopGroundSupport(()=>2,tread).interference,'fully-buried');
@@ -191,11 +212,11 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  const categories=installed.counts.stoopInterference;
  assert.equal(Object.values(categories).reduce((a,b)=>a+b,0),installed.counts.stoops*3);
  assert.equal(categories.incomplete,installed.counts.stoopTreadsUnverified);
- const well=installed.layer.getObjectByName('civita-well');assert.ok(well);
- const support=fixtureGroundSpan(surfaceHeightAt,well.position.x,well.position.z,.9,.9);
+ const well=wellFixture.layer.getObjectByName('civita-well');assert.ok(well);
+ const support=fixtureGroundSpan(syntheticWellHeight,well.position.x,well.position.z,.9,.9);
  assert.equal(well.userData.renderedSupportVerified,Boolean(support));
  if(support){
-  installed.layer.updateMatrixWorld(true);
+  wellFixture.layer.updateMatrixWorld(true);
   const wall=new THREE.Box3().setFromObject(well.getObjectByName('civita-well-masonry'));
   assert.ok(Math.abs(wall.min.y-support.bottom)<1e-6);
   assert.ok(Math.abs(wall.max.y-support.top)<1e-6);
@@ -350,7 +371,7 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  }
  assert.equal(candidates,installed.counts.stoopEntryStripCandidates);
  console.log('CIVITA-STOOP-ENTRY-STRIPS-OK',JSON.stringify({checked:bad.length,candidates}));
- const well=installed.layer.getObjectByName('civita-well');
+ const well=wellFixture.layer.getObjectByName('civita-well');
  well.updateMatrixWorld(true);
  const arch=well.getObjectByName('civita-well-iron-arch'),pulley=well.getObjectByName('civita-well-pulley'),hanger=well.getObjectByName('civita-well-pulley-hanger');
  assert.ok(arch&&pulley&&hanger);
@@ -381,6 +402,31 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  for(let i=0;i<ivy.count;i++){ivy.getMatrixAt(i,m);m.decompose(v,q,s);assert.ok(!check(v.x,v.y,v.z,.15*s.x-1e-6),'ivy disk clears the modeled aperture');}
  console.log('CIVITA-IVY-APERTURES-OK',JSON.stringify({retained:ivy.count,excluded:installed.counts.ivyApertureExcluded}));
  }
+
+// MAYOR-141: opening the writer's existing cutaway hides only its own exterior
+// ivy. Every matrix and colour must return exactly when the house closes.
+{
+ const ivy=installed.layer.getObjectByName('civita-ivy'),ids=ivy.userData.sourceVolumeIds;
+ const sourceIds=new Set(data.volumes.map(v=>v.id));
+ assert.equal(ids.length,ivy.count);assert.ok(ids.every(id=>sourceIds.has(id)));
+ const own=ids.map((id,i)=>id===home.volumeId?i:-1).filter(i=>i>=0),ownSet=new Set(own);
+ assert.ok(own.length>0&&own.length<ivy.count,'actual writer volume has exterior ivy among other buildings');
+ const original=ivy.instanceMatrix.array.slice(),colours=ivy.instanceColor.array.slice(),count=ivy.count;
+ const other=[];installed.layer.traverse(o=>{if(o.isInstancedMesh&&o!==ivy)other.push({mesh:o,matrix:o.instanceMatrix.array.slice(),colour:o.instanceColor?.array.slice()});});
+ const unchangedOthers=()=>{for(const saved of other){assert.deepEqual(saved.mesh.instanceMatrix.array,saved.matrix);if(saved.colour)assert.deepEqual(saved.mesh.instanceColor.array,saved.colour);}assert.deepEqual(ivy.instanceColor.array,colours);assert.equal(ivy.count,count);assert.equal(installed.counts.ivy,count);};
+ for(let cycle=0;cycle<3;cycle++){
+  assert.equal(installed.setHomeCut(true,home),own.length);assert.equal(installed.counts.ivyHomeCutHidden,own.length);
+  for(let i=0;i<ivy.count;i++)for(let j=0;j<16;j++)assert.equal(ivy.instanceMatrix.array[i*16+j],ownSet.has(i)&&j<12?0:original[i*16+j],'only exact home-owned leaf matrices change');
+  const hidden=ivy.instanceMatrix.array.slice();assert.equal(installed.setHomeCut(true,home),own.length);assert.deepEqual(ivy.instanceMatrix.array,hidden,'repeated cut is idempotent');
+  unchangedOthers();assert.equal(installed.setHomeCut(false,home),0);
+  assert.deepEqual(new Uint8Array(ivy.instanceMatrix.array.buffer),new Uint8Array(original.buffer),'outdoor ivy restores byte-for-byte');unchangedOthers();
+ }
+ installed.setHomeCut(true,home);
+ assert.equal(installed.setHomeCut(true,{...home,volumeId:'unmapped-volume'}),0,'nearby coordinates cannot select leaves without source identity');
+ assert.deepEqual(ivy.instanceMatrix.array,original);assert.equal(installed.setHomeCut(true,{x:home.x,z:home.z}),0);
+ installed.setHomeCut(false,home);assert.equal(installed.counts.ivyHomeCutHidden,0);unchangedOthers();
+ console.log('CIVITA-HOME-IVY-CUTAWAY-OK',JSON.stringify({volumeId:home.volumeId,hidden:own.length,retained:count-own.length,repeatedCycles:3,otherInstanceBatches:other.length,restoredBytes:original.byteLength}));
+}
 
  // MAYOR-122: sampled continuation evidence is separate from installed geometry.
  {
@@ -480,9 +526,9 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  console.log('CIVITA-STOOP-STEPPED-APPROACH-OK',JSON.stringify(installed.counts.stoopSteppedApproaches));
 }
 
-// MAYOR-130: inspect the actual inner masonry and dark surface in the installed named well.
+// MAYOR-130/F-120: inspect inner masonry and dark surface in the synthetic tagged well.
 {
- const well=installed.layer.getObjectByName('civita-well');well.updateMatrixWorld(true);
+ const well=wellFixture.layer.getObjectByName('civita-well');well.updateMatrixWorld(true);
  const liner=well.getObjectByName('civita-well-inner-masonry'),water=well.getObjectByName('civita-well-dark-surface'),outer=well.getObjectByName('civita-well-masonry');
  assert.ok(liner&&water&&outer);assert.equal(liner.material.side,THREE.BackSide);
  const lb=new THREE.Box3().setFromObject(liner),wb=new THREE.Box3().setFromObject(water);

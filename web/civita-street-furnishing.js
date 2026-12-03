@@ -1,10 +1,13 @@
-import {resolveRoof,roofEdgeSegments} from './civita-buildings.js?v=mayor097-v2';
+import {resolveRoof,roofEdgeSegments} from './civita-buildings.js?v=mayor141-v3';
 /* MAYOR-083: the small things in reference photographs of Civita.
- * Positions of named cafes and the well come from OSM; everything else is INTERPRETIVE dressing,
- * placed only on open ground and never recorded as surveyed.
+ * OSM food-place classifications anchor interpretive cafe furniture nearby.
+ * A well requires an explicit water-well classification; a place name is not evidence.
+ * Furniture shapes and offsets are INTERPRETIVE, never recorded as surveyed.
  */
 function rng(seed){let s=seed>>>0||1;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
 function pointIn(x,z,ring){let c=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
+export function isMappedWaterWell(place){return place?.kind==='water_well'||place?.tags?.man_made==='water_well';}
+const isFoodPlace=place=>['restaurant','cafe','bar','pub','fast_food','deli','wine'].includes(place?.tags?.amenity||place?.tags?.shop||place?.kind);
 
 /* MAYOR-089: an interpretive terrace must have real support on the local terrain.
  * All seat positions are shared with the population; y is the top of the seat.
@@ -494,7 +497,7 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  const cream=new THREE.MeshStandardMaterial({color:0xe6dcc6,roughness:.9,side:THREE.DoubleSide});
  const terracotta=new THREE.MeshStandardMaterial({color:0xa25b3f,roughness:.9});
  const white=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
- const counts={};
+ const counts={well:false};
  const routeClear=routeClearanceIndex(walkNetwork),safe=(x,z,r)=>routeClear(x,z,r+.55);
  const reserved=[];
  const available=(x,z,r)=>safe(x,z,r)&&reserved.every(o=>Math.hypot(o.x-x,o.z-z)>=o.r+r+.08);
@@ -543,7 +546,7 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  // Terraces of the named cafes and trattorias: parasol, tables, chairs.
  const terraces=[];
  for(const place of data.places){
-  if(!/Bar |Osteria|Arco del Gusto|Wine bar|Trattoria|Cantina|forno di Agnese|bottega/i.test(place.name))continue;
+  if(!isFoodPlace(place))continue;
   if(place.x<-130||place.x>200)continue;
   // Try the same bounded vicinity as before, but require the entire furniture footprint to be supported.
   let layout=null;
@@ -582,15 +585,16 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
   batch(THREE,new THREE.BoxGeometry(.38,.42,.04),wood,chairs.map(c=>({...c,x:c.x+Math.sin(c.yaw)*.18,y:c.y+.22,z:c.z+Math.cos(c.yaw)*.18})),'civita-cafe-chair-backs'));
  counts.terraces=terraces.length;counts.parasols=parasols.length;counts.reducedParasols=terraces.filter(t=>t.canopyRadius>0&&t.canopyRadius<1.7-1e-8).length;counts.unshadedTerraces=terraces.filter(t=>t.canopyRadius===0).length;counts.compactTerraces=terraces.filter(t=>t.compact).length;counts.rotatedTerraces=terraces.filter(t=>t.yaw!==0).length;counts.cafeChairs=chairs.length;counts.cafeChairLegs=chairLegs.length;
 
- // The well named on the map.
- const wellPlace=data.places.find(p=>/pozzo/i.test(p.name));
+ // Require explicit source classification. In the current dataset "il pozzo
+ // dei desideri" is a restaurant, not a mapped well, so this branch is absent.
+ const wellPlace=data.places.find(p=>isMappedWaterWell(p)&&Number.isFinite(p.x)&&Number.isFinite(p.z));
  if(wellPlace){
-  // Keep the named well even if the surveyed network and local candidate sites conflict.
+  // Existing interpretive geometry is retained for a future explicit well source.
   let spot=null;for(let r=0;r<=6&&!spot;r+=.8)for(let a=0;a<12&&!spot;a++){const x=wellPlace.x+Math.cos(a*.5236)*r,z=wellPlace.z+Math.sin(a*.5236)*r;if(!blocked(x,z,1.3)&&Number.isFinite(heightAt(x,z))&&available(x,z,1.1))spot=[x,z];}
   if(!spot)spot=open(wellPlace.x,wellPlace.z,6);
   if(spot&&Number.isFinite(heightAt(...spot))){const support=fixtureGroundSpan(surfaceHeightAt,...spot,.9,.9);
     const g=support?support.top-.9:heightAt(...spot),bottom=support?support.bottom-g:0,well=new THREE.Group();
-    well.userData.renderedSupportVerified=Boolean(support);counts.wellRenderedSupport=Boolean(support);well.name='civita-well';well.position.set(spot[0],g,spot[1]);layer.add(well);reserve(...spot,1.1);counts.wellRouteConflict=!safe(...spot,1.1);
+    well.userData={renderedSupportVerified:Boolean(support),sourceId:wellPlace.id??null,sourceClassification:'water_well',shapeInterpretive:true,positionInterpretive:true};counts.wellRenderedSupport=Boolean(support);well.name='civita-well';well.position.set(spot[0],g,spot[1]);layer.add(well);reserve(...spot,1.1);counts.wellRouteConflict=!safe(...spot,1.1);
    const add=(geo,mat,x,y,z,rz=0)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.z=rz;m.castShadow=m.receiveShadow=true;well.add(m);return m;};
    add(new THREE.CylinderGeometry(.82,.9,.9-bottom,16,1,true),stone,0,(.9+bottom)/2,0).name='civita-well-masonry';add(new THREE.TorusGeometry(.82,.09,8,20),darkStone,0,.92,0).rotation.x=Math.PI/2;
    // The outer cylinder is front-sided; a viewer looking into it previously saw no inner masonry.
@@ -694,15 +698,33 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
   for(let k=0;k<n;k++){
    const u=random()*width,h=random()*top;if(h>edge(u))continue;
    const along=start+u,x=a[0]+tx*along,z=a[1]+tz*along,g=heightAt(x+ox,z+oz);if(!Number.isFinite(g))continue;
-   const out=.07+random()*.1;const leaf={x:x+ox*out,y:Math.max(g,v.base_y)+h,z:z+oz*out,rx:(random()-.5)*.9,yaw:yaw+(random()-.5)*.9,rz:random()*6.3,sx:.8+random()*.8,tone:Math.floor(random()*leafColors.length)};
+   const out=.07+random()*.1;const leaf={volumeId:v.id,x:x+ox*out,y:Math.max(g,v.base_y)+h,z:z+oz*out,rx:(random()-.5)*.9,yaw:yaw+(random()-.5)*.9,rz:random()*6.3,sx:.8+random()*.8,tone:Math.floor(random()*leafColors.length)};
    // Consume all original random draws, even for rejected leaves.
    if(ivyHitsAperture(leaf.x,leaf.y,leaf.z,.15*leaf.sx)){ivyApertureExcluded++;continue;}
    leaves.push(leaf);
   }
  }
  const leafMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.75,side:THREE.DoubleSide});
- layer.add(batch(THREE,new THREE.CircleGeometry(.15,5),leafMat,leaves,'civita-ivy',{shadow:false,color:it=>leafColors[it.tone]}));
+ const ivy=batch(THREE,new THREE.CircleGeometry(.15,5),leafMat,leaves,'civita-ivy',{shadow:false,color:it=>leafColors[it.tone]});layer.add(ivy);
  counts.ivy=leaves.length;counts.ivySheets=sheets.length;counts.ivyApertureExcluded=ivyApertureExcluded;
+ // The existing house cutaway must also reveal the room through its exterior
+ // ivy. Ownership comes from the exact survey volume used to generate each
+ // leaf, never a guessed spatial boundary. Keep an exact float32 snapshot so
+ // returning outdoors restores every original matrix without recomposition.
+ ivy.userData.sourceVolumeIds=leaves.map(leaf=>leaf.volumeId);
+ const ivyByVolume=new Map();leaves.forEach((leaf,i)=>{if(!ivyByVolume.has(leaf.volumeId))ivyByVolume.set(leaf.volumeId,[]);ivyByVolume.get(leaf.volumeId).push(i);});
+ const ivyOriginalMatrices=ivy.instanceMatrix.array.slice();let ivyCutVolume=null,ivyHidden=[];
+ counts.ivyHomeCutHidden=0;
+ const setHomeCut=(active,home)=>{
+  const id=active&&home?.volumeId?home.volumeId:null;
+  if(id===ivyCutVolume)return ivyHidden.length;
+  const matrices=ivy.instanceMatrix.array,previouslyHidden=ivyHidden;
+  for(const i of previouslyHidden)matrices.set(ivyOriginalMatrices.subarray(i*16,i*16+16),i*16);
+  ivyHidden=ivyByVolume.get(id)||[];
+  for(const i of ivyHidden)matrices.fill(0,i*16,i*16+12); // zero scale; retain translation and homogeneous coordinate
+  if(previouslyHidden.length||ivyHidden.length)ivy.instanceMatrix.needsUpdate=true;
+  ivyCutVolume=id;counts.ivyHomeCutHidden=ivyHidden.length;return ivyHidden.length;
+ };
 
  // Civita's cats, on doorsteps and ledges.
  const cats=doors.filter(()=>random()<.03).map(d=>({x:d.x+Math.sin(d.yaw)*1.05+Math.cos(d.yaw)*.8,y:d.y,z:d.z+Math.cos(d.yaw)*1.05-Math.sin(d.yaw)*.8,yaw:random()*6.3,tone:random()})).filter(c=>!blocked(c.x,c.z,.1));
@@ -743,5 +765,5 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  counts.routeClearanceChecked=Boolean(walkNetwork);
  counts.routeConflictObjects=walkNetwork?obstacles.filter(o=>!safe(o.x,o.z,o.r)).length:null;
  const seats=terraces.flatMap((t,i)=>i%2?[]:t.seats);
- return {layer,counts,terraces,obstacles,seats};
+ return {layer,counts,terraces,obstacles,seats,setHomeCut};
 }

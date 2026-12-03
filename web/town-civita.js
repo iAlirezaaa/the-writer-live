@@ -7,16 +7,16 @@ import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivit
 import {attachCivitaVectors} from './civita-osm-render.js';
 import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor104';
-import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor141';
-import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-furnishing.js?v=mayor138';
+import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor141-v3';
+import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-furnishing.js?v=mayor141-v3';
 import {bridgeEdges} from './civita-details.js?v=mayor141';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor142';
-import {buildCivitaBuildings} from './civita-buildings.js?v=mayor141';
+import {buildCivitaBuildings} from './civita-buildings.js?v=mayor141-v3';
 import {buildCivitaDetails} from './civita-details.js?v=mayor141';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor139';
-import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor142';
+import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor141-v3';
 
 export function buildCivitaTown({THREE,scene,streetY=-3}){
  if(!THREE?.Group||!scene?.add||!Number.isFinite(streetY))throw new TypeError('Civita needs existing Three.js scene');
@@ -119,6 +119,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      const aligned={...source,places:source.places.map(p=>({...p,x:p.x+odx,z:p.z+odz})),paths:source.paths.map(p=>({...p,points:p.points.map(q=>[q[0]+odx,q[1]+odz,...q.slice(2)])}))};
      furnishingWalks=walks?(writerHome?routeAroundWriterStair(walks,writerHome,source.volumes,WRITER_STAIR_ENVELOPE):{network:walks,modifiedRoutes:0,shiftedRoutes:0}):null;
      furnishing=buildCivitaStreetFurnishing(THREE,measuredLayer,aligned,measuredWorld.heightAt,{doors:buildingModel.doors,windows:buildingModel.windows,passages:walks?.passages||[],walkNetwork:furnishingWalks?.network,surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt});
+     furnishing.setHomeCut?.(homeCut,writerHome);
      group.userData.cityBuild.furnishingCounts=furnishing.counts;
      group.userData.cityBuild.furnishingStatus='ready';
    }catch(error){furnishing=null;group.userData.cityBuild.furnishingStatus='failed: '+String(error.message).slice(0,100);}
@@ -258,7 +259,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    tourNetwork(){return buildingModel?(furnishingWalks?.network||walks):null;},
    surfaceHeightAt(x,z){return (measuredWorld?.surfaceHeightAt||measuredWorld?.heightAt||sourceRelief?.heightAtLocal)?.(x,z);},
    // Indoors the house stays standing, opened along its street wall, instead of disappearing.
-   setHomeCut(active){homeCut=active;buildingModel?.cutHome?.(active,writerHome);},
+   setHomeCut(active){homeCut=active;buildingModel?.cutHome?.(active,writerHome);furnishing?.setHomeCut?.(active,writerHome);},
    setWriterPlacement(site){
      if(!site||site.sourceWay!=='way/464102189'||!site.footprintInteriorClear)
        throw new TypeError('Sourced writer parcel match required');

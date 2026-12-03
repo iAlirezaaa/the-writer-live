@@ -16,7 +16,9 @@ body.app[data-observer-theme="dark"]{
 html[data-observer-boot-theme="light"] body.app:not([data-observer-theme]),
 body.app[data-observer-theme="light"]{color-scheme:light;}
 html[data-observer-side-boot="collapsed"] body.app:not(.side-collapsed) .side{display:flex;}
-body.app .scene{position:fixed;inset:0;display:block;height:auto;width:auto;grid-template-columns:none;overflow:hidden;}
+/* A hidden RTL sheet must never make the scene a programmatically scrollable
+ * container. Menus and sheet content keep their own independent scrolling. */
+body.app .scene{position:fixed;inset:0;display:block;height:auto;width:auto;grid-template-columns:none;overflow:hidden;overflow:clip;}
 body.app #stage{position:absolute;inset:0;width:100%;height:100%;}
 body.app #stage canvas{display:block;}
 body.app button,body.app a,body.app select{transition:background-color .14s ease,color .14s ease,border-color .14s ease;}
@@ -40,6 +42,7 @@ body.app .hud-place button{border:0;background:transparent;color:var(--ui-accent
 body.app .hud-place button:hover{background:var(--ui-raised);}
 body.app .hud-thought{left:50%;transform:translateX(-50%);bottom:84px;margin:0;width:min(520px,calc(100vw - 32px));padding:10px 16px;border-radius:12px;font-size:.84rem;line-height:2;max-height:6.2em;overflow:hidden;}
 body.app .hud-thought .time{color:var(--ui-muted);font-size:.72rem;}
+body.app .hud-thought[hidden]{display:none;}
 body.app .hud-hint{top:76px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;border-radius:12px;font-size:.82rem;width:max-content;max-width:calc(100vw - 32px);}
 body.app .hud-hint p{margin:0;}
 body.app .hud-hint button{flex:none;border:0;background:var(--ui-raised);color:var(--ui-ink);padding:5px 12px;border-radius:8px;min-height:34px;font-size:.78rem;}

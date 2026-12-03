@@ -31,6 +31,7 @@ const VIEW_CONTEXT=Object.freeze({
   town:{panel:"p-town",title:"شهر"},
   cars:{panel:"p-town",title:"رفت‌وآمد شهر"},
   piazza:{panel:"p-town",title:"میدان سان دوناتو"},
+  palazzo:{panel:"p-town",title:"کاخ آلمانی"},
   gate:{panel:"p-town",title:"دروازهٔ شهر"},
   bridge:{panel:"p-town",title:"پل"},
   cliffs:{panel:"p-town",title:"صخره‌ها و دره"},
@@ -47,7 +48,7 @@ const VIEW_CONTEXT=Object.freeze({
   library:{panel:"p-books",title:"کتابخانه"}
 });
 const SCENE_GROUPS=[
-  {name:"شهر",ids:["town","civita","piazza","gate","bridge","cliffs","east"]},
+  {name:"شهر",ids:["town","civita","piazza","palazzo","gate","bridge","cliffs","east"]},
   {name:"خانهٔ نویسنده",ids:["home","building","groundfloor","overview","desk","library","window","follow"]},
   {name:"جاهای دیگر",ids:["publisher","bookstore"]}
 ];

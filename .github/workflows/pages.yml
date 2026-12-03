@@ -31,6 +31,7 @@ jobs:
           node --test tests/civita_environment_probe.test.mjs city/tests/civita_geo_phase0.test.mjs
           node tests/civita_buildings_probe.mjs
           node tests/civita_facade_recess_probe.mjs
+          node tests/civita_alemanni_probe.mjs
           node tests/civita_spatial_instances_probe.mjs
           node tests/civita_gardens_probe.mjs
           node tests/civita_details_probe.mjs

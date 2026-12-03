@@ -8,16 +8,16 @@ import { initPanels } from "./panels.js";
 import { buildTown, nightLighting, STREET_Y } from "./town.js?v=city-civita-measured-20261203-v71";
 import {clampCivitaTarget} from "./civita-geo.mjs?v=mayor139";
 import {CITY_TOURS,createStreetTour} from "./civita-street-tour.js?v=mayor140";
-import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor141";
+import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor141-v3";
 import {buildCivitaWriterExterior} from "./civita-writer-house.js?v=civita-house-20261110-v1";
 import {loadCivitaWriterParcel} from "./civita-writer-location.js?v=civita-location-20261111-v2";
 import { createCivitaWeatherService, civitaWeatherLabel, civitaSkyAt } from "./civita-environment.js?v=mayor139";
 import { writerHouseLevel, writerHouseDimensions, WRITER_HOME_BLUEPRINT } from "./civita-room-plan.js?v=civita-room-plan-20261110-v1";
 // The original room is now housed on a Civita second floor; the retired prior-city apartment builder is gone.
-import { CITY_PLACE_CATALOG, auditCityPlan } from "./civita-place-catalog.js?v=mayor141";
+import { CITY_PLACE_CATALOG, auditCityPlan } from "./civita-place-catalog.js?v=mayor141-v3";
 import { createCitizens, ROLE_LABELS, ACTIVITY_LABELS, PLACE_LABELS } from "./citizens.js?v=citizens-20261109-v1";
 import * as motionArchive from "./citizen-motion-library.js?v=citizens-20261109-v1";
-import { initObserverUI } from "./observer-ui.js?v=mayor139";
+import { initObserverUI } from "./observer-ui.js?v=mayor141-v3";
 import { solarDate, persianDigits, displayText } from "./persian-display.js?v=observatory-20261108-v2";
 
 /* The writer's world: one room in a quiet town, seen as a dollhouse. Everything on the dashboard
@@ -293,9 +293,9 @@ const citizens = createCitizens({ THREE, scene, clickable, motionArchive });
 const citySceneBaseline = new Set(scene.children);
 let serverClockOffset = 0;
 let serverUtcOffset = -new Date().getTimezoneOffset();
-const CITY_CAMERAS = new Set(["town","civita","piazza","gate","bridge","cliffs","home","east"]);
-const EYE_VIEWS = new Set(["piazza","gate","bridge","cliffs","home","east"]);
-const OUTDOOR_VIEWS = ["town","civita","cars","publisher","bookstore","piazza","gate","bridge","cliffs","home","east"];
+const CITY_CAMERAS = new Set(["town","civita","piazza","palazzo","gate","bridge","cliffs","home","east"]);
+const EYE_VIEWS = new Set(["piazza","palazzo","gate","bridge","cliffs","home","east"]);
+const OUTDOOR_VIEWS = ["town","civita","cars","publisher","bookstore","piazza","palazzo","gate","bridge","cliffs","home","east"];
 // The explicit day-tour URL and preview selector change only city lighting/crowd, not author time.
 let previewHour = new URLSearchParams(location.search).get('day')==='1'?12:null;
 function worldNow() {
@@ -1857,9 +1857,12 @@ const VIEWS = {
   civita:   { pos: [-155, 300, 185], target: [-150, -1, 70] }, // both sourced medieval town and bridge route
   cars:     { pos: [11.5, 4.2, 18.4], target: [1.6, -2.35, 8.5] },
   publisher:{ pos: [-5, 17.5, 21.5], target: [-10, 9.6, 0] },
-  // Eye-level views at real places. y = surveyed ground + eye height + STREET_Y.
+  // Curated views at real places; street tours retain ground-relative eye height.
   piazza:   { pos: [-18, -0.9, 8], target: [16, 3.2, -11] },
-  gate:     { pos: [-99.5, -18.0, 41.5], target: [-82.0, 0.0, 30.9] },
+  palazzo:  { pos: [-17, 13, -19], target: [-12.71, 3.7, 12.83] },
+  // The lower switchback hides the portal behind its surveyed retaining wall.
+  // An elevated preset reveals the entrance without changing the wall or path.
+  gate:     { pos: [-103, -3, 41], target: [-82.52864, -.75937, 31.06932] },
   bridge:   { pos: [-262, -31, 126], target: [-126, -21, 42] },
   cliffs:   { pos: [-20, -38, 205], target: [10, -12, 0] },
   east:     { pos: [145, 5, -71], target: [166.2603, -18.7, -92.0623] }, // frame the retained OSM garden outline on surveyed terrain
@@ -1901,6 +1904,7 @@ function setView(name) {
   controls.maxDistance = name === "civita" ? 370 : name === "town" ? 370 : EYE_VIEWS.has(name) ? 320 : 140;
   controls.maxPolarAngle = (name==="town" || name==="civita") ? 1.08 : EYE_VIEWS.has(name) ? 1.72 : Math.PI*0.49;
   camera.far = CITY_CAMERAS.has(name) ? 2600 : 200;
+  camera.fov = name === "palazzo" && camera.aspect < 1 ? 64 : 40;
   const shadowHalf = EYE_VIEWS.has(name) ? 130 : CITY_CAMERAS.has(name) ? 290 : 6;
   celestial.shadow.camera.left = -shadowHalf; celestial.shadow.camera.right = shadowHalf;
   celestial.shadow.camera.top = shadowHalf; celestial.shadow.camera.bottom = -shadowHalf;
@@ -1931,6 +1935,9 @@ function setView(name) {
       camGoal.target.applyMatrix4(writerInteriorWorldRoot.matrixWorld);
     }
     if (["town", "building", "publisher", "bookstore", "east"].includes(name)) camGoal.pos.sub(camGoal.target).multiplyScalar(Math.max(1, Math.min(1.8, 1.2 / camera.aspect))).add(camGoal.target);
+    // In portrait, see the palace above the northern roofs instead of backing
+    // an eye-height camera into those buildings to fit its long frontage.
+    if (name === "palazzo" && camera.aspect < 1) camGoal.pos.set(-21, 24, -44);
     if (name === "civita") camGoal.pos.sub(camGoal.target).multiplyScalar(Math.max(1,1.45/Math.max(.68,camera.aspect))).add(camGoal.target);
     // The orbit limits must admit the selected composition. Previously the gate's
     // upward angle and portrait aerial distance were clamped before ever settling.
@@ -1939,7 +1946,7 @@ function setView(name) {
     const polar = Math.acos(THREE.MathUtils.clamp(offset.y / Math.max(.001, distance), -1, 1));
     controls.maxPolarAngle = Math.max(controls.maxPolarAngle, polar + .015);
   }
-  const names = { piazza: "میدان سان دوناتو", gate: "دروازهٔ سانتا ماریا", bridge: "پل سیویتا", cliffs: "صخره‌ها و دره", east: "شرق شهر و باغ شاعر", home: "جلوی خانهٔ نویسنده", cars: "ماشین‌های شهر", town: "سیویتا دی بانیورجو", civita: "سیویتا از بالا", publisher: "دفتر ناشر", bookstore: "کتاب‌فروشی", building: "ساختمان نویسنده", overview: "اتاق نویسنده", follow: "همراه نویسنده", desk: "میز کار", window: "پنجره", library: "کتابخانهٔ خانه" };
+  const names = { palazzo: "کاخ آلمانی", piazza: "میدان سان دوناتو", gate: "دروازهٔ سانتا ماریا", bridge: "پل سیویتا", cliffs: "صخره‌ها و دره", east: "شرق شهر و باغ شاعر", home: "جلوی خانهٔ نویسنده", cars: "ماشین‌های شهر", town: "سیویتا دی بانیورجو", civita: "سیویتا از بالا", publisher: "دفتر ناشر", bookstore: "کتاب‌فروشی", building: "ساختمان نویسنده", overview: "اتاق نویسنده", follow: "همراه نویسنده", desk: "میز کار", window: "پنجره", library: "کتابخانهٔ خانه" };
   $("location-label").textContent = names[name] || "اتاق نویسنده";
   observerUI?.syncView(name);
   camMoving = true;
@@ -2474,6 +2481,7 @@ function openStory(id) { openBook(id).catch(() => toast("داستان باز ن�
 let knownDiary = null;
 async function loadDiary() {
   const list = await getJSON("/api/diary");
+  $("thought").hidden = !list[0]?.text?.trim();
   if (list[0]) {
     const thoughtText = list[0].text.replace(/\*\*/g, "");
     $("thought-text").textContent = thoughtText.length > 220 ? thoughtText.slice(0, 219) + "…" : thoughtText;

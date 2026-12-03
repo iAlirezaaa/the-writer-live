@@ -2,6 +2,7 @@
  * npm install --no-save playwright@1.62.1; npx playwright install chromium
  * node tests/civita_city_browser.cjs
  * CIVITA_QA_PROFILE=smoke captures the initial desktop/mobile town for iteration.
+ * CIVITA_QA_DEVICE=desktop|mobile isolates one device in a CI matrix runner.
  * CIVITA_CHROMIUM_EXECUTABLE may select an installed test-container Chromium.
  * No author API, external network, replacement geometry, or mocked WebGL is used.
  */
@@ -10,6 +11,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=r
 const root=path.resolve(__dirname,'..'),prefix='/the-writer-live/',origin='https://ialirezaaa.github.io';
 const dir=path.resolve(process.env.CIVITA_QA_ARTIFACTS||path.join(root,'civita-browser-artifacts'));
 const smoke=process.env.CIVITA_QA_PROFILE==='smoke';
+const device=process.env.CIVITA_QA_DEVICE||'all';
+assert.ok(['all','desktop','mobile'].includes(device),'Unknown CIVITA_QA_DEVICE');
 const mime={'.html':'text/html','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.u16':'application/octet-stream','.gz':'application/octet-stream'};
 const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const distance=(a,b)=>Math.hypot(...a.map((n,i)=>n-b[i]));
@@ -39,10 +42,10 @@ async function sourceCensus(){
 
 (async()=>{
  await fs.mkdir(dir,{recursive:true});
- const report={schema:2,profile:smoke?'smoke':'full',startedAt:new Date().toISOString(),sourceCoverage:await sourceCensus(),sessions:[],failures:[]};
+ const report={schema:2,profile:smoke?'smoke':'full',device,startedAt:new Date().toISOString(),sourceCoverage:await sourceCensus(),sessions:[],failures:[]};
  async function persist(){
   await fs.writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2));
-  const cards=report.sessions.flatMap(s=>s.captures.map(c=>'<figure><a href="'+escapeHTML(c.file)+'"><img src="'+escapeHTML(c.file)+'" alt="'+escapeHTML(s.name+' '+c.label)+'" loading="lazy"></a><figcaption><strong>'+escapeHTML(s.name+' / '+c.label)+'</strong><br>Actual WebGL frame '+c.state.frame+'; '+c.state.triangles.toLocaleString('en-US')+' main-color-pass triangles; '+c.state.drawCalls+' main-color-pass draw calls (shadow passes excluded).<br>Paused after rendering for capture. This is visual evidence for review, not automatic fidelity approval.</figcaption></figure>')).join('');
+  const cards=report.sessions.flatMap(s=>s.captures.map(c=>'<figure><a href="'+escapeHTML(c.file)+'"><img src="'+escapeHTML(c.file)+'" alt="'+escapeHTML(s.name+' '+c.label)+'" loading="lazy"></a><figcaption><strong>'+escapeHTML(s.name+' / '+c.label)+'</strong><br>Actual WebGL frame '+c.state.frame+'; '+c.state.triangles.toLocaleString('en-US')+' main-color-pass triangles; '+c.state.drawCalls+' main-color-pass draw calls (shadow passes excluded).<br>'+escapeHTML(c.captureMethod==='canvas-fallback'?'Canvas-only export after page screenshot timeout; UI not included.':'Page screenshot including UI.')+' Paused after rendering for capture. This is visual evidence for review, not automatic fidelity approval.</figcaption></figure>')).join('');
   await fs.writeFile(path.join(dir,'index.html'),'<!doctype html><meta charset="utf-8"><title>Civita actual rendered QA</title><style>body{font:16px system-ui;background:#1a2025;color:#eef0ed;margin:32px}a{color:#bee2df}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px}figure{margin:0;background:#263039;padding:12px}img{width:100%;height:auto}figcaption{padding:12px 2px;line-height:1.6}pre{white-space:pre-wrap}</style><h1>Civita actual rendered QA</h1><p>Checkout assets; real Chromium WebGL; no external requests or mocked geometry. Software-renderer timing is not a phone performance measurement.</p><p><a href="report.json">Full source, runtime, timing and interaction report</a></p><p>Profile: '+report.profile+'. Captures: '+report.sessions.reduce((n,s)=>n+s.captures.length,0)+'. Failures: '+report.failures.length+'.</p><main>'+cards+'</main><h2>Failures</h2><pre>'+escapeHTML(JSON.stringify(report.failures,null,2))+'</pre>');
  }
  const launch={headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']};
@@ -52,7 +55,8 @@ async function sourceCensus(){
  catch(e){report.failures.push({phase:'browser-launch',error:String(e)});await persist();throw e;}
  try{
   for(const [name,viewport] of [['desktop',{width:1440,height:900}],['mobile',{width:390,height:844}]]){
-   const session={name,viewport,captures:[],interactions:[],errors:[],missingAssets:[]};report.sessions.push(session);
+   if(device!=='all'&&name!==device)continue;
+   const session={name,viewport,captures:[],captureFailures:[],interactions:[],errors:[],missingAssets:[]};report.sessions.push(session);
    const context=await browser.newContext({viewport,deviceScaleFactor:1,isMobile:name==='mobile',hasTouch:name==='mobile'}),page=await context.newPage();
    page.setDefaultTimeout(45000);
    page.on('pageerror',e=>session.errors.push(String(e.message)));
@@ -67,28 +71,66 @@ async function sourceCensus(){
     catch{session.missingAssets.push(rel);return route.fulfill({status:404,body:'not found'});}
    });
    const state=()=>page.evaluate(()=>window.__civitaQA());
+   const viewportState=()=>page.evaluate(()=>{
+    const scene=document.querySelector('.scene'),stage=document.querySelector('#stage'),canvas=stage?.querySelector('canvas');
+    const rect=el=>{if(!el)return null;const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
+    return {width:innerWidth,height:innerHeight,documentScrollWidth:document.documentElement.scrollWidth,windowScrollX:scrollX,windowScrollY:scrollY,sceneScrollLeft:scene?.scrollLeft??null,sceneScrollTop:scene?.scrollTop??null,sceneRect:rect(scene),stageRect:rect(stage),canvasRect:rect(canvas)};
+   });
+   async function attempt(phase,work){
+    try{return await work();}
+    catch(e){
+     report.failures.push({name,phase,error:String(e),state:await state().catch(()=>null),layout:await viewportState().catch(()=>null)});
+     console.error('CIVITA-QA-FAIL',JSON.stringify({name,phase,error:String(e)}));await persist();
+     if(page.isClosed())throw e;
+     return null;
+    }
+   }
+   function assertViewport(layout){
+    assert.ok(Math.abs(layout.sceneScrollLeft)<1&&Math.abs(layout.sceneScrollTop)<1,'Outer scene must not scroll toward its hidden sheet');
+    for(const key of ['stageRect','canvasRect']){
+     const r=layout[key];assert.ok(r&&Math.abs(r.x)<2&&Math.abs(r.y)<2&&Math.abs(r.width-layout.width)<2&&Math.abs(r.height-layout.height)<2,key+' must fill the viewport without black bands or clipping');
+    }
+   }
    async function capture(label){
     // Stop only the scheduler. All pixels still come from the real app renderer.
     await page.evaluate(async()=>{await window.__civitaQAControl.pause();});
     try{
-     const q=await state();assert.equal(q.paused,true,'Capture must park the actual render loop');
+     let q=await state();assert.equal(q.paused,true,'Capture must park the actual render loop');
      assert.ok(q.frame>1&&q.triangles>1000,'The real city must have rendered');
-     const file=name+'-'+label+'.png';
-     await page.screenshot({path:path.join(dir,file),timeout:120000,animations:'disabled',caret:'hide'});
-     session.captures.push({label,file,state:q});await persist();
-     console.log('CIVITA-CAPTURE',JSON.stringify({device:name,view:label,triangles:q.triangles,drawCalls:q.drawCalls,frames:q.frames}));
+     const layout=await viewportState();
+     session.captureAttempt={label,state:q,layout};await persist();
+     let file=name+'-'+label+'.png',captureMethod='page-screenshot',fullPageScreenshotError=null;
+     try{await page.screenshot({path:path.join(dir,file),timeout:['building','overview'].includes(label)?90000:60000,animations:'disabled',caret:'hide'});}
+     catch(e){
+      if(!/Timeout/i.test(String(e)))throw e;
+      fullPageScreenshotError=String(e);captureMethod='canvas-fallback';file=name+'-'+label+'-canvas.png';
+      const failure={name,view:label,phase:'full-page-screenshot',error:fullPageScreenshotError};
+      report.failures.push(failure);session.captureFailures.push(failure);await persist();
+      // Re-render and read in the SAME task: this exports the actual WebGL pixels
+      // even when preserveDrawingBuffer is false. It does not include the page UI.
+      const url=await page.evaluate(()=>{window.__civitaQAControl.pause();return document.querySelector('#stage canvas').toDataURL('image/png');});
+      assert.match(url,/^data:image\/png;base64,/,'Real canvas PNG export');
+      await fs.writeFile(path.join(dir,file),Buffer.from(url.slice(url.indexOf(',')+1),'base64'));
+      q=await state();
+     }
+     session.captures.push({label,file,state:q,layout,captureMethod,fullPageScreenshotError});delete session.captureAttempt;await persist();
+     console.log('CIVITA-CAPTURE',JSON.stringify({device:name,view:label,captureMethod,triangles:q.triangles,drawCalls:q.drawCalls,frames:q.frames}));
+     assertViewport(layout);
+     if(['building','overview'].includes(q.view))assert.ok(q.furnishing.ivyHomeCutHidden>0,'Home exterior ivy must clear the room cutaway');
+     else assert.equal(q.furnishing.ivyHomeCutHidden,0,'Exterior views and tours restore all home ivy');
      return q;
     }finally{await page.evaluate(async()=>{await window.__civitaQAControl.resume();});}
    }
    async function selectView(view){
-    await page.locator('#open-places').click();await page.locator('[data-view="'+view+'"]').click();
+    if(!await page.locator('#places').isVisible())await page.locator('#open-places').click();
+    await page.locator('[data-view="'+view+'"]').click();
     await page.waitForFunction(v=>{const q=window.__civitaQA();return q.view===v&&!q.moving;},view,{timeout:90000});
    }
    async function tourCheck(index,id,withImage=false){
-    await page.locator('#open-places').click();
+    if(!await page.locator('#places').isVisible())await page.locator('#open-places').click();
     const buttons=page.locator('#city-tour-buttons button');assert.equal(await buttons.count(),4,'Four public street tours');
     await buttons.nth(index).click();
-    await page.waitForFunction(t=>{const q=window.__civitaQA();return q.tour?.active&&q.tour.id===t;},id,{timeout:45000});
+    await page.waitForFunction(t=>{const q=window.__civitaQA();return q.tour?.active&&q.tour.id===t&&q.tour.progress>0;},id,{timeout:45000});
     const start=await state();
     await page.waitForFunction(s=>{const q=window.__civitaQA();return q.tour?.active&&q.tour.progress>s.progress+.002&&Math.hypot(...q.camera.map((v,i)=>v-s.camera[i]))>.2;},{progress:start.tour.progress,camera:start.camera},{timeout:60000});
     const moved=await state();
@@ -117,21 +159,29 @@ async function sourceCensus(){
     session.layout=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,height:innerHeight}));
     assert.ok(session.layout.scrollWidth<=session.layout.width+2,'Viewport must not overflow horizontally');
     const first=await capture('town');
-    await selectView('town');const reselected=await state();
-    assert.ok(distance(first.camera,reselected.camera)<.25,'Initial town framing matches selected town, including portrait viewport');
-    session.interactions.push({type:'startup-view-parity',cameraDistance:distance(first.camera,reselected.camera),targetDistance:distance(first.target,reselected.target)});
+    if(await page.locator('#hud-hint-close').isVisible()){
+     await page.locator('#hud-hint-close').click();assert.equal(await page.locator('#hud-hint').isVisible(),false);
+     session.interactions.push({type:'dismiss-first-visit-hint'});
+    }
+    await attempt('startup-view-parity',async()=>{
+     await selectView('town');const reselected=await state();
+     assert.ok(distance(first.camera,reselected.camera)<.25,'Initial town framing matches selected town, including portrait viewport');
+     session.interactions.push({type:'startup-view-parity',cameraDistance:distance(first.camera,reselected.camera),targetDistance:distance(first.target,reselected.target)});
+    });
     if(!smoke){
-     for(const view of name==='desktop'?['piazza','gate','bridge','east','home','building','overview']:['piazza','bridge','east','home','overview']){try{await selectView(view);await capture(view);}catch(e){report.failures.push({name,view,error:String(e)});await persist();}}
+     for(const view of name==='desktop'?['piazza','palazzo','gate','bridge','east','home','building','overview']:['piazza','palazzo','bridge','east','home','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
      if(name==='desktop'){
-      for(const [i,id] of ['bridge','historic','north','east'].entries())await tourCheck(i,id,id==='historic');
-      await selectView('piazza');await page.locator('#open-settings').click();
-      const before=await state();await page.locator('#scene-time').selectOption('22');await page.locator('#open-settings').click();
-      await page.waitForFunction(f=>{const q=window.__civitaQA();return q.previewHour===22&&q.frame>f+1;},before.frame,{timeout:60000});
-      await capture('piazza-night');session.interactions.push({type:'preview-hour',hour:22});
-     }else await tourCheck(1,'historic');
+      for(const [i,id] of ['bridge','historic','north','east'].entries())await attempt('tour:'+id,()=>tourCheck(i,id,id==='historic'));
+      await attempt('view:piazza-night',async()=>{
+       await selectView('piazza');await page.locator('#open-settings').click();
+       const before=await state();await page.locator('#scene-time').selectOption('22');await page.locator('#open-settings').click();
+       await page.waitForFunction(f=>{const q=window.__civitaQA();return q.previewHour===22&&q.frame>f+1;},before.frame,{timeout:60000});
+       await capture('piazza-night');session.interactions.push({type:'preview-hour',hour:22});
+      });
+     }else await attempt('tour:historic',()=>tourCheck(1,'historic'));
     }
     assert.deepEqual(session.errors,[],'No uncaught page, shader, or WebGL-context errors');
-    session.status='passed';
+    session.status=report.failures.some(f=>f.name===name)?'failed':'passed';
    }catch(e){
     session.status='failed';session.error=String(e);session.lastState=await page.evaluate(()=>window.__civitaQA?.()??null).catch(()=>null);
     report.failures.push({name,error:String(e)});
