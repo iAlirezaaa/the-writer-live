@@ -117,6 +117,8 @@ export function planVenueBladeSigns(data,plaques,doors,windows,heightAt){
 export function sanDonatoGravelTone(x,z){
  return .92+.045*Math.sin(x*.31+z*.12)+.025*Math.sin(z*.53-x*.17)+.01*Math.cos(x*.91+z*.67);
 }
+// Independent world-scale mottling and original relief: no new surface geometry.
+export function streetStoneTone(x,z){return .93+.045*Math.sin(x*.23+z*.37)+.025*Math.cos(z*.71-x*.49);}
 function seeded(seed){let s=seed>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
 function pavingTexture(THREE){
  if(typeof document==='undefined')return null;
@@ -186,13 +188,16 @@ export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[
  for(const q of plan.cells){if(q.finish!==finish)continue;const col=q.kind==='square'?1:.93;
   for(let i=0;i<2;i++)for(let j=0;j<2;j++){
    const a=i*3+j,b=(i+1)*3+j,c=i*3+j+1,d=(i+1)*3+j+1;
-   for(const k of [a,c,b,b,c,d]){const x=q.x+Math.floor(k/3)*CELL/2,z=q.z+(k%3)*CELL/2;positions.push(x,q.heights[k],z);uv.push(x/2,z/2);const tone=finish==='san-donato-gravel'?sanDonatoGravelTone(x,z):col;colors.push(tone,tone,tone);}
+   for(const k of [a,c,b,b,c,d]){const x=q.x+Math.floor(k/3)*CELL/2,z=q.z+(k%3)*CELL/2;positions.push(x,q.heights[k],z);uv.push(x/2,z/2);const tone=finish==='san-donato-gravel'?sanDonatoGravelTone(x,z):col*streetStoneTone(x,z);colors.push(tone,tone,tone);}
   }
  }
  const count=positions.length/3-start;if(count)groups.push({start,count,materialIndex:finish==='stone'?0:1});}
  const geo=new THREE.BufferGeometry();for(const group of groups)geo.addGroup(group.start,group.count,group.materialIndex);geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
  const map=pavingTexture(THREE),material=new THREE.MeshStandardMaterial({color:map?0xffffff:0x9b9080,map,vertexColors:true,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
  const gravel=gravelTexture(THREE),gravelMaterial=new THREE.MeshStandardMaterial({color:gravel?0xffffff:0xb6a18a,map:gravel,vertexColors:true,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+ // Bump uses the original procedural pattern in linear space, not photo pixels.
+ // Separate sampler preserves the sRGB albedo and gives joints/fine gravel relief.
+ for(const [m,tex,scale] of [[material,map,.024],[gravelMaterial,gravel,.011]])if(tex){const bump=tex.clone();bump.colorSpace=THREE.NoColorSpace;bump.needsUpdate=true;m.bumpMap=bump;m.bumpScale=scale;}
  const mesh=new THREE.Mesh(geo,[material,gravelMaterial]);mesh.name='civita-paved-lanes-and-squares';mesh.receiveShadow=true;layer.add(mesh);
  const plaques=planVenuePlaques(data,doors,windows,walks,heightAt);
  for(const p of plaques){const board=new THREE.Group();board.name='civita-venue-plaque-'+p.sourceId;board.position.set(p.x,p.y,p.z);board.rotation.y=p.yaw;board.userData={sourceId:p.sourceId,placementInterpretive:true,name:p.name,offsetM:p.offsetM};

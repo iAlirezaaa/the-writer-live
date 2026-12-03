@@ -4,7 +4,8 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,streetRoofUV,streetChimneySupported,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE,planPriestFront,PRIEST_FRONT_STUDY} from '../web/civita-buildings.js';
+import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,streetRoofUV,streetChimneySupported,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE,planPriestFront,planPriestBatter,PRIEST_FRONT_STUDY} from '../web/civita-buildings.js';
+import {routeClearanceIndex} from '../web/civita-street-furnishing.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,terrainInnerHole,terrainGeometry,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
@@ -67,7 +68,8 @@ assert.ok(gableEdges>0);console.log('CIVITA-GABLE-EAVES-OK',gableEdges);
 
 const parent=new THREE.Group(),site={x:83,z:-41};
 const renderedSurface=createTerrainSurfaceSampler(decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding));
-const model=buildCivitaBuildings(THREE,parent,data,heightAt,{site,surfaceHeightAt:renderedSurface});
+const realWalks=JSON.parse(readFileSync(file('civita-walks.json'),'utf8'));
+const model=buildCivitaBuildings(THREE,parent,data,heightAt,{site,surfaceHeightAt:renderedSurface,walkClear:routeClearanceIndex(realWalks)});
 assert.ok(model.counts.volumes>400);assert.ok(model.counts.windows>500);assert.ok(model.counts.doors>50);
 const walls=model.layer.getObjectByName('civita-building-walls');
 walls.geometry.computeBoundingBox();
@@ -258,4 +260,20 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  assert.equal(model.layer.userData.priestFrontStudy.identityVerified,false);
  assert.ok(model.windows.filter(o=>o.facadeStudy==='priest-house-candidate').every(o=>o.recessDepth===.22));
  console.log('CIVITA-PRIEST-FRONT-OK',JSON.stringify(model.layer.userData.priestFrontStudy));
+}
+
+// MAYOR-156: source-specific battered base, guards before any geometry.
+{
+ const v=data.volumes.find(v=>v.id===PRIEST_FRONT_STUDY.volumeId),openings=planStreetRows(v,heightAt).openings;
+ const p=planPriestFront(v,heightAt,resolveRoof(v),openings);assert.ok(p);
+ const fixture=planPriestBatter(v,[],()=>v.base_y,()=>true);assert.ok(fixture.length>=2);
+ assert.deepEqual(planPriestBatter(v,[],()=>NaN,()=>true),[]);
+ assert.deepEqual(planPriestBatter(v,[],()=>v.base_y,()=>false),[]);
+ assert.deepEqual(planPriestBatter(v,[],()=>v.base_y,()=>true,()=>true),[]);
+ assert.deepEqual(planPriestBatter(v,[],()=>v.base_y,null),[]);
+ const study=model.layer.userData.priestBatterStudy;assert.equal(study.identityVerified,false);
+ const mesh=model.layer.getObjectByName('civita-priest-battered-base');assert.equal(Boolean(mesh),study.segments.length>0);
+ if(mesh)assert.ok(mesh.geometry.attributes.position.count>0);
+ assert.ok(study.segments.every(s=>s.end>s.start&&s.top>s.bottom&&s.projection===.42));
+ console.log('CIVITA-PRIEST-BATTER-OK',JSON.stringify(study));
 }

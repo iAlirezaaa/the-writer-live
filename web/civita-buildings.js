@@ -463,6 +463,60 @@ export function planPriestFront(v,heightAt,roof=resolveRoof(v),legacy=planOpenin
  return {openings:all,proposed,edge,interpretive:true};
 }
 
+// MAYOR-156: source-described 1950s battered base of the former Priest's
+// House (Institute walking guide, p.4 item 20). The parcel, edges, slope and
+// dimensions remain interpretive. Keep existing openings and walk corridors.
+export function planPriestBatter(v,openings,surfaceHeightAt,walkClear,blocked=()=>false){
+ if(v.id!==PRIEST_FRONT_STUDY.volumeId||typeof walkClear!=='function')return [];
+ const out=[],projection=.42,top=v.base_y+3.12;
+ for(const edge of [0,PRIEST_FRONT_STUDY.edge]){
+  const a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length],[nx,nz,cover]=v.walls[edge];
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.hypot(nx,nz);
+  if(cover!=null||len<2||n<.99||n>1.01)continue;
+  const tx=(b[0]-a[0])/len,tz=(b[1]-a[1])/len,ox=nx/n,oz=nz/n;
+  const at=(s,d)=>[a[0]+tx*s+ox*d,a[1]+tz*s+oz*d];
+  let spans=[[.16,len-.16]];
+  for(const o of openings){
+   const along=(o.x-a[0])*tx+(o.z-a[1])*tz;
+   if(Math.abs((o.x-a[0])*tz-(o.z-a[1])*tx)>.001||Math.sin(o.yaw)*ox+Math.cos(o.yaw)*oz<.99||o.y-.26>top)continue;
+   // Includes the frame, doorstep and a pedestrian shoulder, not just the leaf.
+   const pad=(o.w??(o.kind==='door'?DOOR_W:WINDOW_W))/2+(o.kind==='door'?1.02:.48);
+   spans=spans.flatMap(([l,r])=>along-pad>=r||along+pad<=l?[[l,r]]:[[l,Math.max(l,along-pad)],[Math.min(r,along+pad),r]]);
+  }
+  for(const [l,r] of spans){
+   if(r-l<.65)continue;
+   const samples=[];let safe=true;
+   for(let k=0;k<=Math.ceil((r-l)/.20);k++){
+    const s=l+(r-l)*k/Math.ceil((r-l)/.20);
+    for(const d of [.05,projection]){
+     const [x,z]=at(s,d),h=surfaceHeightAt(x,z);
+     if(!Number.isFinite(h)||h>top-.45||!walkClear(x,z,.65)||blocked(x,z)){safe=false;break;}
+     samples.push(h);
+    }
+    if(!safe)break;
+   }
+   if(!safe||!samples.length)continue;
+   const bottom=Math.min(...samples)-.18;
+   out.push({edge,start:l,end:r,top,bottom,projection,at,interpretive:true});
+  }
+ }
+ return out;
+}
+function addPriestBatter(batch,segments){
+ for(const s of segments){
+  const point=(t,d,y)=>{const [x,z]=s.at(t,d);return [x,y,z];};
+  const a=point(s.start,s.projection,s.bottom),b=point(s.end,s.projection,s.bottom);
+  const c=point(s.end,-.018,s.top),d=point(s.start,-.018,s.top);
+  const uv=p=>[(p[0]+p[2])/WALL_TILE,p[1]/WALL_TILE];
+  const quad=(a,b,c,d)=>batch.quad(a,b,c,d,uv(a),uv(b),uv(c),uv(d));
+  quad(a,b,c,d);
+  const i=point(s.start,-.018,s.bottom),j=point(s.end,-.018,s.bottom);
+  quad(i,a,d,point(s.start,-.020,s.top));
+  quad(b,j,point(s.end,-.020,s.top),c);
+  quad(i,j,b,a);
+ }
+}
+
 function stoneCanvas(draw,w=1024,h=1024){
  if(typeof document==='undefined')return null;
  const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);return c;
@@ -709,12 +763,12 @@ function addRoofDetail(roofs,trim,v,roof,extras){
 
 function nearSegment(x,z,a,b){const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);}
 
-export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=null,passages=[],surfaceHeightAt=heightAt}={}){
+export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=null,passages=[],surfaceHeightAt=heightAt,walkClear=null}={}){
  const layer=new THREE.Group();layer.name='civita-measured-buildings';
  // With a surveyed home the town stays whole: that one volume is built separately so the cutaway can lift it off.
  const volumes=data.volumes.filter(v=>home?v.id!==home.volumeId:!overlapsSite(v,site));
  const homeVolume=home?data.volumes.find(v=>v.id===home.volumeId):null;
- const walls=new Batch(),roofs=new Batch(),trim=new Batch(),reveals=new Batch(),openings=[],extras={chimneys:[],caps:[],pipes:[]};
+ const walls=new Batch(),roofs=new Batch(),trim=new Batch(),reveals=new Batch(),batter=new Batch(),batterRecords=[],openings=[],extras={chimneys:[],caps:[],pipes:[]};
  const facadeCounts={volumes:0,windows:0,doors:0},streetRows={volumes:0,aligned:0,added:0,interpretive:true};
  const support={volumes:0,lowered:0,samples:0,missing:0,maxLowering:0,missingCentre:0,incompleteVolumes:[]};
  const supportVolume=v=>{
@@ -754,7 +808,12 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
    streetRows.aligned+=study.stats.aligned;streetRows.added+=study.stats.added;
   }
   const priest=village?planPriestFront(v,heightAt,roof,volumeOpenings,occluded):null;
-  if(priest)volumeOpenings=priest.openings;
+  if(priest){
+   volumeOpenings=priest.openings;
+   const segments=planPriestBatter(v,volumeOpenings,surfaceHeightAt,walkClear,(x,z)=>solidVolumes.some(q=>q.v!==v&&x>=q.minX&&x<=q.maxX&&z>=q.minZ&&z<=q.maxZ&&insideRing(x,z,q.v.ring)));
+   batter.tint=walls.tint;addPriestBatter(batter,segments);
+   batterRecords.push(...segments.map(({at,...record})=>record));
+  }
   const plans=village?planFacadeRecesses(v,roof,volumeOpenings,.22,occluded):[];
   if(plans.length){facadeCounts.volumes++;for(const p of plans)facadeCounts[p.opening.kind==='window'?'windows':'doors']++;}
   addWalls(walls,v,roof,null,plans.length?{THREE,plans,reveals}:null);addRoof(THREE,roofs,v,roof);
@@ -770,6 +829,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const wallMesh=new THREE.Mesh(walls.geometry(THREE),streetWallMat);wallMesh.name='civita-building-walls';wallMesh.castShadow=true;wallMesh.receiveShadow=true;
  const roofMesh=new THREE.Mesh(roofs.geometry(THREE),roofMat);roofMesh.name='civita-building-roofs';roofMesh.castShadow=true;roofMesh.receiveShadow=true;
  layer.add(wallMesh,roofMesh);
+ if(batterRecords.length){const mesh=new THREE.Mesh(batter.geometry(THREE),streetWallMat);mesh.name='civita-priest-battered-base';mesh.castShadow=mesh.receiveShadow=true;layer.add(mesh);}
  const revealMesh=new THREE.Mesh(reveals.geometry(THREE),new THREE.MeshStandardMaterial({color:0x726c60,roughness:.97,side:THREE.DoubleSide}));
  revealMesh.name='civita-facade-reveals';revealMesh.receiveShadow=true;layer.add(revealMesh);
  let homeLayer=null,homeCounts={windows:[],doors:[]};
@@ -885,7 +945,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  };
  layer.userData={source:data.source.attribution,buildingCount:volumes.length,windows:windows.length,doors:doors.length,
   heightsMeasured:true,roofsAndOpeningsInterpretive:true,streetRowStudy:streetRows,streetMaterialStudy:{interpretive:true,stoneTexture:'procedural street tufa',timberColors:'stable position hash',protectedHomeUnchanged:true},facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support,
-  priestFrontStudy:{...PRIEST_FRONT_STUDY,installed:windows.filter(o=>o.facadeStudy==='priest-house-candidate').length},landmarkFacades:palace?[{...ALEMANNI_FACADE_REFERENCE,windows:palace.openings.filter(o=>o.kind==='window').length,doors:2}]:[]};
+  priestBatterStudy:{sourceUrl:PRIEST_FRONT_STUDY.sourceUrl,identityVerified:false,interpretive:true,segments:batterRecords,linearM:batterRecords.reduce((n,s)=>n+s.end-s.start,0)},priestFrontStudy:{...PRIEST_FRONT_STUDY,installed:windows.filter(o=>o.facadeStudy==='priest-house-candidate').length},landmarkFacades:palace?[{...ALEMANNI_FACADE_REFERENCE,windows:palace.openings.filter(o=>o.kind==='window').length,doors:2}]:[]};
  parent.add(layer);
  return {layer,homeLayer,litGlass,doors,windows,cutHome,wallMap:wallMat.map,counts:{volumes:volumes.length+(homeVolume?1:0),windows:windows.length+homeCounts.windows.length,doors:doors.length+homeCounts.doors.length,recessedFacades:facadeCounts.volumes,recessedWindows:facadeCounts.windows,recessedDoors:facadeCounts.doors}};
 }

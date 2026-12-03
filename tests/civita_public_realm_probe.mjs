@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {planOpenings} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler} from '../web/civita-measured-terrain.js';
-import {buildCivitaPublicRealm,realmSolidIndex,venueSignLines,venueSignStyle,planVenuePlaques,planVenueBladeSigns,sanDonatoGravelTone} from '../web/civita-public-realm.js';
+import {buildCivitaPublicRealm,realmSolidIndex,venueSignLines,venueSignStyle,planVenuePlaques,planVenueBladeSigns,sanDonatoGravelTone,streetStoneTone} from '../web/civita-public-realm.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 const file=n=>new URL('../web/data/'+n,import.meta.url);
@@ -62,3 +62,8 @@ const perfume=data.places.find(p=>p.kind==='perfumery');assert.ok(perfume&&perfu
  for(const q of gravelCells){const t=sanDonatoGravelTone(q.x,q.z);assert.ok(t>=.83&&t<=1);assert.equal(t,sanDonatoGravelTone(q.x,q.z));}
  console.log('CIVITA-VENUE-BLADES-OK',JSON.stringify(result.bladeSigns.map(s=>({source:s.sourceId,volume:s.volumeId,minHeadroom:s.headroomMinM}))));
 }
+
+// MAYOR-156: world-space finish is stable across cell boundaries and bounded.
+for(const q of result.plan.cells){const t=streetStoneTone(q.x,q.z);assert.ok(t>=.859999&&t<=1.000001);assert.equal(t,streetStoneTone(q.x,q.z));}
+assert.notEqual(streetStoneTone(0,0),streetStoneTone(9,11));
+console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells.length-gravelCells.length)*.25,gravelM2:gravelCells.length*.25}));
