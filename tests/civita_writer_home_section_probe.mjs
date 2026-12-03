@@ -703,3 +703,16 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  else assert.equal(actual.status,'no-sampled-candidate');
  console.log('CIVITA-WRITER-ENTRY-STRIP-OK',JSON.stringify(actual));
 }
+
+// MAYOR-151: source-described terrace arbor, within the existing landing and above the door.
+{
+ const arbor=facade.group.getObjectByName('writer-terrace-arbor');assert.ok(arbor&&arbor.userData.interpretive);
+ const posts=arbor.children.filter(o=>o.name==='arbor-post');assert.equal(posts.length,2);
+ const coping=bounds(facade.group.getObjectByName('landing-coping'));
+ for(const post of posts){const bb=bounds(post);assert.ok(bb.intersectsBox(coping),'post bears on the existing coping');assert.ok(bb.min.z>=4.5&&bb.max.z<=4.8);}
+ const upper=arbor.children.filter(o=>o.name!=='arbor-post');
+ for(const m of upper){const bb=bounds(m);assert.ok(bb.min.y>2.2,'canopy above the upper door');assert.ok(bb.min.x>=-3.12&&bb.max.x<=-.08&&bb.min.z>=3.2&&bb.max.z<=4.9,'canopy inside landing envelope');}
+ assert.equal(arbor.children.filter(o=>o.name==='arbor-rafter').length,6);assert.ok(arbor.userData.leafCount>100);
+ assert.equal(section.targets.length,3);assert.equal(home.houseIdentityVerified,false);
+ console.log('CIVITA-WRITER-TERRACE-ARBOR-OK',{posts:posts.length,rafters:6,leaves:arbor.userData.leafCount});
+}

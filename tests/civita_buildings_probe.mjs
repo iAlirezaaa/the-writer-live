@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses} from '../web/civita-buildings.js';
+import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,terrainInnerHole,terrainGeometry,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
@@ -184,3 +184,24 @@ assert.ok(supportedStrips>0);console.log('CIVITA-RIDGE-STRIP-SUPPORT-OK',support
  const built=model.layer.userData.streetRowStudy;assert.equal(built.interpretive,true);assert.ok(built.volumes>0&&built.added>0);assert.ok(built.aligned<=totals.aligned&&built.added<=totals.added);
  console.log('CIVITA-STREET-ROWS-OK',JSON.stringify({planner:totals,installed:built}));
 }
+
+// MAYOR-151: architectural study stays inside existing eave band and excludes house/landmarks.
+let corniceVolumes=0,corniceEdges=0;
+for(const v of data.volumes){
+ const profile=streetCorniceProfile(v);if(!profile)continue;
+ corniceVolumes++;assert.ok(streetRowEligible(v)&&v.height_m>=8&&v.area_m2>=110);
+ assert.deepEqual(profile[0],[0,0]);assert.deepEqual(profile.at(-1),[.30,0]);
+ for(let i=0;i<profile.length;i++){
+  const [h,o]=profile[i];assert.ok(h>=0&&h<=.30&&o>=0&&o<=.14);
+  if(i)assert.ok(h>=profile[i-1][0]);
+ }
+ const roof=resolveRoof(v);
+ for(let i=0;i<v.ring.length;i++){
+  const a=v.ring[i],b=v.ring[(i+1)%v.ring.length];
+  if(Math.hypot(b[0]-a[0],b[1]-a[1])<=2||v.walls[i][2]!=null)continue;
+  const heights=roofEdgeSegments(roof,v.eave_y,a,b).flatMap(({hp,hq})=>[hp,hq]);
+  if(Math.max(...heights)-Math.min(...heights)<.05)corniceEdges++;
+ }
+}
+assert.ok(corniceVolumes>0&&corniceEdges>0);
+console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
