@@ -2,6 +2,7 @@
  * Offline fixture; actual AWS DEM raster is separately checked in Pages CI.
  */
 import assert from 'node:assert/strict';
+import {buildSurveyMassingFallback} from '../web/town-civita.js';
 import {terrainMaterial} from '../web/civita-measured-terrain.js';
 import {readFileSync} from 'node:fs';
 import {sampleCivitaTerrain,applyCivitaTerrainToMap,CIVITA_TERRAIN_ATTRIBUTION} from '../web/civita-terrain.js';
@@ -52,7 +53,7 @@ console.log('CIVITA-TERRAIN-THREE-OK',JSON.stringify({
 }));
 
 // MAYOR-148: exercise the actual material injection without pretending to compile GLSL.
-const cliff=terrainMaterial(THREE,-3),shader={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>'};
+const cliff=terrainMaterial(THREE,-3),shader={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>'};
 cliff.onBeforeCompile(shader);
 assert.equal(shader.uniforms.civitaStreetY.value,-3);
 assert.ok(shader.fragmentShader.includes('vec2 cliffXZ=vCivitaPos.xz;'));
@@ -61,3 +62,23 @@ assert.ok(shader.fragmentShader.includes('float mineral=')&&shader.fragmentShade
 assert.ok(shader.vertexShader.includes('vCivitaNormal=normalize'));
 assert.equal(cliff.transparent,false);
 console.log('CIVITA-CLIFF-MATERIAL-INJECTION-OK');
+
+// MAYOR-157: run the actual emergency mesh builder with licensed survey input.
+const dbt=JSON.parse(readFileSync(new URL('../web/data/civita-dbt.json',import.meta.url),'utf8'));
+const walks=JSON.parse(readFileSync(new URL('../web/data/civita-walks.json',import.meta.url),'utf8'));
+const fallback=buildSurveyMassingFallback(THREE,dbt,()=>NaN,walks.passages||[]);
+assert.ok(fallback.children.length>450);
+const exclude=new Set(['VT334_0000036750-253',...(walks.passages||[]).flatMap(p=>p.volumes.map(v=>v.volume))]);
+const byId=new Map(dbt.volumes.map(v=>[v.id,v]));
+for(const mesh of fallback.children){
+ const v=byId.get(mesh.userData.sourceId);assert.ok(v&&!exclude.has(v.id));
+ assert.equal(mesh.userData.physicalCollider,false);
+ const box=new THREE.Box3().setFromObject(mesh);
+ assert.ok(Math.abs(box.max.y-v.eave_y)<.001);
+ assert.ok(box.min.y<=v.base_y);
+ assert.ok(Math.abs(box.min.x-Math.min(...v.ring.map(p=>p[0])))<.001);
+ assert.ok(Math.abs(box.max.z-Math.max(...v.ring.map(p=>p[1])))<.001);
+}
+assert.equal(fallback.userData.volumes,fallback.children.length);
+assert.ok(shader.fragmentShader.includes('float vertical=')&&shader.fragmentShader.includes('slope-normal*dot(normal,slope)'));
+console.log('CIVITA-SURVEY-FALLBACK-OK',JSON.stringify(fallback.userData));
