@@ -92,6 +92,31 @@ export function planVenuePlaques(data,doors,windows,walks,heightAt){
  }
  return out;
 }
+// MAYOR-154: source-linked, interpretive perpendicular venue signs.
+// Reuse only accepted plaque anchors. The full projected envelope must be
+// clear of solid footprints, aperture envelopes, and the pedestrian headroom.
+export function planVenueBladeSigns(data,plaques,doors,windows,heightAt){
+ const solid=realmSolidIndex(data.volumes),out=[];
+ for(const p of plaques){
+  if(!['restaurant','cafe','bar','wine','deli','fast_food','shop','perfumery'].includes(p.kind))continue;
+  if(!data.places.some(q=>q.id===p.sourceId&&q.name===p.name))continue;
+  const nx=Math.sin(p.yaw),nz=Math.cos(p.yaw),tx=nz,tz=-nx,y=p.y+1.12;
+  const at=(s,t)=>[p.x+nx*s+tx*t,p.z+nz*s+tz*t];
+  const support=data.volumes.find(v=>[-.09,0,.09].every(t=>inside(...at(-.20,t),v.ring)));
+  if(!support||String(support.id).endsWith('6750-253')||!Number.isFinite(support.eave_y)||y+.35>support.eave_y-.1)continue;
+  const probes=[.08,.24,.46,.68,.82].flatMap(s=>[-.11,0,.11].map(t=>at(s,t)));
+  if(probes.some(q=>solid(...q)||!Number.isFinite(heightAt(...q))||y-.23-heightAt(...q)<2.5))continue;
+  if([...doors,...windows].some(o=>Number.isFinite(o.y)&&Math.hypot(o.x-p.x,o.z-p.z)<(o.w||1.12)/2+.37&&o.y-.12<y+.35&&o.y+(o.h||2.2)+.12>y-.23))continue;
+  if(out.some(q=>Math.hypot(q.x-p.x,q.z-p.z)<1.4))continue;
+  out.push({...p,y,volumeId:support.id,projectionM:.82,headroomMinM:Math.min(...probes.map(q=>y-.23-heightAt(...q))),interpretive:true});
+ }
+ return out;
+}
+// A world-continuous low-frequency variation for the sourced gravel square;
+// not a copy of a photograph or an alteration of the surveyed surface.
+export function sanDonatoGravelTone(x,z){
+ return .92+.045*Math.sin(x*.31+z*.12)+.025*Math.sin(z*.53-x*.17)+.01*Math.cos(x*.91+z*.67);
+}
 function seeded(seed){let s=seed>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
 function pavingTexture(THREE){
  if(typeof document==='undefined')return null;
@@ -161,7 +186,7 @@ export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[
  for(const q of plan.cells){if(q.finish!==finish)continue;const col=q.kind==='square'?1:.93;
   for(let i=0;i<2;i++)for(let j=0;j<2;j++){
    const a=i*3+j,b=(i+1)*3+j,c=i*3+j+1,d=(i+1)*3+j+1;
-   for(const k of [a,c,b,b,c,d]){const x=q.x+Math.floor(k/3)*CELL/2,z=q.z+(k%3)*CELL/2;positions.push(x,q.heights[k],z);uv.push(x/2,z/2);colors.push(col,col,col);}
+   for(const k of [a,c,b,b,c,d]){const x=q.x+Math.floor(k/3)*CELL/2,z=q.z+(k%3)*CELL/2;positions.push(x,q.heights[k],z);uv.push(x/2,z/2);const tone=finish==='san-donato-gravel'?sanDonatoGravelTone(x,z):col;colors.push(tone,tone,tone);}
   }
  }
  const count=positions.length/3-start;if(count)groups.push({start,count,materialIndex:finish==='stone'?0:1});}
@@ -174,5 +199,19 @@ export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[
   const backing=new THREE.Mesh(new THREE.BoxGeometry(p.w+.04,p.h+.04,.075),new THREE.MeshStandardMaterial({color:0x69513a,roughness:.92}));backing.castShadow=true;board.add(backing);
   const texture=signTexture(THREE,p),face=new THREE.Mesh(new THREE.PlaneGeometry(p.w,p.h),new THREE.MeshStandardMaterial({color:texture?0xffffff:0xe0ceb0,map:texture,roughness:.88}));face.position.z=.039;board.add(face);layer.add(board);
  }
- parent.add(layer);return {layer,counts:{pavingCells:plan.cells.length,pavingM2:plan.cells.length*CELL*CELL,squareSources:plan.squareSources,sanDonatoGravelCells:plan.cells.filter(q=>q.finish==='san-donato-gravel').length,venuePlaques:plaques.length,streetExtensionCells:plan.streetExtensionCells,streetExtensionM2:plan.streetExtensionCells*CELL*CELL,streetExtensionSources:plan.streetExtensionSources,rejectedPavingCells:plan.rejected},plan,plaques};
+ // The signs are original graphics, not exact storefront reconstructions.
+ const bladeSigns=planVenueBladeSigns(data,plaques,doors,windows,heightAt);
+ const iron=new THREE.MeshStandardMaterial({color:0x403b32,roughness:.7,metalness:.25});
+ for(const p of bladeSigns){
+  const g=new THREE.Group();g.name='civita-venue-blade-'+p.sourceId;g.position.set(p.x,p.y,p.z);g.rotation.y=p.yaw;
+  g.userData={sourceId:p.sourceId,volumeId:p.volumeId,placementInterpretive:true,headroomMinM:p.headroomMinM};
+  const box=(w,h,d,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),iron);m.position.set(x,y,z);m.castShadow=true;g.add(m);return m;};
+  box(.12,.18,.08,0,.23,.025);box(.045,.045,.80,0,.27,.40);
+  for(const z of [.23,.65])box(.025,.10,.025,0,.21,z);
+  box(.065,.42,.60,0,-.02,.44);
+  const texture=signTexture(THREE,p),mat=new THREE.MeshStandardMaterial({color:texture?0xffffff:0xe0ceb0,map:texture,roughness:.9});
+  for(const side of [-1,1]){const face=new THREE.Mesh(new THREE.PlaneGeometry(.57,.39),mat);face.rotation.y=side*Math.PI/2;face.position.set(side*.033,-.02,.44);g.add(face);}
+  layer.add(g);
+ }
+ parent.add(layer);return {layer,counts:{venueBladeSigns:bladeSigns.length,pavingCells:plan.cells.length,pavingM2:plan.cells.length*CELL*CELL,squareSources:plan.squareSources,sanDonatoGravelCells:plan.cells.filter(q=>q.finish==='san-donato-gravel').length,venuePlaques:plaques.length,streetExtensionCells:plan.streetExtensionCells,streetExtensionM2:plan.streetExtensionCells*CELL*CELL,streetExtensionSources:plan.streetExtensionSources,rejectedPavingCells:plan.rejected},plan,plaques,bladeSigns};
 }

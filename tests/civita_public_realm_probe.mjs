@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {planOpenings} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler} from '../web/civita-measured-terrain.js';
-import {buildCivitaPublicRealm,realmSolidIndex,venueSignLines,venueSignStyle,planVenuePlaques} from '../web/civita-public-realm.js';
+import {buildCivitaPublicRealm,realmSolidIndex,venueSignLines,venueSignStyle,planVenuePlaques,planVenueBladeSigns,sanDonatoGravelTone} from '../web/civita-public-realm.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 const file=n=>new URL('../web/data/'+n,import.meta.url);
@@ -43,4 +43,22 @@ const perfume=data.places.find(p=>p.kind==='perfumery');assert.ok(perfume&&perfu
   assert.ok(Math.max(...q.heights)-Math.min(...q.heights)<=.300000001);
  }
  console.log('CIVITA-NAMED-STREET-FINISH-OK',JSON.stringify({cells:extra.length,m2:extra.length*.25,sources:result.plan.streetExtensionSources}));
+}
+
+// MAYOR-154: independent admission fixtures and actual installed source identity.
+{
+ const p={name:'Fixture cafe',kind:'cafe',sourceId:'node/test',x:0,z:.065,y:1.78,yaw:0};
+ const v={id:'fixture',ring:[[-3,-4],[3,-4],[3,0],[-3,0]],eave_y:5.5};
+ const d={places:[{id:p.sourceId,name:p.name}],volumes:[v]};
+ assert.equal(planVenueBladeSigns(d,[p],[],[],()=>0).length,1);
+ assert.equal(planVenueBladeSigns(d,[p],[],[],()=>.3).length,0);
+ assert.equal(planVenueBladeSigns(d,[p],[],[{x:0,z:0,y:2.6,w:1,h:1}],()=>0).length,0);
+ assert.equal(planVenueBladeSigns({...d,volumes:[{...v,id:'VT334_0000036750-253'}]},[p],[],[],()=>0).length,0);
+ assert.equal(planVenueBladeSigns({...d,places:[]},[p],[],[],()=>0).length,0);
+ assert.equal(planVenueBladeSigns({...d,volumes:[v,{id:'opposite',ring:[[-1,.45],[1,.45],[1,1.5],[-1,1.5]],eave_y:6}]},[p],[],[],()=>0).length,0);
+ assert.ok(result.bladeSigns.length>0,'At least one mapped venue should admit a safe interpretive blade');
+ assert.equal(result.counts.venueBladeSigns,result.bladeSigns.length);
+ for(const s of result.bladeSigns){assert.ok(s.headroomMinM>=2.5);assert.ok(data.places.some(p=>p.id===s.sourceId&&p.name===s.name));assert.ok(result.layer.getObjectByName('civita-venue-blade-'+s.sourceId));}
+ for(const q of gravelCells){const t=sanDonatoGravelTone(q.x,q.z);assert.ok(t>=.83&&t<=1);assert.equal(t,sanDonatoGravelTone(q.x,q.z));}
+ console.log('CIVITA-VENUE-BLADES-OK',JSON.stringify(result.bladeSigns.map(s=>({source:s.sourceId,volume:s.volumeId,minHeadroom:s.headroomMinM}))));
 }
