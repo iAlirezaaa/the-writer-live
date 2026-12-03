@@ -113,22 +113,23 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
    .replace('#include <color_fragment>',`#include <color_fragment>
 {
  float h=vCivitaPos.y-civitaStreetY;
- vec2 side=vec2(vCivitaPos.x+vCivitaPos.z,h);
- // Beds dip and break along the cliff; erosion gullies cut across them.
- float wobble=civitaNoise(side*vec2(.02,.05))*7.0+civitaNoise(side*vec2(.11,.16))*1.6;
- float hh=h+wobble;
- float gully=smoothstep(.55,.8,civitaNoise(vec2(side.x*.16,h*.018)));
- // Horizontal beds, as in photographs of the cliff: broad ochre layers with thin darker seams.
- float beds=civitaNoise(vec2(side.x*.012,hh*.55));
- float fine=civitaNoise(vec2(side.x*.05,hh*2.6));
- float seam=smoothstep(.62,.8,civitaNoise(vec2(side.x*.02,hh*1.5)));
- float cracks=civitaNoise(side*vec2(.7,.25));
- vec3 tuff=mix(vec3(.36,.22,.10),vec3(.58,.38,.18),beds)*(.82+cracks*.3);
- vec3 pyro=mix(vec3(.46,.31,.15),vec3(.64,.46,.25),beds)*(.86+fine*.24);
- vec3 clay=mix(vec3(.46,.42,.34),vec3(.66,.62,.53),civitaNoise(side*vec2(.09,.05)));
+ // MAYOR-148: separate world X/Z so diagonal ridges no longer share one material coordinate.
+ vec2 cliffXZ=vCivitaPos.xz;
+ float region=civitaNoise(cliffXZ*.025);
+ float drift=region*6.0+civitaNoise(cliffXZ*.12)*1.8;
+ float hh=h+drift;
+ // Broad layered rock with locally interrupted erosion; no new geological measurements.
+ float gully=smoothstep(.53,.82,civitaNoise(cliffXZ*.12+vec2(h*.008,-h*.012)));
+ float beds=civitaNoise(vec2(region*3.2,hh*.34));
+ float fine=civitaNoise(vec2(cliffXZ.x*.075+region*2.0,hh*1.45));
+ float seam=smoothstep(.67,.89,civitaNoise(vec2(region*5.0,hh*.96)))*(.25+.75*gully);
+ float cracks=civitaNoise(cliffXZ*.46+vec2(h*.10,-h*.17));
+ vec3 tuff=mix(vec3(.33,.24,.15),vec3(.55,.40,.25),beds)*(.83+cracks*.28);
+ vec3 pyro=mix(vec3(.43,.34,.22),vec3(.61,.47,.31),beds)*(.88+fine*.22);
+ vec3 clay=mix(vec3(.46,.42,.34),vec3(.66,.62,.53),civitaNoise(cliffXZ*.09+vec2(h*.03,-h*.02)));
  vec3 rock=mix(clay,pyro,smoothstep(-92.0,-72.0,h));
  rock=mix(rock,tuff,smoothstep(-30.0,-20.0,h));
- rock*=(1.0-seam*.26)*(1.0-gully*.2);
+ rock*=(1.0-seam*.16)*(1.0-gully*.16);
  float steep=smoothstep(.1,.32,1.0-vCivitaNormal.y);
  // Scrub holds on the ledges where the slope eases.
  float scrub=smoothstep(.56,.74,civitaNoise(vCivitaPos.xz*.16+h*.05))*(1.0-smoothstep(.3,.62,1.0-vCivitaNormal.y));
