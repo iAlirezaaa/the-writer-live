@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments} from '../web/civita-buildings.js';
+import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,terrainInnerHole,terrainGeometry,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
@@ -147,3 +147,25 @@ assert.ok(supportedStrips>0);console.log('CIVITA-RIDGE-STRIP-SUPPORT-OK',support
  }
  console.log('CIVITA-BUILDING-RENDERED-FOOT-OK',JSON.stringify({...stats,incompleteVolumes:stats.incompleteVolumes.length,wallLineChecks:samples}));
 }
+
+ // MAYOR-147: material variation without moving measured or authored geometry.
+ {
+ const renderStats=draw=>{const result={strokes:0,rects:0,colors:new Set(),bad:0};
+ const check=(...args)=>{if(args.some(x=>!Number.isFinite(x)))result.bad++;};
+ const ctx={fillRect(...a){result.rects++;check(...a);},beginPath(){},moveTo:check,lineTo:check,closePath(){},fill(){result.colors.add(this.fillStyle);},stroke(){result.strokes++;},ellipse:check};
+ draw(ctx,1024,1024);return {...result,colors:result.colors.size};};
+ const old=renderStats(drawTufa),street=renderStats(drawStreetTufa);
+ assert.deepEqual(street,renderStats(drawStreetTufa));assert.equal(street.bad,0);
+ assert.ok(street.strokes>100&&street.strokes<old.strokes*.8,'coarser street masonry');
+ for(const kind of ['door','shutter']){
+  const sample=Array.from({length:64},(_,i)=>({x:i*1.37,z:i%7-4,y:i%3}));
+  const colors=sample.map(o=>streetTimberTint(o,kind));assert.equal(new Set(colors).size,5);
+  assert.deepEqual(colors,sample.map(o=>streetTimberTint(o,kind)));
+ }
+ for(const name of ['civita-window-inner-shutters','civita-window-shutters','civita-door-leaves','civita-door-arched-leaves']){
+  const m=model.layer.getObjectByName(name);assert.ok(m.count>0&&m.instanceColor);
+  assert.ok(m.instanceColor.array.every(Number.isFinite));
+  const home=homed.homeLayer.getObjectByName(name);assert.equal(home.instanceColor,null,'protected home timber unchanged');
+ }
+ console.log('CIVITA-STREET-FINISH-OK',JSON.stringify({old,street,volumes:model.counts.volumes,doors:model.counts.doors,windows:model.counts.windows}));
+ }
