@@ -92,7 +92,7 @@
       "web/town.js",
       "web/world.js"
     ],
-    "verification": "MAYOR-141/142 private-first merged city. Revision3 run47000472912 passed both devices with18 real full-page WebGL captures, no fallback/errors/missingassets; root reviewed all18. Full viewport, readable palace/gate, terrain-bound garden, warm original room, four moving/stoppable tours and night view verified. Revision4 centers portrait San Donato; revision5 fits the preserved6x6 room inside portrait overview. Geometry/source/protected-room/export gates pass. Final portrait images and main release pending.",
+    "verification": "MAYOR-141/142 merged private-first from66e6b6914ae435966251509fe088c6721cb36b3f. Full desktop/mobile WebGL review47002122851 passed18 genuine full-page captures, all4 desktop tours and mobile historic tour, night22, full viewport and final writer-placement startup parity, without fallback/page/shader/context errors or missingassets. Final portrait-only room fit additionally passed full mobile review47003004141/job143900465390 with7 real captures. Root personally accepted the corrected church and complete authored-room framing, plus the palace/gate/garden/night/house views. Source/geometry/protected-room/export gates pass. Exact historical identities, garden access and surveyed facade details remain bounded by source evidence.",
     "garden_source": {
       "source_id": "way/692742596",
       "version": 1,
@@ -105,6 +105,29 @@
       "alemanni": "https://www.prolocobagnoregio.it/2022/02/15/palazzo-alemanni-mazzocchi/",
       "image_pixels_published": false,
       "facade_metric_details_interpretive": true
-    }
+    },
+    "browser_reviews": [
+      {
+        "run_id": 47002122851,
+        "commit": "9d805ea81c94afcd8134ce4e6fddc666e87d0fa1",
+        "devices": [
+          "desktop",
+          "mobile"
+        ],
+        "full_page_captures": 18,
+        "conclusion": "success"
+      },
+      {
+        "run_id": 47003004141,
+        "commit": "04ef0494aad39e15b35500b3935ddb2627bd0a0c",
+        "job_id": 143900465390,
+        "devices": [
+          "mobile"
+        ],
+        "full_page_captures": 7,
+        "conclusion": "success",
+        "scope": "Final portrait overview distance fit; desktop camera and geometry unchanged."
+      }
+    ]
   }
 }
