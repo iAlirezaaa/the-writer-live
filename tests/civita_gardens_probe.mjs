@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {validateCivitaGardens,loadCivitaGardens,planCivitaGardens,buildCivitaGardens,gardenPlantSupport,gardenClearance} from '../web/civita-gardens.js';
+import {validateCivitaGardens,loadCivitaGardens,planCivitaGardens,buildCivitaGardens,gardenPlantSupport,gardenClearance,gardenCrownGeometry} from '../web/civita-gardens.js';
 import {decodeDem,createTerrainSurfaceSampler,terrainGeometry,terrainInnerHole} from '../web/civita-measured-terrain.js';
 const file=n=>new URL('../web/data/'+n,import.meta.url),data=JSON.parse(readFileSync(file('civita-dbt.json'))),source=JSON.parse(readFileSync(file('civita-gardens.json'))),walks=JSON.parse(readFileSync(file('civita-walks.json')));
 const sourceText=readFileSync(file('civita-gardens.json'),'utf8');assert.ok(!/"(?:user|uid)"\s*:/.test(sourceText),'no contributor personal metadata');
@@ -18,7 +18,7 @@ const hash=o=>createHash('sha256').update(JSON.stringify(o)).digest('hex'),befor
 const plan=planCivitaGardens(source,data,walks,heightAt);
 assert.ok(plan.areaM2>100&&plan.areaM2<130);assert.ok(plan.plants.length>40&&plan.plants.length<150);
 const clear=gardenClearance(data,walks);
-assert.ok(plan.tufts.length>0&&plan.tufts.length<700,'bounded rooted grass retained from MAYOR-142');
+assert.ok(plan.tufts.length>181&&plan.tufts.length<700,'denser rooted grass remains bounded');
 for(const t of plan.tufts){
  assert.ok(clear(t.x,t.z,.11)&&Number.isFinite(t.height)&&t.height>.1&&t.height<.32);
  const h=[heightAt(t.x,t.z),...Array.from({length:8},(_,i)=>heightAt(t.x+.07*Math.cos(i*Math.PI/4),t.z+.07*Math.sin(i*Math.PI/4)))];
@@ -36,9 +36,14 @@ assert.equal(gardenPlantSupport(0,0,.2,square,(x,z)=>Math.abs(x-.1)<.005&&Math.a
 const buildingClear=gardenClearance({volumes:[{ring:square}]},{routes:[]});assert.equal(buildingClear(0,0,.2),false);assert.equal(buildingClear(2.1,0,.2),false);assert.equal(buildingClear(2.5,0,.2),true);
 const pathClear=gardenClearance({volumes:[]},{routes:[{points:[[-5,0,1],[5,0,1]]}]});assert.equal(pathClear(0,1.1,.2),false);assert.equal(pathClear(0,1.3,.2),true);
 const text=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8'),THREE=await import('data:text/javascript;base64,'+Buffer.from(text).toString('base64'));
+const crown=gardenCrownGeometry(THREE);const cp=crown.attributes.position;
+assert.equal(cp.count,crown.attributes.normal.count);assert.equal(cp.count,crown.attributes.color.count);
+assert.ok(cp.count>240&&cp.count<=1440,'bounded multi-lobe shrub geometry');
+for(let i=0;i<cp.count;i++)assert.ok(Math.hypot(cp.getX(i),cp.getZ(i))<=1.000001&&Math.abs(cp.getY(i))<=1.000001,'crown stays in existing support envelope');
+crown.dispose();
 const parent=new THREE.Group(),built=buildCivitaGardens(THREE,parent,source,data,walks,heightAt);assert.equal(buildCivitaGardens(THREE,parent,null,data,walks,heightAt),null);
 assert.equal(built.layer.getObjectByName('civita-garden-groundcover'),undefined,'no opaque replacement terrain or fake terrace');
-assert.equal(built.counts.groundcoverM2,0);assert.equal(built.layer.userData.groundcoverPolicy,'retain-source-terrain');
+assert.equal(built.counts.crownLobes,6);assert.equal(built.counts.groundcoverSpacingM,.32);assert.equal(built.counts.groundcoverM2,0);assert.equal(built.layer.userData.groundcoverPolicy,'retain-source-terrain');
 // Compare plant supports to the real indexed mesh triangles, independently of
 // the height sampler used for placement. Keep the exact inner/outer cutout and
 // overlap; filter only distant triangle indices to make the probe inexpensive.
