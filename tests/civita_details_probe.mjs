@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,wallGroundNode,doorPlanterSupport,arch,stairTerrainBacking,firstStairTop} from '../web/civita-details.js';
+import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,wallGroundNode,doorPlanterSupport,arch,stairTerrainBacking,firstStairTop,planSanDonatoFront} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -281,7 +281,7 @@ console.log('CIVITA-BRIDGE-BEARING-SEATS-OK',d.layer.children.filter(o=>o.name.s
 
 // MAYOR-132: the installed San Donato stair has backing, not four unsupported slabs.
 {
- const church=d.layer.getObjectByName('civita-san-donato-facade');
+ const church=d.layer.getObjectByName('civita-san-donato-existing-steps');
  const steps=church.children.filter(o=>o.name==='san-donato-entrance-step');
  assert.equal(steps.length,4);
  for(let s=0;s<4;s++){
@@ -333,3 +333,25 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  assert.equal(doorPlanterSupport(()=>0,0,0,0),null);
  console.log('CIVITA-PLANTER-INNER-RING-OK',33);
 }
+
+ // MAYOR-145: all three facade source volumes, 3D geometry, and route clearance.
+ {
+ const p=planSanDonatoFront(data),g=d.layer.getObjectByName('civita-san-donato-facade');
+ assert.ok(p&&g&&p.width>18&&p.width<19&&p.centralWidth>8&&p.centralWidth<9);
+ assert.equal(p.sourceVolumes.length,3);assert.ok(p.maxDeviation<.25);
+ assert.equal(g.userData.heightMeasured,false);assert.equal(g.userData.surveyShellUnchanged,true);
+ for(const [name,count] of [['san-donato-portal-frame',3],['san-donato-side-oculus',2],['san-donato-curved-shoulder',2],['san-donato-lower-pilaster',4],['san-donato-upper-pilaster',2],['san-donato-upper-window',1]])assert.equal(g.children.filter(o=>o.name===name).length,count,name);
+ assert.equal(g.getObjectByName('san-donato-lower-front').geometry.parameters.width,p.width);
+ assert.ok(g.children.filter(o=>o.name==='san-donato-side-oculus').every(o=>o.position.y+.75<p.lower));
+ assert.equal(planSanDonatoFront({volumes:data.volumes.filter(v=>v.id!==p.sourceVolumes[0])}),null);
+ let min=Infinity,n=0;const {wall}=p,mx=(wall.a[0]+wall.b[0])/2,mz=(wall.a[1]+wall.b[1])/2;
+ for(const r of walks.routes)for(let i=1;i<r.points.length;i++){
+  const a=r.points[i-1],b=r.points[i],steps=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/.1));
+  for(let j=0;j<=steps;j++){
+   const x=a[0]+(b[0]-a[0])*j/steps-mx,z=a[1]+(b[1]-a[1])*j/steps-mz,u=x*wall.oz-z*wall.ox,v=x*wall.ox+z*wall.oz;
+   if(u>=p.left-.05&&u<=p.right+.05&&v>=0){min=Math.min(min,v);n++;}
+  }
+ }
+ assert.ok(n>0&&min>=p.maxFacadeProjection+.35,'front clearance '+min);
+ console.log('CIVITA-SAN-DONATO-THREE-VOLUME-FRONT-OK',JSON.stringify({width:p.width,centralWidth:p.centralWidth,maxDeviation:p.maxDeviation,minRouteCenterline:min,samples:n}));
+ }
