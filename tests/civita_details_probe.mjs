@@ -390,3 +390,15 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  }
  console.log('CIVITA-SAN-DONATO-ORNAMENT-STUDY-OK',8);
 }
+
+// MAYOR-164: original canopy surface, same instance population and topology.
+{
+ const {treeCanopyGeometry}=await import('../web/civita-details.js');
+ const g=treeCanopyGeometry(THREE),base=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position,n=g.attributes.normal;
+ assert.equal(p.count,base.attributes.position.count);assert.equal(n.count,p.count);
+ let min=Infinity,max=0;
+ for(let i=0;i<p.count;i++){const r=new THREE.Vector3().fromBufferAttribute(p,i).length(),v=new THREE.Vector3().fromBufferAttribute(n,i);min=Math.min(min,r);max=Math.max(max,r);assert.ok(r>=.81&&r<=1.001);assert.ok(Math.abs(v.length()-1)<1e-5);}
+ assert.ok(max-min>.07);
+ for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){const group=d.layer.getObjectByName(name);assert.equal(group.userData.instanceCount,d.counts.trees);assert.equal(group.children.reduce((s,m)=>s+m.count,0),d.counts.trees);for(const m of group.children){assert.equal(m.geometry.attributes.position.count,p.count);assert.equal(m.material.flatShading,false);assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));}}
+ console.log('CIVITA-TREE-CANOPY-STUDY-OK',{trees:d.counts.trees,min,max,trianglesPerCrown:p.count/3});
+}
