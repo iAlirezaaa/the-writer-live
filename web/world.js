@@ -7,7 +7,7 @@ import { buildNotebook } from "./nb3d.js";
 import { initPanels } from "./panels.js";
 import { buildTown, nightLighting, STREET_Y } from "./town.js?v=mayor164-landscape";
 import {clampCivitaTarget} from "./civita-geo.mjs?v=mayor139";
-import {CITY_TOURS,createStreetTour} from "./civita-street-tour.js?v=mayor165-grade";
+import {CITY_TOURS,createStreetTour} from "./civita-street-tour.js?v=mayor166-tour";
 import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor163-finish";
 import {buildCivitaWriterExterior} from "./civita-writer-house.js?v=civita-house-20261110-v1";
 import {loadCivitaWriterParcel} from "./civita-writer-location.js?v=civita-location-20261111-v2";
