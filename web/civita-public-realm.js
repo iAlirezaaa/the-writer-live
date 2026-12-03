@@ -13,7 +13,7 @@ export function realmSolidIndex(volumes){
  return (x,z)=> (buckets.get(k(Math.floor(x/8),Math.floor(z/8)))||[]).some(r=>inside(x,z,r));
 }
 export function planPublicPaving(data,walks,heightAt){
- const cells=new Map(),solid=realmSolidIndex(data.volumes),key=(i,j)=>i+','+j;
+ const cells=new Map(),gravelCells=new Set(),solid=realmSolidIndex(data.volumes),key=(i,j)=>i+','+j;
  const add=(i,j,kind)=>{const x=(i+.5)*CELL,z=(j+.5)*CELL;if(!inArea(x,z))return;const k=key(i,j);if(!cells.has(k)||kind==='square')cells.set(k,kind);};
  const unique=new Set();
  for(const r of walks?.routes||[]){if(r.deck)continue;for(let i=1;i<r.points.length;i++){
@@ -27,7 +27,7 @@ export function planPublicPaving(data,walks,heightAt){
  const [dx,dz]=walks?.osm_offset||[0,0];let squareSources=0;
  for(const p of data.paths){if(!/^Piazza\b/i.test(p.name||'')||p.points.length<4)continue;
   const r=p.points.map(q=>[q[0]+dx,q[1]+dz]);if(Math.hypot(r[0][0]-r.at(-1)[0],r[0][1]-r.at(-1)[1])>.15)continue;squareSources++;
-  const xx=r.map(q=>q[0]),zz=r.map(q=>q[1]);for(let ix=Math.floor(Math.min(...xx)/CELL);ix<=Math.floor(Math.max(...xx)/CELL);ix++)for(let iz=Math.floor(Math.min(...zz)/CELL);iz<=Math.floor(Math.max(...zz)/CELL);iz++)if(inside((ix+.5)*CELL,(iz+.5)*CELL,r))add(ix,iz,'square');
+  const xx=r.map(q=>q[0]),zz=r.map(q=>q[1]);for(let ix=Math.floor(Math.min(...xx)/CELL);ix<=Math.floor(Math.max(...xx)/CELL);ix++)for(let iz=Math.floor(Math.min(...zz)/CELL);iz<=Math.floor(Math.max(...zz)/CELL);iz++)if(inside((ix+.5)*CELL,(iz+.5)*CELL,r)){add(ix,iz,'square');if(p.id==='way/161289959')gravelCells.add(key(ix,iz));}
  }
  const output=[];let rejected=0;
  for(const [k,kind] of cells){const [i,j]=k.split(',').map(Number),x=i*CELL,z=j*CELL;
@@ -35,15 +35,15 @@ export function planPublicPaving(data,walks,heightAt){
   if(probes.some(p=>solid(...p))){rejected++;continue;}
   const h=probes.map(p=>heightAt(...p));if(h.some(y=>!Number.isFinite(y))||Math.max(...h)-Math.min(...h)>.48){rejected++;continue;}
   // Split into four sub-quads so the finish follows the rendered terrain.
-  output.push({x,z,kind,heights:h.map(y=>y+LIFT)});
+  output.push({x,z,kind,finish:gravelCells.has(k)?'san-donato-gravel':'stone',heights:h.map(y=>y+LIFT)});
  }
  return {cells:output,rejected,squareSources,sourceSegments:unique.size,cellSize:CELL,lift:LIFT,interpretive:true};
 }
 export function planVenuePlaques(data,doors,windows,walks,heightAt){
  const solid=realmSolidIndex(data.volumes),used=new Set(),out=[],[dx,dz]=walks?.osm_offset||[0,0];
  const names=new Set();
- for(const p of data.places){if(!p.name||!/^(restaurant|cafe|bar|wine|deli|fast_food|shop|guest_house|museum|events_venue)$/.test(p.kind))continue;
-  const key=p.name.toLocaleLowerCase();if(names.has(key))continue;names.add(key);
+ for(const p of data.places){if(!p.name||!/^(restaurant|cafe|bar|wine|deli|fast_food|shop|perfumery|guest_house|museum|events_venue)$/.test(p.kind))continue;
+  const key=p.name.toLocaleLowerCase();if(names.has(key))continue;
   const px=p.x+dx,pz=p.z+dz;if(!inArea(px,pz))continue;
   const candidates=doors.map((d,i)=>({d,i,dist:Math.hypot(d.x-px,d.z-pz)})).filter(o=>!used.has(o.i)&&o.dist<=7).sort((a,b)=>a.dist-b.dist);
   for(const {d,i,dist:distance} of candidates){
@@ -58,7 +58,7 @@ export function planVenuePlaques(data,doors,windows,walks,heightAt){
     if(clashes||out.some(o=>Math.hypot(o.x-x,o.z-z)<.85))continue;
     found={name:p.name,kind:p.kind,sourceId:p.id,x:x+sx*.065,z:z+sz*.065,y,yaw:d.yaw,w,h,offsetM:distance,interpretive:true};break;
    }
-   if(found){out.push(found);used.add(i);break;}
+   if(found){out.push(found);used.add(i);names.add(key);break;}
   }
  }
  return out;
@@ -76,32 +76,74 @@ function pavingTexture(THREE){
  }
  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
 }
+/* Piazza San Donato is reported as compact earth and fine gravel, not a
+ * continuous cobbled plaza: https://www.borgando.it/lazio/civita-bagnoregio/
+ * Supplemental photo: Sailko, 2020-06-20, CC BY 3.0,
+ * https://commons.wikimedia.org/wiki/File:Civita_di_bagnoregio,_piazza_san_donato.jpg
+ * Original procedural finish, not copied image pixels or a measured material survey. */
+function gravelTexture(THREE){
+ if(typeof document==='undefined')return null;
+ const c=document.createElement('canvas');c.width=c.height=512;
+ const g=c.getContext('2d'),r=seeded(144);g.fillStyle='#b6a18a';g.fillRect(0,0,512,512);
+ for(let i=0;i<2300;i++){
+  const x=r()*512,y=r()*512,w=2+r()*7,h=1+r()*4,v=145+Math.floor(r()*75);
+  g.fillStyle='rgba('+v+','+(v-15)+','+(v-33)+',.26)';g.fillRect(x,y,w,h);
+ }
+ for(let i=0;i<1300;i++){
+  const x=r()*512,y=r()*512,w=.7+r()*2.1,h=.6+r()*1.6;
+  g.fillStyle=r()<.53?'rgba(85,68,49,.20)':'rgba(237,222,195,.40)';
+  g.fillRect(x,y,w,h);
+ }
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
+}
+/* MAYOR-143: OSM-category signs are original interpretive graphics, not copies of actual signs. */
+export function venueSignStyle(kind){
+ const styles={
+  restaurant:['RISTORANTE','#d9c3a0','#594332','#793c2c'],fast_food:['RISTORO','#e0c9a1','#594332','#8b5330'],deli:['GASTRONOMIA','#e4d3af','#4c4835','#69613e'],cafe:['CAFFÈ','#dcc7a8','#57412e','#78613a'],bar:['BAR','#dcc7a8','#57412e','#78613a'],wine:['ENOTECA','#e0c9b1','#57372f','#76423e'],museum:['MUSEO','#dad9c7','#414b45','#465b50'],guest_house:['OSPITALITÀ','#d6ceba','#514b3d','#686f53'],events_venue:['SPAZIO EVENTI','#e1cdb5','#53473b','#6d5d4d'],perfumery:['PROFUMERIA','#e5d9c4','#4e5241','#687058'],shop:['BOTTEGA','#e1d2b0','#4d4536','#75613f']
+ };
+ const [label,paper,ink,accent]=styles[kind]||['','#e0ceb0','#45382b','#72583f'];return {label,paper,ink,accent};
+}
+export function venueSignLines(name,measure,maxWidth=436,maxLines=4){
+ const words=String(name).trim().split(/\s+/).filter(Boolean);
+ for(let size=42;size>=22;size-=2){
+  const rows=[];let row='';
+  for(const word of words){const next=row?row+' '+word:word;if(row&&measure(next,size)>maxWidth){rows.push(row);row=word;}else row=next;}
+  if(row)rows.push(row);if(rows.length<=maxLines&&rows.every(s=>measure(s,size)<=maxWidth))return {rows,size};
+ }
+ // Long or unusual source names remain complete; Canvas maxWidth compresses them instead of truncating.
+ const count=Math.min(maxLines,Math.max(1,words.length));const rows=Array.from({length:count},(_,i)=>words.slice(Math.floor(i*words.length/count),Math.floor((i+1)*words.length/count)).join(' '));return {rows,size:22};
+}
 function signTexture(THREE,p){
  if(typeof document==='undefined')return null;
- const c=document.createElement('canvas');c.width=512;c.height=280;const g=c.getContext('2d');
- g.fillStyle='#e0ceb0';g.fillRect(0,0,512,280);g.strokeStyle='#72583f';g.lineWidth=14;g.strokeRect(12,12,488,256);
- g.fillStyle='#45382b';g.textAlign='center';g.textBaseline='middle';g.font='bold 38px Georgia, serif';
- const words=p.name.split(' '),lines=[];let line='';
- for(const word of words){const next=line?line+' '+word:word;if(g.measureText(next).width>425&&line){lines.push(line);line=word;}else line=next;}if(line)lines.push(line);
- lines.slice(0,4).forEach((t,i)=>g.fillText(t,256,140+(i-(Math.min(4,lines.length)-1)/2)*48,425));
- const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;return tex;
+ const c=document.createElement('canvas');c.width=512;c.height=280;const g=c.getContext('2d'),s=venueSignStyle(p.kind);
+ g.fillStyle=s.paper;g.fillRect(0,0,512,280);g.strokeStyle=s.accent;g.lineWidth=12;g.strokeRect(12,12,488,256);
+ g.strokeStyle=s.ink;g.lineWidth=2;g.strokeRect(25,25,462,230);
+ g.fillStyle=s.accent;g.fillRect(26,26,460,43);
+ g.textAlign='center';g.textBaseline='middle';g.fillStyle=s.paper;g.font='bold 22px Georgia, serif';g.fillText(s.label,256,48,425);
+ const measure=(text,size)=>{g.font='bold '+size+'px Georgia, serif';return g.measureText(text).width;};
+ const {rows,size}=venueSignLines(p.name,measure);g.font='bold '+size+'px Georgia, serif';g.fillStyle=s.ink;
+ rows.forEach((line,i)=>g.fillText(line,256,162+(i-(rows.length-1)/2)*Math.min(44,size+5),436));
+ const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;return tex;
 }
 export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[],windows=[]}={}){
  const layer=new THREE.Group();layer.name='civita-public-realm';layer.userData={interpretivePaving:true,interpretivePlaques:true,source:'Lazio DBGT + OSM aligned walking network',physicalCollider:false};
- const plan=planPublicPaving(data,walks,heightAt),positions=[],uv=[],colors=[];
- for(const q of plan.cells){const col=q.kind==='square'?1:.93;
+ const plan=planPublicPaving(data,walks,heightAt),positions=[],uv=[],colors=[],groups=[];
+ for(const finish of ['stone','san-donato-gravel']){const start=positions.length/3;
+ for(const q of plan.cells){if(q.finish!==finish)continue;const col=q.kind==='square'?1:.93;
   for(let i=0;i<2;i++)for(let j=0;j<2;j++){
    const a=i*3+j,b=(i+1)*3+j,c=i*3+j+1,d=(i+1)*3+j+1;
    for(const k of [a,c,b,b,c,d]){const x=q.x+Math.floor(k/3)*CELL/2,z=q.z+(k%3)*CELL/2;positions.push(x,q.heights[k],z);uv.push(x/2,z/2);colors.push(col,col,col);}
   }
  }
- const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
+ const count=positions.length/3-start;if(count)groups.push({start,count,materialIndex:finish==='stone'?0:1});}
+ const geo=new THREE.BufferGeometry();for(const group of groups)geo.addGroup(group.start,group.count,group.materialIndex);geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
  const map=pavingTexture(THREE),material=new THREE.MeshStandardMaterial({color:map?0xffffff:0x9b9080,map,vertexColors:true,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
- const mesh=new THREE.Mesh(geo,material);mesh.name='civita-paved-lanes-and-squares';mesh.receiveShadow=true;layer.add(mesh);
+ const gravel=gravelTexture(THREE),gravelMaterial=new THREE.MeshStandardMaterial({color:gravel?0xffffff:0xb6a18a,map:gravel,vertexColors:true,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+ const mesh=new THREE.Mesh(geo,[material,gravelMaterial]);mesh.name='civita-paved-lanes-and-squares';mesh.receiveShadow=true;layer.add(mesh);
  const plaques=planVenuePlaques(data,doors,windows,walks,heightAt);
  for(const p of plaques){const board=new THREE.Group();board.name='civita-venue-plaque-'+p.sourceId;board.position.set(p.x,p.y,p.z);board.rotation.y=p.yaw;board.userData={sourceId:p.sourceId,placementInterpretive:true,name:p.name,offsetM:p.offsetM};
   const backing=new THREE.Mesh(new THREE.BoxGeometry(p.w+.04,p.h+.04,.075),new THREE.MeshStandardMaterial({color:0x69513a,roughness:.92}));backing.castShadow=true;board.add(backing);
   const texture=signTexture(THREE,p),face=new THREE.Mesh(new THREE.PlaneGeometry(p.w,p.h),new THREE.MeshStandardMaterial({color:texture?0xffffff:0xe0ceb0,map:texture,roughness:.88}));face.position.z=.039;board.add(face);layer.add(board);
  }
- parent.add(layer);return {layer,counts:{pavingCells:plan.cells.length,pavingM2:plan.cells.length*CELL*CELL,squareSources:plan.squareSources,venuePlaques:plaques.length,rejectedPavingCells:plan.rejected},plan,plaques};
+ parent.add(layer);return {layer,counts:{pavingCells:plan.cells.length,pavingM2:plan.cells.length*CELL*CELL,squareSources:plan.squareSources,sanDonatoGravelCells:plan.cells.filter(q=>q.finish==='san-donato-gravel').length,venuePlaques:plaques.length,rejectedPavingCells:plan.rejected},plan,plaques};
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {planOpenings} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler} from '../web/civita-measured-terrain.js';
-import {buildCivitaPublicRealm,realmSolidIndex} from '../web/civita-public-realm.js';
+import {buildCivitaPublicRealm,realmSolidIndex,venueSignLines,venueSignStyle,planVenuePlaques} from '../web/civita-public-realm.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 const file=n=>new URL('../web/data/'+n,import.meta.url);
@@ -19,4 +19,13 @@ for(const p of result.plaques){assert.ok(data.places.some(q=>q.id===p.sourceId&&
 const mesh=result.layer.getObjectByName('civita-paved-lanes-and-squares');
 assert.equal(mesh.geometry.attributes.position.count,result.plan.cells.length*24);
 assert.ok(mesh.geometry.attributes.normal.getY(0)>.6);
+const gravelCells=result.plan.cells.filter(q=>q.finish==='san-donato-gravel');assert.ok(gravelCells.length>0);assert.ok(gravelCells.every(q=>q.kind==='square'));assert.equal(result.counts.sanDonatoGravelCells,gravelCells.length);
+assert.equal(mesh.geometry.groups.reduce((sum,g)=>sum+g.count,0),mesh.geometry.attributes.position.count);assert.equal(mesh.geometry.groups.find(g=>g.materialIndex===1).count,gravelCells.length*24);assert.equal(mesh.material.length,2);
+console.log('CIVITA-SAN-DONATO-GRAVEL-OK',gravelCells.length,gravelCells.length*.25);
 console.log('CIVITA-PUBLIC-REALM-OK',JSON.stringify(result.counts));
+
+// All actual source labels must fit without truncating the name.
+for(const p of data.places){const layout=venueSignLines(p.name,(s,z)=>s.length*z*.58);assert.equal(layout.rows.join(' '),p.name.trim().replace(/\s+/g,' '));assert.ok(layout.rows.length<=4);assert.ok(venueSignStyle(p.kind).paper);}
+assert.equal(venueSignStyle('perfumery').label,'PROFUMERIA');
+const eligible=planVenuePlaques(data,openings.filter(o=>o.kind==='door'),openings.filter(o=>o.kind==='window'),walks,surface);assert.equal(new Set(eligible.map(p=>p.name.toLocaleLowerCase())).size,eligible.length);
+const perfume=data.places.find(p=>p.kind==='perfumery');assert.ok(perfume&&perfume.id==='node/10000667551');assert.ok(eligible.some(p=>p.sourceId===perfume.id),'Acqua di Civita must have a viable illustrative plaque in the source planner');

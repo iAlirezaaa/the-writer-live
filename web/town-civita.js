@@ -15,7 +15,7 @@ import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor142';
 import {buildCivitaBuildings} from './civita-buildings.js?v=mayor141-v3';
 import {buildCivitaDetails} from './civita-details.js?v=mayor141';
-import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor139';
+import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor144';
 import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor141-v3';
 
 export function buildCivitaTown({THREE,scene,streetY=-3}){

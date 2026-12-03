@@ -6,6 +6,8 @@ on:
       - "web/**"
       - "index.html"
       - "tests/civita_city_browser.cjs"
+      - "tests/civita_public_realm_probe.mjs"
+      - "tests/civita_atlas_probe.mjs"
       - ".github/workflows/civita-city-browser.yml"
   workflow_dispatch:
 permissions:
@@ -20,7 +22,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [desktop, mobile]
+        include:
+          - {device: desktop, shard: west}
+          - {device: desktop, shard: east}
+          - {device: desktop, shard: interior}
+          - {device: desktop, shard: tours}
+          - {device: mobile, shard: full}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,13 +41,23 @@ jobs:
         timeout-minutes: 17
         env:
           CIVITA_QA_DEVICE: ${{ matrix.device }}
+          CIVITA_QA_SHARD: ${{ matrix.shard }}
         run: node tests/civita_city_browser.cjs
       - name: Upload screenshots and scene coverage
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: civita-city-browser-${{ matrix.device }}
+          name: civita-city-browser-${{ matrix.device }}-${{ matrix.shard }}
           path: civita-browser-artifacts/
           if-no-files-found: warn
           retention-days: 14
           compression-level: 0
+  data-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/civita_atlas_probe.mjs
+      - run: node tests/civita_public_realm_probe.mjs
