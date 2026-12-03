@@ -241,6 +241,75 @@ export function planAlemanniFacade(v,heightAt){
  ]};
 }
 
+// MAYOR-152: the real Museo Geologico e delle Frane is housed in Palazzo
+// Alemanni (ISPRA / Comune). A dated 2018 piazza photo shows vertical signs
+// and articulated arch stones. Original interpretive geometry, not a copied
+// logo, current signage claim, or measured architectural survey.
+export function planAlemanniMuseumFront(palace){
+ if(!palace)return null;
+ const {a,b,len,yaw,openings}=palace;
+ const door=openings.find(o=>o.kind==='door'&&o.arched&&o.facadeAxis===4);
+ const row=openings.filter(o=>o.facadeTier==='principal');
+ if(!door||row.length!==7||!(len>0))return null;
+ const along=o=>((o.x-a[0])*(b[0]-a[0])+(o.z-a[1])*(b[1]-a[1]))/len;
+ const top=Math.min(...row.map(o=>o.y))-.39;
+ const h=1.38,w=.42;
+ const signs=[];
+ for(const axes of [[3,4],[4,5]]){
+  const [left,right]=axes.map(axis=>row.find(o=>o.facadeAxis===axis));
+  if(!left||!right)continue;
+  const t=(along(left)+along(right))/2;
+  // Require a clear wall rectangle, including a conservative frame margin.
+  if(t-w/2<.35||t+w/2>len-.35||top-h<door.y+1.2)continue;
+  if(openings.some(o=>Math.abs(along(o)-t)<(o.w??DOOR_W)/2+(o.frameWidth??.46)+w/2+.10&&
+    top>o.y-.16&&top-h<o.y+(o.h??DOOR_H)+(o.frameLintel??.32)))continue;
+  signs.push({x:a[0]+(b[0]-a[0])*t/len,z:a[1]+(b[1]-a[1])*t/len,y:top-h/2,yaw,w,h,t});
+ }
+ const r=door.w/2,spring=door.h-r;
+ const stones=Array.from({length:11},(_,i)=>({
+  start:i*Math.PI/11+.012,end:(i+1)*Math.PI/11-.012,inner:r+.055,outer:r+.38,spring
+ }));
+ return {signs,door,stones,interpretive:true};
+}
+function addAlemanniMuseumFront(THREE,layer,plan){
+ if(!plan)return;
+ const group=new THREE.Group();group.name='civita-alemanni-museum-front';
+ const cloth=new THREE.MeshStandardMaterial({color:0x293e46,roughness:.97,side:THREE.DoubleSide});
+ if(typeof document!=='undefined'){
+  const c=document.createElement('canvas');c.width=96;c.height=320;
+  const g=c.getContext('2d');
+  if(g&&typeof g.fillText==='function'){
+   g.fillStyle='#293e46';g.fillRect(0,0,96,320);
+   g.fillStyle='#e5e2d4';g.textAlign='center';g.textBaseline='middle';g.font='bold 45px sans-serif';
+   [...'MUSEO'].forEach((s,i)=>g.fillText(s,48,38+i*58));
+   const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;cloth.map=tex;cloth.color.setHex(0xffffff);
+  }
+ }
+ const metal=new THREE.MeshStandardMaterial({color:0x403f38,roughness:.84});
+ for(const s of plan.signs){
+  const mount=new THREE.Group();mount.position.set(s.x,s.y,s.z);mount.rotation.y=s.yaw;
+  const banner=new THREE.Mesh(new THREE.PlaneGeometry(s.w,s.h),cloth);banner.position.z=.08;banner.name='museum-banner';mount.add(banner);
+  for(const y of [-s.h/2,s.h/2]){
+   const rod=new THREE.Mesh(new THREE.BoxGeometry(s.w+.12,.035,.11),metal);rod.position.set(0,y,.045);mount.add(rod);
+  }
+  group.add(mount);
+ }
+ const portal=new THREE.Group();portal.position.set(plan.door.x,plan.door.y,plan.door.z);portal.rotation.y=plan.door.yaw;
+ const tones=[0x746b58,0x9a8d73,0x817663].map(color=>new THREE.MeshStandardMaterial({color,roughness:.98,side:THREE.DoubleSide}));
+ for(const [i,s] of plan.stones.entries()){
+  const shape=new THREE.Shape(),pt=(r,a)=>[r*Math.cos(a),s.spring+r*Math.sin(a)];
+  shape.moveTo(...pt(s.inner,s.start));shape.lineTo(...pt(s.outer,s.start));
+  for(let j=1;j<=4;j++)shape.lineTo(...pt(s.outer,s.start+(s.end-s.start)*j/4));
+  shape.lineTo(...pt(s.inner,s.end));
+  for(let j=3;j>=0;j--)shape.lineTo(...pt(s.inner,s.start+(s.end-s.start)*j/4));
+  shape.closePath();
+  const stone=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:.045,bevelEnabled:false,curveSegments:4}),tones[i%tones.length]);
+  stone.position.z=.155;stone.name='museum-portal-voussoir';stone.castShadow=true;portal.add(stone);
+ }
+ group.add(portal);group.userData={interpretive:true,signs:plan.signs.length,stones:plan.stones.length,source:'https://www.isprambiente.gov.it/it/attivita/museo/regioni/musei/museo-geologico-e-delle-frane',physicalCollider:false};
+ layer.add(group);
+}
+
 /* Openings for one volume: only on free walls, only above ground, one row per floor. */
 export function planOpenings(v,heightAt,{tagFloors=false}={}){
  if(v.height_m>20)return [];   // the bell tower gets its own openings in civita-details.js
@@ -748,6 +817,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   stonework.castShadow=true;
   stonework.userData={...ALEMANNI_FACADE_REFERENCE,courses,principalWindowCaps:7,interpretive:true};
   layer.add(stonework);
+  addAlemanniMuseumFront(THREE,layer,planAlemanniMuseumFront(palace));
  }
  if(homeLayer){
   // The chimney over the fireplace is added with the house; a second, random one would sit in the cut part.
