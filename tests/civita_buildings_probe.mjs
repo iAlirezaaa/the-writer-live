@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint} from '../web/civita-buildings.js';
+import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,terrainInnerHole,terrainGeometry,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
@@ -169,3 +169,18 @@ assert.ok(supportedStrips>0);console.log('CIVITA-RIDGE-STRIP-SUPPORT-OK',support
  }
  console.log('CIVITA-STREET-FINISH-OK',JSON.stringify({old,street,volumes:model.counts.volumes,doors:model.counts.doors,windows:model.counts.windows}));
  }
+
+// MAYOR-149: horizontal upper facade study, preserve all ground-level doors/windows.
+{
+ const totals={eligible:0,changed:0,aligned:0,added:0};
+ for(const v of data.volumes){if(!streetRowEligible(v))continue;totals.eligible++;
+  const old=planOpenings(v,heightAt,{tagFloors:true}),roof=resolveRoof(v),a=planStreetRows(v,heightAt,roof);
+  assert.deepEqual(a,planStreetRows(v,heightAt,roof));
+  for(const pred of [o=>o.kind==='door',o=>o.kind==='window'&&o.floorIndex===0])assert.deepEqual(a.openings.filter(pred),old.filter(pred),v.id);
+  for(const o of a.openings.filter(o=>o.streetRowStudy)){assert.ok(Math.abs(o.y-(v.base_y+o.floorIndex*3.05+.95))<1e-8,v.id);assert.equal(planFacadeRecesses(v,roof,[o]).length,1);}
+  if(a.stats.aligned||a.stats.added)totals.changed++;totals.aligned+=a.stats.aligned;totals.added+=a.stats.added;
+ }
+ for(const v of data.volumes.filter(v=>/0000036750-253$|0000036770-28[45]$|0000036776-30[01]$|0000040709-/.test(v.id)))assert.equal(streetRowEligible(v),false,v.id);
+ const built=model.layer.userData.streetRowStudy;assert.equal(built.interpretive,true);assert.ok(built.volumes>0&&built.added>0);assert.ok(built.aligned<=totals.aligned&&built.added<=totals.added);
+ console.log('CIVITA-STREET-ROWS-OK',JSON.stringify({planner:totals,installed:built}));
+}
