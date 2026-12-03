@@ -49,7 +49,7 @@ async function sourceCensus(){
  const report={schema:2,profile:smoke?'smoke':'full',device,shard,startedAt:new Date().toISOString(),sourceCoverage:await sourceCensus(),sessions:[],failures:[]};
  async function persist(){
   await fs.writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2));
-  const cards=report.sessions.flatMap(s=>s.captures.map(c=>'<figure><a href="'+escapeHTML(c.file)+'"><img src="'+escapeHTML(c.file)+'" alt="'+escapeHTML(s.name+' '+c.label)+'" loading="lazy"></a><figcaption><strong>'+escapeHTML(s.name+' / '+c.label)+'</strong><br>Actual WebGL frame '+c.state.frame+'; '+c.state.triangles.toLocaleString('en-US')+' main-color-pass triangles; '+c.state.drawCalls+' main-color-pass draw calls (shadow passes excluded).<br>'+escapeHTML(c.captureMethod==='canvas-fallback'?'Canvas-only export after page screenshot timeout; UI not included.':'Page screenshot including UI.')+' Paused after rendering for capture. This is visual evidence for review, not automatic fidelity approval.</figcaption></figure>')).join('');
+  const cards=report.sessions.flatMap(s=>s.captures.map(c=>'<figure><a href="'+escapeHTML(c.file)+'"><img src="'+escapeHTML(c.file)+'" alt="'+escapeHTML(s.name+' '+c.label)+'" loading="lazy"></a><figcaption><strong>'+escapeHTML(s.name+' / '+c.label)+'</strong><br>Actual WebGL frame '+c.state.frame+'; '+c.state.triangles.toLocaleString('en-US')+' main-color-pass triangles; '+c.state.drawCalls+' main-color-pass draw calls (shadow passes excluded).<br>'+escapeHTML(c.captureMethod==='canvas-fallback'?'Canvas-only export after page screenshot timeout; UI not included.':c.captureMethod==='cdp-page-screenshot'?'Chromium full-viewport surface capture including UI (retry).':'Page screenshot including UI.')+' Paused after rendering for capture. This is visual evidence for review, not automatic fidelity approval.</figcaption></figure>')).join('');
   await fs.writeFile(path.join(dir,'index.html'),'<!doctype html><meta charset="utf-8"><title>Civita actual rendered QA</title><style>body{font:16px system-ui;background:#1a2025;color:#eef0ed;margin:32px}a{color:#bee2df}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px}figure{margin:0;background:#263039;padding:12px}img{width:100%;height:auto}figcaption{padding:12px 2px;line-height:1.6}pre{white-space:pre-wrap}</style><h1>Civita actual rendered QA</h1><p>Checkout assets; real Chromium WebGL; no external requests or mocked geometry. Software-renderer timing is not a phone performance measurement.</p><p><a href="report.json">Full source, runtime, timing and interaction report</a></p><p>Profile: '+report.profile+'. Captures: '+report.sessions.reduce((n,s)=>n+s.captures.length,0)+'. Failures: '+report.failures.length+'.</p><main>'+cards+'</main><h2>Failures</h2><pre>'+escapeHTML(JSON.stringify(report.failures,null,2))+'</pre>');
  }
  const launch={headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']};
@@ -107,7 +107,28 @@ async function sourceCensus(){
      try{await page.screenshot({path:path.join(dir,file),timeout:['building','overview'].includes(label)?90000:60000,animations:'disabled',caret:'hide'});}
      catch(e){
       if(!/Timeout/i.test(String(e)))throw e;
-      fullPageScreenshotError=String(e);captureMethod='canvas-fallback';file=name+'-'+label+'-canvas.png';
+      fullPageScreenshotError=String(e);
+      // A Playwright compositor timeout need not mean WebGL failed. Retry
+      // the *whole page* via Chromium's independent CDP surface capture,
+      // on a newly rendered frame, before accepting canvas-only diagnostics.
+      let cdp, timer, recovered=false;
+      try{
+       await page.evaluate(()=>window.__civitaQAControl.pause());
+       cdp=await context.newCDPSession(page);
+       const shot=await Promise.race([
+        cdp.send('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false}),
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('CDP full-page capture timed out')),35000);})
+       ]);
+       const png=Buffer.from(shot.data,'base64');
+       assert.ok(png.length>10000&&png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),'CDP produced a nontrivial PNG');
+       assert.equal(png.readUInt32BE(16),viewport.width);assert.equal(png.readUInt32BE(20),viewport.height);
+       await fs.writeFile(path.join(dir,file),png);
+       q=await state();captureMethod='cdp-page-screenshot';recovered=true;
+       console.log('CIVITA-CAPTURE-CDP-RECOVERED',JSON.stringify({name,label,firstError:fullPageScreenshotError}));
+      }catch(retryError){fullPageScreenshotError+=' | CDP retry: '+String(retryError);}
+      finally{clearTimeout(timer);if(cdp)await cdp.detach().catch(()=>{});}
+      if(!recovered){
+      captureMethod='canvas-fallback';file=name+'-'+label+'-canvas.png';
       const failure={name,view:label,phase:'full-page-screenshot',error:fullPageScreenshotError};
       report.failures.push(failure);session.captureFailures.push(failure);await persist();
       // Re-render and read in the SAME task: this exports the actual WebGL pixels
@@ -116,7 +137,9 @@ async function sourceCensus(){
       assert.match(url,/^data:image\/png;base64,/,'Real canvas PNG export');
       await fs.writeFile(path.join(dir,file),Buffer.from(url.slice(url.indexOf(',')+1),'base64'));
       q=await state();
+      }
      }
+     if(name==='mobile' && label==='piazza') assert.ok(distance(q.target,[10.44,3.4,-7.575])<.1,'Portrait piazza must target the combined church frontage');
      session.captures.push({label,file,state:q,layout,captureMethod,fullPageScreenshotError});delete session.captureAttempt;await persist();
      console.log('CIVITA-CAPTURE',JSON.stringify({device:name,view:label,captureMethod,triangles:q.triangles,drawCalls:q.drawCalls,frames:q.frames}));
      assertViewport(layout);

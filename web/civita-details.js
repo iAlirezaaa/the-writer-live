@@ -321,43 +321,83 @@ export function firstStairTop(support,nominalTop=.175,nextTop=.345){
  // Small, interpretive clearance only; do not invent a new entrance level.
  return target<=Math.min(.19,nominalTop+.015,nextTop-.14)?target:nominalTop;
 }
+/* Three contiguous survey frontage edges, not the southern aisle alone.
+ * Source: Sailko, CC BY 3.0, 2020-06-20, San Donato exterior (see userData).
+ * Original procedural geometry; all decorative proportions are interpretive. */
+export const SAN_DONATO_FRONT=Object.freeze([
+ ['VT334_0000040709-485',6],['VT334_0000040709-486',5],['VT334_0000040709-484',1]
+]);
+export function planSanDonatoFront(data){
+ const edges=SAN_DONATO_FRONT.map(([id,i])=>{const v=data.volumes.find(b=>b.id===id);return v?{id,v,a:v.ring[i],b:v.ring[(i+1)%v.ring.length]}:null;});
+ if(edges.some(e=>!e))return null;
+ for(let i=1;i<edges.length;i++)if(Math.hypot(edges[i].a[0]-edges[i-1].b[0],edges[i].a[1]-edges[i-1].b[1])>.06)return null;
+ const c=edges[1],len=Math.hypot(c.b[0]-c.a[0],c.b[1]-c.a[1]),tx=(c.b[0]-c.a[0])/len,tz=(c.b[1]-c.a[1])/len;
+ const mx=(c.a[0]+c.b[0])/2,mz=(c.a[1]+c.b[1])/2,ox=-tz,oz=tx;
+ const along=p=>(p[0]-mx)*tx+(p[1]-mz)*tz,normal=p=>(p[0]-mx)*ox+(p[1]-mz)*oz;
+ const left=along(edges[0].a),right=along(edges[2].b);
+ const maxDeviation=Math.max(...edges.flatMap(e=>[Math.abs(normal(e.a)),Math.abs(normal(e.b))]));
+ if(!(left<-len/2&&right>len/2&&maxDeviation<.25))return null;
+ const base=c.v.base_y,H=c.v.eave_y-base+1.2,lower=H*.67;
+ return {wall:{a:c.a,b:c.b,len,ox,oz},sourceVolumes:edges.map(e=>e.id),left,right,width:right-left,centralWidth:len,base,H,lower,maxDeviation,
+  portalCenters:[(left-len/2)/2,0,(right+len/2)/2],maxFacadeProjection:.80,interpretive:true};
+}
 function buildSanDonato(THREE,layer,data,surfaceHeightAt){
- const v=data.volumes.find(b=>b.id.endsWith('-484')&&b.edifice.endsWith('040709'));
- if(!v)return false;
- const wall=facing(v,[-.95,.25]),W=wall.len+1.2,H=v.eave_y-v.base_y+1.2;
- const g=wallFrame(THREE,layer,wall,v.base_y,'civita-san-donato-facade');
- g.userData={identity:'Chiesa di San Donato (OSM)',interpretive:'facade modelled from photographs',heightMeasured:true};
- const plaster=new THREE.MeshStandardMaterial({color:0xd4a584,roughness:.9});
- const trim=new THREE.MeshStandardMaterial({color:0xcbbfa8,roughness:.85});
- const stone=new THREE.MeshStandardMaterial({color:0x8d8676,roughness:.95});
- const wood=new THREE.MeshStandardMaterial({color:0x6a3f28,roughness:.8});
- const dark=new THREE.MeshStandardMaterial({color:0x14171a,roughness:.5});
- box(THREE,g,plaster,W,H,.5,0,H/2,.2);
- const tri=new THREE.Shape();tri.moveTo(-W*.3,0);tri.lineTo(W*.3,0);tri.lineTo(0,W*.13);tri.closePath();
- const pediment=new THREE.Mesh(new THREE.ExtrudeGeometry(tri,{depth:.5,bevelEnabled:false}),plaster);pediment.position.set(0,H+.3,-.05);pediment.castShadow=true;g.add(pediment);
- const upper=new THREE.Mesh(new THREE.BoxGeometry(W*.6,.9,.5),plaster);upper.position.set(0,H+.1,.2);g.add(upper);
- box(THREE,g,trim,W+.2,.28,.66,0,H*.52,.22);box(THREE,g,trim,W+.2,.3,.66,0,H,.22);
- for(const x of [-W/2+.2,-W/6,W/6,W/2-.2])box(THREE,g,trim,.34,H,.62,x,H/2,.22);
- // Three doors, the central one tallest; round windows over the sides; one window above the portal.
- for(const [x,w,h] of [[0,1.9,3.6],[-W/3,1.3,2.6],[W/3,1.3,2.6]]){
-  // Round-headed portals, as in the photographs; the leaf fills the arch.
-  arch(THREE,g,stone,wood,w,h,x,.68,.46);
+ const plan=planSanDonatoFront(data);if(!plan)return false;
+ const {wall,left,right,width:W,centralWidth:C,base,H,lower:L,portalCenters}=plan;
+ const g=wallFrame(THREE,layer,wall,base,'civita-san-donato-facade');
+ g.userData={identity:'Chiesa di San Donato (OSM way/464102227)',sourceVolumes:plan.sourceVolumes,facadeWidthM:W,centralWidthM:C,interpretive:true,heightMeasured:false,surveyShellUnchanged:true,sourceUrl:'https://commons.wikimedia.org/wiki/File:Civita_di_bagnoregio,_san_donato,_esterno_00.jpg',maxFacadeProjection:plan.maxFacadeProjection};
+ const plaster=new THREE.MeshStandardMaterial({color:0xc7a88b,roughness:.94}),trim=new THREE.MeshStandardMaterial({color:0xcdbba0,roughness:.9}),stone=new THREE.MeshStandardMaterial({color:0x77736c,roughness:.95}),wood=new THREE.MeshStandardMaterial({color:0x563c2a,roughness:.85}),dark=new THREE.MeshStandardMaterial({color:0x20262a,roughness:.5});
+ const named=(name,mat,w,h,d,x,y,z)=>{const m=box(THREE,g,mat,w,h,d,x,y,z);m.name=name;return m;};
+ named('san-donato-lower-front',plaster,W,L,.64,(left+right)/2,L/2,.20);
+ named('san-donato-central-upper',plaster,C,H-L,.64,0,(H+L)/2,.20);
+ for(const sign of [-1,1]){
+  const outer=sign<0?left:right,inner=sign*C/2;
+  const shape=new THREE.Shape();shape.moveTo(inner,L-.05);shape.lineTo(outer,L-.05);shape.lineTo(outer,L+.35);
+  shape.quadraticCurveTo(inner+(outer-inner)*.32,L+.75,inner,H-.15);shape.closePath();
+  const wing=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:.64,bevelEnabled:false,curveSegments:24}),plaster);
+  wing.position.z=-.12;wing.name='san-donato-curved-shoulder';wing.castShadow=wing.receiveShadow=true;g.add(wing);
  }
- for(const x of [-W/3,W/3]){
-  const ring=new THREE.Mesh(new THREE.TorusGeometry(.62,.13,10,28),stone);ring.position.set(x,H*.74,.5);g.add(ring);
-  const pane=new THREE.Mesh(new THREE.CircleGeometry(.6,24),dark);pane.position.set(x,H*.74,.46);g.add(pane);
+ for(const [dy,h,d] of [[-.28,.12,.17],[-.11,.20,.22],[.09,.14,.28]])
+  named('san-donato-lower-entablature',trim,W+.06,h,d,(left+right)/2,L+dy,.52);
+ named('san-donato-stone-dado',stone,W,.60,.08,(left+right)/2,.30,.55);
+ for(const x of [left+.24,-C/2,C/2,right-.24]){
+  named('san-donato-lower-pilaster',trim,.32,L-.6,.15,x,(L+.6)/2,.53);
+  named('san-donato-pilaster-capital',trim,.52,.24,.24,x,L-.37,.57);
  }
- box(THREE,g,stone,1.5,2.1,.2,0,H*.78,.5);box(THREE,g,dark,1.05,1.65,.08,0,H*.78,.58);
- const cross=new THREE.Group();cross.position.set(0,H+.3+W*.13+.5,.2);g.add(cross);box(THREE,cross,stone,.1,1,.1,0,0,0);box(THREE,cross,stone,.55,.1,.1,0,.14,0);
+ for(const x of [-C/2+.20,C/2-.20])named('san-donato-upper-pilaster',trim,.28,H-L,.15,x,(H+L)/2,.53);
+ const peak=H+C*.20,tri=new THREE.Shape();tri.moveTo(-C/2,H);tri.lineTo(C/2,H);tri.lineTo(0,peak);tri.closePath();
+ const pediment=new THREE.Mesh(new THREE.ExtrudeGeometry(tri,{depth:.64,bevelEnabled:false}),plaster);pediment.position.z=-.12;pediment.name='san-donato-pediment';pediment.castShadow=true;g.add(pediment);
+ const cornice=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],m=named('san-donato-pediment-cornice',trim,Math.hypot(dx,dy),.22,.26,(a[0]+b[0])/2,(a[1]+b[1])/2,.56);m.rotation.z=Math.atan2(dy,dx);};
+ cornice([-C/2,H],[C/2,H]);cornice([-C/2,H],[0,peak]);cornice([0,peak],[C/2,H]);
+ for(const [i,x] of portalCenters.entries()){
+  const central=i===1,w=central?2.2:1.45,h=central?4.05:3.05,y=.68;
+  const frame=arch(THREE,g,stone,wood,w,h,x,y,.54);frame.name='san-donato-portal-frame';
+  named('san-donato-portal-lintel',stone,w+.76,.24,.24,x,y+h+.48,.60);
+  if(!central){
+   const ring=new THREE.Mesh(new THREE.TorusGeometry(.62,.13,10,32),stone);ring.position.set(x,L*.77,.60);ring.name='san-donato-side-oculus';g.add(ring);
+   const pane=new THREE.Mesh(new THREE.CircleGeometry(.60,32),dark);pane.position.set(x,L*.77,.56);g.add(pane);
+  }
+ }
+ const wy=L+(H-L)*.48;
+ named('san-donato-upper-window-frame',stone,1.40,2.05,.14,0,wy,.56);
+ named('san-donato-upper-window',dark,1.04,1.65,.05,0,wy,.65);
+ named('san-donato-window-mullion',trim,.055,1.65,.04,0,wy,.69);
+ named('san-donato-window-transom',trim,1.04,.055,.04,0,wy,.69);
+ const cross=new THREE.Group();cross.position.set(0,peak+.5,.25);g.add(cross);box(THREE,cross,stone,.1,1,.1,0,0,0);box(THREE,cross,stone,.55,.1,.1,0,.14,0);
+ // Preserve the existing partial approach. Do not extend stairs across
+ // the 52 route corridors encountered by a speculative full-width stair.
+ const v=data.volumes.find(b=>b.id===SAN_DONATO_FRONT[2][0]),oldWall=facing(v,[-.95,.25]);
+ const stairs=wallFrame(THREE,layer,oldWall,v.base_y,'civita-san-donato-existing-steps');
+ const stairW=oldWall.len+1.2;
  // Keep the photographed-style tread envelope, but carry the upper treads down
  // to the first tread's base. The old .17m slabs had only .04m plan overlap.
  // Local backing is interpretive; it does not certify terrain or actual stairs.
  for(let s=0;s<4;s++){
-  const nominalTop=.175+s*.17,width=W*.86-s*.3,z=1.9-s*.46;
-  const initial=stairTerrainBacking(g,width,.5,z,nominalTop,surfaceHeightAt);
+  const nominalTop=.175+s*.17,width=stairW*.86-s*.3,z=1.9-s*.46;
+  const initial=stairTerrainBacking(stairs,width,.5,z,nominalTop,surfaceHeightAt);
   const top=s===0?firstStairTop(initial):nominalTop;
-  const support=top===nominalTop?initial:stairTerrainBacking(g,width,.5,z,top,surfaceHeightAt),bottom=support.bottom;
-  const step=box(THREE,g,stone,width,top-bottom,.5,0,(top+bottom)/2,z);
+  const support=top===nominalTop?initial:stairTerrainBacking(stairs,width,.5,z,top,surfaceHeightAt),bottom=support.bottom;
+  const step=box(THREE,stairs,stone,width,top-bottom,.5,0,(top+bottom)/2,z);
   step.name='san-donato-entrance-step';step.userData={interpretive:true,terrainBacking:support,nominalTop,terrainTopAdjustment:top-nominalTop};
  }
  return true;
