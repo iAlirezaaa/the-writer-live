@@ -12,11 +12,35 @@ import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-f
 import {bridgeEdges} from './civita-details.js?v=mayor146';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
-import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor148';
+import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor157';
 import {buildCivitaBuildings} from './civita-buildings.js?v=mayor156-piazza-base';
 import {buildCivitaDetails} from './civita-details.js?v=mayor146';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor156-surface-relief';
 import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor141-v3';
+
+// MAYOR-157: emergency visual envelope from the already licensed Lazio volumes.
+ // No proxy roofs or doors, and never a collider. Exclude known passage volumes
+ // and the protected authored house rather than visually sealing their openings.
+export function buildSurveyMassingFallback(THREE,data,heightAt,passages=[],home=null){
+ const layer=new THREE.Group();layer.name='civita-survey-massing-fallback';
+ const excluded=new Set([home?.volumeId,'VT334_0000036750-253',...passages.flatMap(p=>p.volumes.map(v=>v.volume))]);
+ const material=new THREE.MeshStandardMaterial({color:0xb6a087,roughness:1});
+ let rejected=0;
+ for(const v of data.volumes){
+  if(excluded.has(v.id))continue;
+  const ring=v.ring;
+  if(!Array.isArray(ring)||ring.length<3||!ring.every(p=>p.length>=2&&p.slice(0,2).every(Number.isFinite))||!Number.isFinite(v.base_y)||!Number.isFinite(v.eave_y)||v.eave_y<=v.base_y){rejected++;continue;}
+  const ground=ring.map(([x,z])=>heightAt(x,z)).filter(Number.isFinite);
+  const bottom=Math.min(v.base_y,...ground)-.15,shape=new THREE.Shape();
+  ring.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
+  const geometry=new THREE.ExtrudeGeometry(shape,{depth:v.eave_y-bottom,bevelEnabled:false,steps:1});
+  geometry.rotateX(-Math.PI/2);geometry.translate(0,bottom,0);
+  const mesh=new THREE.Mesh(geometry,material);mesh.name='survey-envelope-'+v.id;mesh.receiveShadow=true;
+  mesh.userData={sourceId:v.id,measuredEave:true,roofUnknown:true,physicalCollider:false};layer.add(mesh);
+ }
+ layer.userData={source:'Regione Lazio DBGT 2014 (CC BY 4.0)',fallback:true,physicalCollider:false,volumes:layer.children.length,rejected,excluded:[...excluded].filter(Boolean)};
+ return layer;
+}
 
 export function buildCivitaTown({THREE,scene,streetY=-3}){
  if(!THREE?.Group||!scene?.add||!Number.isFinite(streetY))throw new TypeError('Civita needs existing Three.js scene');
@@ -64,6 +88,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      }
    }
  };
+ let fallbackMassing=null;
  let furnishing=null,walks=null,populationFurnishing=null,furnishingWalks=null,publicRealm=null;
  let gardenSource=null,gardens=null;
  const releaseGeometry=layer=>{
@@ -108,6 +133,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    const previous=buildingModel;
    buildingModel=buildCivitaBuildings(THREE,measuredLayer,measuredWorld.data,measuredWorld.heightAt,{site:writerSite,home:writerHome,passages:walks?.passages||[],surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt,walkClear:walks?.routes?.length?routeClearanceIndex(walks):null});
    if(previous){measuredLayer.remove(previous.layer);releaseGeometry(previous.layer);}
+   if(fallbackMassing){measuredLayer.remove(fallbackMassing);releaseGeometry(fallbackMassing);fallbackMassing.children[0]?.material.dispose();fallbackMassing=null;group.userData.cityBuild.fallbackMassingCount=0;}
    buildingModel.cutHome?.(homeCut,writerHome);
    Object.assign(group.userData.cityBuild,{realBuildingHeightsMeasured:true,measuredBuildingCount:buildingModel.counts.volumes,
      roofsAndOpeningsInterpretive:true,facadeRecesses:buildingModel.layer.userData.facadeRecesses});
@@ -150,7 +176,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
  const groundSourceGeometry=()=>{
    if(!sourceRelief)return;
    // With the measured survey loaded, the OSM proxies give way to it; their records stay for provenance and routes.
-   if(buildingModel&&vectorModel?.layer)for(const obj of vectorModel.layer.children)if(obj.isMesh||obj.isLine)obj.visible=false;
+   if((buildingModel||fallbackMassing?.children.length)&&vectorModel?.layer)for(const obj of vectorModel.layer.children)if(obj.isMesh||obj.isLine)obj.visible=false;
    const height=sourceRelief.heightAtLocal;
    const markHeight=height(gate.x,gate.z);
    if(Number.isFinite(markHeight))marker.position.y=.4+markHeight;
@@ -218,7 +244,15 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      Object.assign(group.userData.cityBuild,{terrainReliefSource:result.data.source.attribution,terrainElevationSurveyed:true,terrainSurveyScale:result.data.source.scale});
      try{renderMeasuredBuildings();}catch(error){group.userData.cityBuild.buildingStatus='failed: '+String(error.message);}
      if(buildingModel){survey.visible=false;marker.visible=false;group.userData.cityBuild.buildingStatus='ready';}
-     else{survey.visible=false;marker.visible=false;group.userData.cityBuild.buildingStatus=group.userData.cityBuild.buildingStatus||'source massing fallback';}
+     else{
+       survey.visible=false;marker.visible=false;
+       try{
+         fallbackMassing=buildSurveyMassingFallback(THREE,result.data,result.surfaceHeightAt||result.heightAt,walks?.passages||[],writerHome);
+         measuredLayer.add(fallbackMassing);
+         group.userData.cityBuild.fallbackMassingCount=fallbackMassing.userData.volumes;
+         group.userData.cityBuild.buildingStatus+='; surveyed envelopes only ('+fallbackMassing.userData.volumes+')';
+       }catch(error){group.userData.cityBuild.buildingStatus+='; envelope fallback failed: '+String(error.message).slice(0,80);}
+     }
      groundSourceGeometry();
      resolveSurvey(result);
    }).catch(error=>{
@@ -248,7 +282,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      suppressWriterParcelProxy();
      // Source-backed, anonymous ambient pedestrians: the protected resident
      // identities/routes of the author's private core are untouched.
-     if(!buildingModel&&!ambientPedestrians){
+     if(!buildingModel&&!fallbackMassing?.children.length&&!ambientPedestrians){
        ambientPedestrians=createCivitaPedestrians(THREE,status,result.paths,{maxPeople:18});
        group.userData.cityBuild.ambientPedestrianCount=ambientPedestrians.count;
      }
