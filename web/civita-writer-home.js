@@ -8,7 +8,7 @@
  * Local frame in both builders: upper floor at y=0, ground floor at y=-3.2, room centre at the origin, street at +z.
  * The writer, the furniture and the room's click targets are never created or changed here.
  */
-import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor141-v3';
+import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor151';
 export const WRITER_HOME_VOLUME_SUFFIX='6750-253';
 export const WRITER_HOME_PLAN=Object.freeze({
  source:'https://www.civitainstitute.org/496/lo-studio.html',
@@ -251,6 +251,28 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  // Parapet in stone with a grey coping, as in the photographs; no ironwork.
  b.stone(lw,.92,.24,lc,.46,z+ld-.12,'landing-parapet');b.stone(.24,.92,ld-.24,lx0+.12,.46,z+(ld-.24)/2,'landing-parapet-side');
  b.box(lw+.1,.09,.34,K.peperino,lc,.96,z+ld-.12,'landing-coping');b.box(.34,.09,ld,K.peperino,lx0+.12,.96,z+ld/2,'landing-coping-side');
+ // MAYOR-151: the Institute's Lo Studio description documents a vine-covered
+ // terrace. This is a reversible interpretation of the existing landing only;
+ // no measured arbor, house identity, entry route or upper room change.
+ const arbor=new THREE.Group();arbor.name='writer-terrace-arbor';g.add(arbor);
+ const ab=maker(THREE,arbor,K),postY=1.0,beamY=2.55,frontZ=z+ld-.12,wallZ=z+.035;
+ const x0=lx0+.18,x1=lx1-.18,span=x1-x0;
+ for(const x of [x0,x1]){
+  ab.box(.10,beamY-postY,.10,K.chestnut,x,(postY+beamY)/2,frontZ,'arbor-post');
+  ab.box(.095,.11,frontZ-wallZ+.09,K.chestnut,x,beamY,(frontZ+wallZ)/2,'arbor-side-beam');
+ }
+ ab.box(span+.12,.14,.11,K.chestnut,lc,beamY,wallZ,'arbor-wall-ledger');
+ ab.box(span+.12,.14,.11,K.chestnut,lc,beamY,frontZ,'arbor-front-beam');
+ for(let i=1;i<7;i++)ab.box(.055,.065,frontZ-wallZ+.06,K.chestnut,x0+span*i/7,beamY+.07,(frontZ+wallZ)/2,'arbor-rafter');
+ const ar=seeded(151),vine=[];
+ for(let i=0;i<320;i++){
+  const x=x0+.08+ar()*(span-.16),zz=z+.27+ar()*(ld-.55);
+  // Patchy canopy, with open sky between clusters; all leaves above the door.
+  if(Math.sin(x*4.4)+Math.cos(zz*5.7)<-.55)continue;
+  vine.push([x,beamY+.13+ar()*.07,zz]);
+ }
+ leaves(THREE,arbor,vine);arbor.children.at(-1).name='arbor-vine-leaves';
+ arbor.userData={interpretive:true,source:WRITER_HOME_PLAN.source,leafCount:vine.length,physicalCollider:false};
  // Doors.
  const doorX=lc,entrance=townDoor(THREE,g,b,K,doorX,y0,z,'civita-writer-front-door');
  const up=townDoor(THREE,g,b,K,lc,0,z,'writer-upper-door',{w:.98,h:2.2});

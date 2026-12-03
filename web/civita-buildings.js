@@ -521,6 +521,29 @@ export function roofEdgeSegments(roof,eave,a,b){
 }
 
 /* Tile overhang, ridge, cornice, chimneys and downpipes. Forms from photographs; none of this is surveyed. */
+// MAYOR-151: the Civita Institute walking guide (2019, p.3) describes
+// projecting curved cornices on Renaissance palazzi. This is an original
+// interpretive profile for larger ordinary street volumes, not a surveyed
+// cornice or a claim that any particular volume is a palace.
+export function streetCorniceProfile(v){
+ if(!streetRowEligible(v)||v.area_m2<110||v.height_m<8)return null;
+ return [[0,0],[0,.045],[.055,.045],[.105,.082],[.16,.105],[.205,.105],[.205,.14],[.30,.14],[.30,0]];
+}
+function addStreetCornice(trim,a,b,ox,oz,y,profile){
+ const point=(p,[h,o])=>[p[0]+ox*o,y+h,p[1]+oz*o];
+ for(let j=1;j<profile.length;j++){
+  const l=profile[j-1],r=profile[j];
+  trim.quad(point(a,l),point(b,l),point(b,r),point(a,r),[0,0],[1,0],[1,1],[0,1]);
+  // Seal the profile ends inside the original rectangular envelope.
+  if(r[0]>l[0]){
+   for(const p of [a,b]){
+    const A=point(p,[l[0],0]),B=point(p,l),C=point(p,r),D=point(p,[r[0],0]);
+    trim.quad(A,B,C,D,[0,0],[1,0],[1,1],[0,1]);
+   }
+  }
+ }
+}
+
 function addRoofDetail(roofs,trim,v,roof,extras){
  if(v.height_m<2.2)return;
  const r=rng(v.seed^0x77a1),[cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx,ring=v.ring,big=v.height_m>=8&&v.area_m2>=110;
@@ -537,7 +560,8 @@ function addRoofDetail(roofs,trim,v,roof,extras){
    const palaceFront=v.id===ALEMANNI_FACADE_REFERENCE.volumeId&&i===ALEMANNI_FACADE_REFERENCE.edge;
    if(Math.max(...heights)-Math.min(...heights)<.05&&len>2&&!palaceFront){
    const band=(y,h,out)=>{const P=[a[0]+ox*out,y,a[1]+oz*out],Q=[b[0]+ox*out,y,b[1]+oz*out],R=[b[0]+ox*out,y+h,b[1]+oz*out],S=[a[0]+ox*out,y+h,a[1]+oz*out];trim.quad(P,Q,R,S,[0,0],[1,0],[1,1],[0,1]);trim.quad([a[0],y+h,a[1]],[b[0],y+h,b[1]],R,S,[0,0],[1,0],[1,1],[0,1]);trim.quad([a[0],y,a[1]],[b[0],y,b[1]],Q,P,[0,0],[1,0],[1,1],[0,1]);};
-   band(v.eave_y-.34,.3,.14);
+   const profile=streetCorniceProfile(v);
+   if(profile)addStreetCornice(trim,a,b,ox,oz,v.eave_y-.34,profile);else band(v.eave_y-.34,.3,.14);
    if(big)for(let f=1;f*FLOOR_H<v.height_m-2;f++)band(v.base_y+f*FLOOR_H+.08,.14,.07);
   }
   if(len>5&&v.height_m>=5&&r()<.3){const t=r()<.5?.04:.96,x=a[0]+(b[0]-a[0])*t+ox*.09,z=a[1]+(b[1]-a[1])*t+oz*.09,h=v.eave_y-v.base_y;extras.pipes.push({x,y:v.base_y+h/2,z,yaw:0,scale:[1,h,1]});}
