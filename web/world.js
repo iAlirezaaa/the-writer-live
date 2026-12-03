@@ -1904,7 +1904,7 @@ function setView(name) {
   controls.maxDistance = name === "civita" ? 370 : name === "town" ? 370 : EYE_VIEWS.has(name) ? 320 : 140;
   controls.maxPolarAngle = (name==="town" || name==="civita") ? 1.08 : EYE_VIEWS.has(name) ? 1.72 : Math.PI*0.49;
   camera.far = CITY_CAMERAS.has(name) ? 2600 : 200;
-  camera.fov = name === "palazzo" && camera.aspect < 1 ? 64 : 40;
+  camera.fov = camera.aspect < 1 ? (name === "piazza" ? 78 : ["palazzo", "home"].includes(name) ? 64 : 40) : 40;
   const shadowHalf = EYE_VIEWS.has(name) ? 130 : CITY_CAMERAS.has(name) ? 290 : 6;
   celestial.shadow.camera.left = -shadowHalf; celestial.shadow.camera.right = shadowHalf;
   celestial.shadow.camera.top = shadowHalf; celestial.shadow.camera.bottom = -shadowHalf;
@@ -1938,11 +1938,11 @@ function setView(name) {
     // Keep both sides of the authored 6x6 room in the portrait overview, with
     // a side margin, while preserving its existing target and viewing angle.
     if (name === "overview" && camera.aspect < 1) camGoal.pos.sub(camGoal.target).multiplyScalar(Math.max(1, .82 / camera.aspect)).add(camGoal.target);
-    // The measured San Donato front is centered at (12.79, -1.12). In portrait,
-    // frame that elevation rather than the adjacent wall; lift above nearby walkers.
+    // Frame all three surveyed church frontage edges in portrait, not only the southern aisle.
+    // Keep the verified unobstructed camera position; widen the lens instead of retreating into nearby buildings.
     if (name === "piazza" && camera.aspect < 1) {
       camGoal.pos.set(-18, 1.5, 8);
-      camGoal.target.set(12.79, 3.4, -1.12);
+      camGoal.target.set(10.44, 3.4, -7.575);
     }
     // In portrait, see the palace above the northern roofs instead of backing
     // an eye-height camera into those buildings to fit its long frontage.

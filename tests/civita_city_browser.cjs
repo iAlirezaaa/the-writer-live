@@ -139,6 +139,7 @@ async function sourceCensus(){
       q=await state();
       }
      }
+     if(name==='mobile' && label==='piazza') assert.ok(distance(q.target,[10.44,3.4,-7.575])<.1,'Portrait piazza must target the combined church frontage');
      session.captures.push({label,file,state:q,layout,captureMethod,fullPageScreenshotError});delete session.captureAttempt;await persist();
      console.log('CIVITA-CAPTURE',JSON.stringify({device:name,view:label,captureMethod,triangles:q.triangles,drawCalls:q.drawCalls,frames:q.frames}));
      assertViewport(layout);
