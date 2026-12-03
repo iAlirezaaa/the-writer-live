@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,streetRoofUV,streetChimneySupported,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE,planPriestFront,planPriestBatter,PRIEST_FRONT_STUDY} from '../web/civita-buildings.js';
+import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,streetRoofUV,streetChimneySupported,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE,planPriestFront,planPriestBatter,PRIEST_FRONT_STUDY,masonryStyleForEdge,weatheredWall} from '../web/civita-buildings.js';
 import {routeClearanceIndex} from '../web/civita-street-furnishing.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,terrainInnerHole,terrainGeometry,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -276,4 +276,22 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  if(mesh)assert.ok(mesh.geometry.attributes.position.count>0);
  assert.ok(study.segments.every(s=>s.end>s.start&&s.top>s.bottom&&s.projection===.42));
  console.log('CIVITA-PRIEST-BATTER-OK',JSON.stringify(study));
+}
+
+// MAYOR-160: source-described facade typologies, not inferred building ages.
+{
+ const mesh=model.layer.getObjectByName('civita-building-walls'),attr=mesh.geometry.attributes.masonryStyle;
+ assert.equal(attr.count,mesh.geometry.attributes.position.count);
+ const values=new Set(attr.array);assert.deepEqual([...values].sort(),[0,1,2]);
+ for(let i=0;i<attr.count;i+=3)assert.ok(attr.getX(i)===attr.getX(i+1)&&attr.getX(i)===attr.getX(i+2),'constant class on each triangle');
+ const rec=model.layer.userData.masonryStudy;assert.equal(rec.interpretive,true);
+ assert.ok(rec.volumeCount>4);
+ for(const r of rec.records){const v=data.volumes.find(v=>v.id===r.volumeId);assert.ok(v&&r.lengthM>0);assert.equal(masonryStyleForEdge(v,r.edge),r.style);assert.ok(!v.id.endsWith('6750-253'));}
+ assert.deepEqual(rec.records.filter(r=>r.style===2).map(r=>[r.volumeId,r.edge]),[[ALEMANNI_FACADE_REFERENCE.volumeId,ALEMANNI_FACADE_REFERENCE.edge]]);
+ const homeStyles=homed.homeLayer.children.filter(o=>o.geometry?.attributes.masonryStyle).flatMap(o=>Array.from(new Set(o.geometry.attributes.masonryStyle.array)));assert.ok(homeStyles.every(x=>x===0));
+ const shader={vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>'};
+ weatheredWall(new THREE.MeshStandardMaterial(),{districtStudy:true}).onBeforeCompile(shader);
+ assert.ok(shader.vertexShader.includes('attribute float masonryStyle')&&shader.vertexShader.includes('vMasonryUv=uv;'));
+ assert.ok(shader.fragmentShader.includes('vMasonryStyle>.5')&&shader.fragmentShader.includes('coverage*.89')&&shader.fragmentShader.includes('float wHash'));
+ console.log('CIVITA-DISTRICT-MASONRY-OK',JSON.stringify({volumes:rec.volumeCount,edges:rec.records.length,linearM:rec.records.reduce((n,r)=>n+r.lengthM,0),coursedEdges:rec.records.filter(r=>r.style===1).length,stuccoEdges:rec.records.filter(r=>r.style===2).length}));
 }
