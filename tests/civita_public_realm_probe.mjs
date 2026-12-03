@@ -29,3 +29,18 @@ for(const p of data.places){const layout=venueSignLines(p.name,(s,z)=>s.length*z
 assert.equal(venueSignStyle('perfumery').label,'PROFUMERIA');
 const eligible=planVenuePlaques(data,openings.filter(o=>o.kind==='door'),openings.filter(o=>o.kind==='window'),walks,surface);assert.equal(new Set(eligible.map(p=>p.name.toLocaleLowerCase())).size,eligible.length);
 const perfume=data.places.find(p=>p.kind==='perfumery');assert.ok(perfume&&perfume.id==='node/10000667551');assert.ok(eligible.some(p=>p.sourceId===perfume.id),'Acqua di Civita must have a viable illustrative plaque in the source planner');
+
+// MAYOR-150: named-street finish only; one contiguous cell from original lane.
+{
+ const base=new Set(result.plan.cells.filter(q=>!q.extensionSourceId&&q.kind==='lane').map(q=>q.x+','+q.z));
+ const extra=result.plan.cells.filter(q=>q.extensionSourceId);
+ assert.equal(extra.length,result.counts.streetExtensionCells);
+ assert.equal(result.counts.streetExtensionM2,extra.length*.25);
+ for(const q of extra){
+  assert.equal(q.kind,'lane');assert.equal(q.finish,'stone');
+  assert.ok(data.paths.some(p=>p.id===q.extensionSourceId&&/^Via\s/i.test(p.name||'')));
+  assert.ok([[-.5,0],[.5,0],[0,-.5],[0,.5]].some(([dx,dz])=>base.has((q.x+dx)+','+(q.z+dz))));
+  assert.ok(Math.max(...q.heights)-Math.min(...q.heights)<=.300000001);
+ }
+ console.log('CIVITA-NAMED-STREET-FINISH-OK',JSON.stringify({cells:extra.length,m2:extra.length*.25,sources:result.plan.streetExtensionSources}));
+}
