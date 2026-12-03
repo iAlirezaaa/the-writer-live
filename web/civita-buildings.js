@@ -242,7 +242,7 @@ export function planAlemanniFacade(v,heightAt){
 }
 
 /* Openings for one volume: only on free walls, only above ground, one row per floor. */
-export function planOpenings(v,heightAt){
+export function planOpenings(v,heightAt,{tagFloors=false}={}){
  if(v.height_m>20)return [];   // the bell tower gets its own openings in civita-details.js
  const random=rng(v.seed),out=[];
  const small=v.height_m<3.2||v.area_m2<14;
@@ -274,7 +274,7 @@ export function planOpenings(v,heightAt){
     const candidate={kind:'window',x,z,y:sill,yaw,w,h:wh,shutter:random()<.1,closed:random()<.5,small,lit:random()<.28};
     // A neighbouring surveyed eave can conceal the lower half of a decorative opening.
     // Keep the whole frame (including its 12cm sill) above that conservative coverage estimate.
-    if(cover==null||sill-.12>=cover)out.push(candidate);
+    if(cover==null||sill-.12>=cover)out.push(tagFloors?{...candidate,floorIndex:f,wallIndex:i}:candidate);
    }
   }
  }
@@ -284,6 +284,68 @@ export function planOpenings(v,heightAt){
  // this one elevation; every other wall and every other building stays identical.
  const {a,b,len,yaw}=palace;
  return out.filter(o=>Math.abs((o.x-a[0])*(b[1]-a[1])-(o.z-a[1])*(b[0]-a[0]))/len>1e-6||Math.cos(o.yaw-yaw)<.999).concat(palace.openings);
+}
+
+// MAYOR-149: original, explicitly interpretive ordinary street facade study.
+// Lazio base/eave and footprint are measured; no inferred upper window is a surveyed opening.
+// Exclude the protected home, named landmark candidates, gate and church; exact elevations remain separate.
+export function streetRowEligible(v){
+ return v.height_m>=5.2&&v.height_m<=20&&v.area_m2>=20&&
+  v.ring.some(([x,z])=>x>=-126&&x<=180&&z>=-112&&z<=85)&&
+  !/0000036750-253$|0000036770-28[45]$|0000036776-30[01]$|0000040709-|0000034072-003$/.test(v.id);
+}
+export function planStreetRows(v,heightAt,roof=resolveRoof(v),occluded=()=>false){
+ const legacy=planOpenings(v,heightAt,{tagFloors:true});
+ const out=legacy.slice(),stats={aligned:0,added:0};
+ if(!streetRowEligible(v))return {openings:legacy,stats};
+ const canPlace=(o,others)=>{
+  const edge=o.wallIndex,a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length],[ox,oz,cover]=v.walls[edge];
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1]),tx=(b[0]-a[0])/len,tz=(b[1]-a[1])/len;
+  const frame=.28,half=o.w/2+frame;
+  // Reserve the entire frame and positive outside grade, not just the opening centre.
+  const t=(o.x-a[0])*tx+(o.z-a[1])*tz;
+  if(t-half<.12||t+half>len-.12||o.y+o.h+.25>v.eave_y-.1)return false;
+  if(cover!=null&&o.y-.12<cover+.03)return false;
+  for(const k of [-half,0,half]){
+   const g=heightAt(o.x+tx*k+ox*.35,o.z+tz*k+oz*.35);
+   if(!Number.isFinite(g)||o.y-.12<g+.2)return false;
+   if(roofHeightAt(roof,v.eave_y,o.x+tx*k,o.z+tz*k)<o.y+o.h+.26)return false;
+  }
+  if(others.some(q=>{
+   if(Math.cos(o.yaw-q.yaw)<.999)return false;
+   const dx=q.x-o.x,dz=q.z-o.z;
+   return Math.abs(dx*ox+dz*oz)<.05&&Math.abs(dx*tx+dz*tz)<half+(q.w??DOOR_W)/2+.28&&
+    o.y-.12<q.y+(q.h??DOOR_H)+.25&&o.y+o.h+.25>q.y-.12;
+  }))return false;
+  return planFacadeRecesses(v,roof,[o],.22,occluded).length===1;
+ };
+ // Every storey has one horizontal datum per volume. Keep legacy ground openings,
+ // preserve an existing opening if the new position cannot pass the complete recess guard.
+ for(let i=0;i<out.length;i++){
+  const old=out[i];if(old.kind!=='window'||!(old.floorIndex>0))continue;
+  const y=v.base_y+old.floorIndex*FLOOR_H+.95;
+  if(Math.abs(y-old.y)<.015)continue;
+  const candidate={...old,y,streetRowStudy:'aligned'};
+  if(canPlace(candidate,out.filter((_,j)=>i!==j))){out[i]=candidate;stats.aligned++;}
+ }
+ // Long unobstructed faces with an entirely absent upper row receive one recessed
+ // study window only where the measured shell and clear facade can actually contain it.
+ const floors=Math.min(4,Math.max(1,Math.round(v.height_m/FLOOR_H)));
+ for(let edge=0;edge<v.ring.length;edge++){
+  const a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length],[ox,oz,cover]=v.walls[edge];
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<5.2||cover!=null)continue;
+  for(let floor=1;floor<floors;floor++){
+   if(out.some(o=>o.kind==='window'&&o.wallIndex===edge&&o.floorIndex===floor))continue;
+   const y=v.base_y+floor*FLOOR_H+.95,topFloor=floors>2&&floor===floors-1;
+   for(const t of [.5,.35,.65]){
+    const o={kind:'window',x:a[0]+(b[0]-a[0])*t,z:a[1]+(b[1]-a[1])*t,y,yaw:Math.atan2(ox,oz),
+     w:topFloor?.76:.92,h:topFloor?.88:1.40,shutter:false,closed:false,small:false,lit:false,
+     wallIndex:edge,floorIndex:floor,streetRowStudy:'added'};
+    if(canPlace(o,out)){out.push(o);stats.added++;break;}
+   }
+  }
+ }
+ return {openings:out,stats};
 }
 
 function stoneCanvas(draw,w=1024,h=1024){
@@ -511,7 +573,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const volumes=data.volumes.filter(v=>home?v.id!==home.volumeId:!overlapsSite(v,site));
  const homeVolume=home?data.volumes.find(v=>v.id===home.volumeId):null;
  const walls=new Batch(),roofs=new Batch(),trim=new Batch(),reveals=new Batch(),openings=[],extras={chimneys:[],caps:[],pipes:[]};
- const facadeCounts={volumes:0,windows:0,doors:0};
+ const facadeCounts={volumes:0,windows:0,doors:0},streetRows={volumes:0,aligned:0,added:0,interpretive:true};
  const support={volumes:0,lowered:0,samples:0,missing:0,maxLowering:0,missingCentre:0,incompleteVolumes:[]};
  const supportVolume=v=>{
   const q=renderedWallFoot(v,heightAt,surfaceHeightAt);
@@ -538,12 +600,17 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
    if(v.height_m>=2.2)openings.push(...planOpenings(v,heightAt).filter(o=>o.y>top+.4||nearSegment(o.x,o.z,a,b)>clear));
    continue;
   }
-  const volumeOpenings=v.height_m>=2.2?planOpenings(v,heightAt):[];
+  let volumeOpenings=v.height_m>=2.2?planOpenings(v,heightAt):[];
   // Street inspection detail belongs to the actual village. Wider survey buildings
   // retain their lightweight shell; the protected writer house and gate stay separate.
   const village=v.ring.some(([x,z])=>x>-130&&x<200&&z>-120&&z<90);
   const bound=solidVolumes.find(q=>q.v===v),neighbours=village?solidVolumes.filter(q=>q.v!==v&&q.maxX>=bound.minX-.3&&q.minX<=bound.maxX+.3&&q.maxZ>=bound.minZ-.3&&q.minZ<=bound.maxZ+.3):[];
   const occluded=(x,y,z)=>neighbours.some(q=>x>=q.minX&&x<=q.maxX&&z>=q.minZ&&z<=q.maxZ&&y>=q.v.foot&&y<=roofHeightAt(q.roof,q.v.eave_y,x,z)+.02&&insideRing(x,z,q.v.ring));
+  if(village&&streetRowEligible(v)){
+   const study=planStreetRows(v,heightAt,roof,occluded);volumeOpenings=study.openings;
+   if(study.stats.aligned||study.stats.added)streetRows.volumes++;
+   streetRows.aligned+=study.stats.aligned;streetRows.added+=study.stats.added;
+  }
   const plans=village?planFacadeRecesses(v,roof,volumeOpenings,.22,occluded):[];
   if(plans.length){facadeCounts.volumes++;for(const p of plans)facadeCounts[p.opening.kind==='window'?'windows':'doors']++;}
   addWalls(walls,v,roof,null,plans.length?{THREE,plans,reveals}:null);addRoof(THREE,roofs,v,roof);
@@ -672,7 +739,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   for(const m of homeShells)m.castShadow=!active;
  };
  layer.userData={source:data.source.attribution,buildingCount:volumes.length,windows:windows.length,doors:doors.length,
-  heightsMeasured:true,roofsAndOpeningsInterpretive:true,streetMaterialStudy:{interpretive:true,stoneTexture:'procedural street tufa',timberColors:'stable position hash',protectedHomeUnchanged:true},facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support,
+  heightsMeasured:true,roofsAndOpeningsInterpretive:true,streetRowStudy:streetRows,streetMaterialStudy:{interpretive:true,stoneTexture:'procedural street tufa',timberColors:'stable position hash',protectedHomeUnchanged:true},facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support,
   landmarkFacades:palace?[{...ALEMANNI_FACADE_REFERENCE,windows:palace.openings.filter(o=>o.kind==='window').length,doors:2}]:[]};
  parent.add(layer);
  return {layer,homeLayer,litGlass,doors,windows,cutHome,wallMap:wallMat.map,counts:{volumes:volumes.length+(homeVolume?1:0),windows:windows.length+homeCounts.windows.length,doors:doors.length+homeCounts.doors.length,recessedFacades:facadeCounts.volumes,recessedWindows:facadeCounts.windows,recessedDoors:facadeCounts.doors}};
