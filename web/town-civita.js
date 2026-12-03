@@ -13,7 +13,7 @@ import {bridgeEdges} from './civita-details.js?v=mayor146';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor148';
-import {buildCivitaBuildings} from './civita-buildings.js?v=mayor153-roof';
+import {buildCivitaBuildings} from './civita-buildings.js?v=mayor155-priest-front';
 import {buildCivitaDetails} from './civita-details.js?v=mayor146';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor154-venues';
 import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor141-v3';

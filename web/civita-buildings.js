@@ -432,6 +432,37 @@ export function planStreetRows(v,heightAt,roof=resolveRoof(v),occluded=()=>false
  return {openings:out,stats};
 }
 
+// MAYOR-155: former Priest's House, candidate survey wall south of the tower.
+ // Civita Institute walking guide (2019), p4, no.20, and reference photographs
+ // support two upper rows of three openings. The parcel association and
+ // all metric details are interpretive. Preserve the original ground doors.
+export const PRIEST_FRONT_STUDY=Object.freeze({volumeId:'VT334_0000036756-262',edge:1,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',identityVerified:false,interpretive:true});
+export function planPriestFront(v,heightAt,roof=resolveRoof(v),legacy=planOpenings(v,heightAt,{tagFloors:true}),occluded=()=>false){
+ if(v.id!==PRIEST_FRONT_STUDY.volumeId)return null;
+ const edge=PRIEST_FRONT_STUDY.edge,a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length],[ox,oz,cover]=v.walls[edge];
+ const len=Math.hypot(b[0]-a[0],b[1]-a[1]),tx=(b[0]-a[0])/len,tz=(b[1]-a[1])/len,yaw=Math.atan2(ox,oz);
+ if(cover!=null||len<8||len>11||v.height_m<10)return null;
+ const onFace=o=>Math.abs((o.x-a[0])*tz-(o.z-a[1])*tx)<1e-5&&Math.cos(o.yaw-yaw)>.999;
+ const retained=legacy.filter(o=>!onFace(o)||o.kind==='door'||o.floorIndex===0||o.y<v.base_y+3.4);
+ const proposed=[];
+ for(const [row,dy,w,h,frame] of [[1,4.0,1.02,1.65,.25],[2,8.0,.91,1.40,.22]])for(const [axis,t] of [[1,.20],[2,.50],[3,.80]]){
+  const x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t,y=v.base_y+dy;
+  const half=w/2+frame;
+  if(t*len-half<.12||t*len+half>len-.12||y+h+.25>v.eave_y-.10)return null;
+  for(const s of [-half,0,half]){
+   const g=heightAt(x+tx*s+ox*.4,z+tz*s+oz*.4);
+   if(!Number.isFinite(g)||y-.14<g+.2)return null;
+  }
+  const o={kind:'window',x,z,y,yaw,w,h,frameWidth:frame,frameLintel:.23,frameSill:.14,frameDepth:.20,closed:row===1&&axis!==3,shutter:false,small:false,lit:false,facadeStudy:'priest-house-candidate',facadeAxis:axis,facadeTier:row,wallIndex:edge};
+  if(retained.some(q=>onFace(q)&&Math.abs((q.x-x)*tx+(q.z-z)*tz)<half+(q.w??DOOR_W)/2+.28&&y-.14<q.y+(q.h??DOOR_H)+.30&&y+h+.23>q.y-.14))return null;
+  proposed.push(o);
+ }
+ // All-or-nothing: no partial invented pattern if a surveyed shell obstructs it.
+ const all=retained.concat(proposed),accepted=planFacadeRecesses(v,roof,all,.22,occluded);
+ if(proposed.some(o=>!accepted.some(p=>p.opening===o)))return null;
+ return {openings:all,proposed,edge,interpretive:true};
+}
+
 function stoneCanvas(draw,w=1024,h=1024){
  if(typeof document==='undefined')return null;
  const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);return c;
@@ -722,6 +753,8 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
    if(study.stats.aligned||study.stats.added)streetRows.volumes++;
    streetRows.aligned+=study.stats.aligned;streetRows.added+=study.stats.added;
   }
+  const priest=village?planPriestFront(v,heightAt,roof,volumeOpenings,occluded):null;
+  if(priest)volumeOpenings=priest.openings;
   const plans=village?planFacadeRecesses(v,roof,volumeOpenings,.22,occluded):[];
   if(plans.length){facadeCounts.volumes++;for(const p of plans)facadeCounts[p.opening.kind==='window'?'windows':'doors']++;}
   addWalls(walls,v,roof,null,plans.length?{THREE,plans,reveals}:null);addRoof(THREE,roofs,v,roof);
@@ -852,7 +885,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  };
  layer.userData={source:data.source.attribution,buildingCount:volumes.length,windows:windows.length,doors:doors.length,
   heightsMeasured:true,roofsAndOpeningsInterpretive:true,streetRowStudy:streetRows,streetMaterialStudy:{interpretive:true,stoneTexture:'procedural street tufa',timberColors:'stable position hash',protectedHomeUnchanged:true},facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support,
-  landmarkFacades:palace?[{...ALEMANNI_FACADE_REFERENCE,windows:palace.openings.filter(o=>o.kind==='window').length,doors:2}]:[]};
+  priestFrontStudy:{...PRIEST_FRONT_STUDY,installed:windows.filter(o=>o.facadeStudy==='priest-house-candidate').length},landmarkFacades:palace?[{...ALEMANNI_FACADE_REFERENCE,windows:palace.openings.filter(o=>o.kind==='window').length,doors:2}]:[]};
  parent.add(layer);
  return {layer,homeLayer,litGlass,doors,windows,cutHome,wallMap:wallMat.map,counts:{volumes:volumes.length+(homeVolume?1:0),windows:windows.length+homeCounts.windows.length,doors:doors.length+homeCounts.doors.length,recessedFacades:facadeCounts.volumes,recessedWindows:facadeCounts.windows,recessedDoors:facadeCounts.doors}};
 }

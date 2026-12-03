@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,streetRoofUV,streetChimneySupported,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE} from '../web/civita-buildings.js';
+import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,streetRoofUV,streetChimneySupported,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE,planPriestFront,PRIEST_FRONT_STUDY} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,terrainInnerHole,terrainGeometry,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
@@ -244,3 +244,18 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  }
  assert.ok(eligible>0);console.log('CIVITA-STREET-ROOF-SURFACE-OK',{eligible,samples});
  }
+
+// MAYOR-155: exact source candidate, no ground-door moves and no partial facade.
+{
+ const v=data.volumes.find(v=>v.id===PRIEST_FRONT_STUDY.volumeId),legacy=planStreetRows(v,heightAt).openings;
+ const p=planPriestFront(v,heightAt,resolveRoof(v),legacy);
+ assert.ok(p,'reference elevation must fit its candidate source wall');assert.equal(p.proposed.length,6);
+ assert.deepEqual(p.openings.filter(o=>o.kind==='door'),legacy.filter(o=>o.kind==='door'));
+ for(const row of [1,2])assert.equal(p.proposed.filter(o=>o.facadeTier===row).length,3);
+ assert.equal(planPriestFront(v,()=>NaN,resolveRoof(v),legacy),null);
+ assert.equal(planPriestFront(v,heightAt,resolveRoof(v),legacy,()=>true),null);
+ assert.equal(model.layer.userData.priestFrontStudy.installed,6);
+ assert.equal(model.layer.userData.priestFrontStudy.identityVerified,false);
+ assert.ok(model.windows.filter(o=>o.facadeStudy==='priest-house-candidate').every(o=>o.recessDepth===.22));
+ console.log('CIVITA-PRIEST-FRONT-OK',JSON.stringify(model.layer.userData.priestFrontStudy));
+}
