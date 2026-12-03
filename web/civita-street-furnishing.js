@@ -1,4 +1,4 @@
-import {resolveRoof,roofEdgeSegments} from './civita-buildings.js?v=mayor141-v3';
+import {resolveRoof,roofEdgeSegments} from './civita-buildings.js?v=mayor152';
 /* MAYOR-083: the small things in reference photographs of Civita.
  * OSM food-place classifications anchor interpretive cafe furniture nearby.
  * A well requires an explicit water-well classification; a place name is not evidence.
