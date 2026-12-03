@@ -1935,6 +1935,9 @@ function setView(name) {
       camGoal.target.applyMatrix4(writerInteriorWorldRoot.matrixWorld);
     }
     if (["town", "building", "publisher", "bookstore", "east"].includes(name)) camGoal.pos.sub(camGoal.target).multiplyScalar(Math.max(1, Math.min(1.8, 1.2 / camera.aspect))).add(camGoal.target);
+    // Keep both sides of the authored 6x6 room in the portrait overview, with
+    // a side margin, while preserving its existing target and viewing angle.
+    if (name === "overview" && camera.aspect < 1) camGoal.pos.sub(camGoal.target).multiplyScalar(Math.max(1, .82 / camera.aspect)).add(camGoal.target);
     // The measured San Donato front is centered at (12.79, -1.12). In portrait,
     // frame that elevation rather than the adjacent wall; lift above nearby walkers.
     if (name === "piazza" && camera.aspect < 1) {

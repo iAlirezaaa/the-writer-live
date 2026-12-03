@@ -56,7 +56,7 @@
   "schema": 1,
   "script_version": 2,
   "city_geometry_sync": {
-    "private_source_commit": "c7a6dcaf096537d15f14f764bbd52668f3725336",
+    "private_source_commit": "66e6b6914ae435966251509fe088c6721cb36b3f",
     "paths": [
       ".github/scripts/verify_live_sync.py",
       ".github/workflows/civita-city-browser.yml",
@@ -92,7 +92,7 @@
       "web/town.js",
       "web/world.js"
     ],
-    "verification": "MAYOR-141/142 private-first merged city. Revision3 mobile job143891393001 (run47000472912) passed7 actual full-page WebGL captures with full viewport, grounded garden, warm room, restored exterior ivy and moving tour. Actual images exposed a portrait piazza composition defect; revision4 centers the complete measured San Donato frontage and gates initial QA on final writer placement. Source/geometry/protected-room/export checks pass. Final desktop/mobile images and main release pending.",
+    "verification": "MAYOR-141/142 private-first merged city. Revision3 run47000472912 passed both devices with18 real full-page WebGL captures, no fallback/errors/missingassets; root reviewed all18. Full viewport, readable palace/gate, terrain-bound garden, warm original room, four moving/stoppable tours and night view verified. Revision4 centers portrait San Donato; revision5 fits the preserved6x6 room inside portrait overview. Geometry/source/protected-room/export gates pass. Final portrait images and main release pending.",
     "garden_source": {
       "source_id": "way/692742596",
       "version": 1,
