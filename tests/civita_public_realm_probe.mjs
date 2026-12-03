@@ -67,3 +67,11 @@ const perfume=data.places.find(p=>p.kind==='perfumery');assert.ok(perfume&&perfu
 for(const q of result.plan.cells){const t=streetStoneTone(q.x,q.z);assert.ok(t>=.859999&&t<=1.000001);assert.equal(t,streetStoneTone(q.x,q.z));}
 assert.notEqual(streetStoneTone(0,0),streetStoneTone(9,11));
 console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells.length-gravelCells.length)*.25,gravelM2:gravelCells.length*.25}));
+
+// MAYOR-164: periodic stone pattern with real varied block sizes, no geometry change.
+{
+ const {streetPavingBlocks}=await import('../web/civita-public-realm.js');const blocks=streetPavingBlocks();assert.deepEqual(blocks,streetPavingBlocks());
+ assert.equal(new Set(blocks.map(b=>b.w)).size,3);
+ for(let row=0;row<8;row++){const items=blocks.filter(b=>b.row===row);assert.equal(items.reduce((s,b)=>s+b.w,0),512);assert.equal(items[0].x,row%2?32:0);for(let i=1;i<items.length;i++)assert.equal(items[i].x,items[i-1].x+items[i-1].w);assert.ok(items.every(b=>b.y===row*64&&b.h===64));}
+ console.log('CIVITA-STREET-PAVING-PATTERN-OK',{blocks:blocks.length,rows:8,widths:[64,96,128]});
+}

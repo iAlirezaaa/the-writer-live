@@ -120,15 +120,30 @@ export function sanDonatoGravelTone(x,z){
 // Independent world-scale mottling and original relief: no new surface geometry.
 export function streetStoneTone(x,z){return .93+.045*Math.sin(x*.23+z*.37)+.025*Math.cos(z*.71-x*.49);}
 function seeded(seed){let s=seed>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
+// MAYOR-164: a periodic hand-laid stone study. No copied source pixels or
+// real stone measurements. Each row fills exactly 512 px; duplicate the edge
+// block at +/-512 so the texture remains seamless on repeat.
+export function streetPavingBlocks(){
+ const rows=[[64,64,128,64,64,128],[96,64,96,64,96,96],[128,64,64,128,64,64],[64,96,96,64,96,96],[96,96,64,96,96,64],[64,128,64,64,128,64],[96,64,96,96,64,96],[128,64,128,64,64,64]];
+ const out=[];for(let row=0;row<rows.length;row++){let x=row%2?32:0;for(let col=0;col<rows[row].length;col++){const w=rows[row][col];out.push({x,y:row*64,w,h:64,row,col});x+=w;}}
+ return out;
+}
 function pavingTexture(THREE){
  if(typeof document==='undefined')return null;
  const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d'),r=seeded(139);
  g.fillStyle='#72695e';g.fillRect(0,0,512,512);
- for(let row=0;row<8;row++)for(let col=-1;col<8;col++){
-  const x=col*64+(row%2)*32,y=row*64,v=125+Math.floor(r()*35);
-  g.fillStyle='rgb('+v+','+(v-8)+','+(v-17)+')';g.fillRect(x+2,y+2,60,60);
-  g.fillStyle='rgba(245,224,194,.17)';g.fillRect(x+3,y+3,58,2);
-  for(let k=0;k<14;k++){g.fillStyle=r()<.5?'rgba(40,32,25,.12)':'rgba(234,217,194,.12)';g.fillRect(x+4+r()*54,y+4+r()*54,2+r()*4,1+r()*3);}
+ for(const {x,y,w,h} of streetPavingBlocks()){
+  const v=119+Math.floor(r()*43),j=2+r()*3,k=2+r()*3;
+  // Generate the irregular polygon and surface marks once, then repeat the
+  // exact same tile on the wrapped edge, never new random marks.
+  const marks=Array.from({length:Math.round(w/4)},()=>({x:5+r()*(w-12),y:5+r()*52,w:2+r()*4,h:1+r()*3,dark:r()<.5}));
+  for(const shift of [-512,0,512]){
+   const a=x+shift;if(a+w<0||a>=512)continue;
+   g.beginPath();g.moveTo(a+j,y+3);g.lineTo(a+w-3,y+k);g.lineTo(a+w-k,y+h-3);g.lineTo(a+3,y+h-j);g.closePath();
+   g.fillStyle='rgb('+v+','+(v-8)+','+(v-17)+')';g.fill();
+   g.save();g.clip();g.strokeStyle='rgba(245,224,194,.23)';g.lineWidth=2;g.stroke();
+   for(const m of marks){g.fillStyle=m.dark?'rgba(40,32,25,.16)':'rgba(234,217,194,.15)';g.fillRect(a+m.x,y+m.y,m.w,m.h);}g.restore();
+  }
  }
  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
 }

@@ -95,11 +95,31 @@ function addWalls(strip,lines,heightAt,kind,width,bounds,surfaceHeightAt,stats){
  }
 }
 
+// MAYOR-164: original lobed canopy envelope, not a measured species or crown survey.
+ // Preserve the 80-triangle topology per crown, all source positions and
+ // instance transforms; blend radial normals with actual face normals.
+export function treeCanopyGeometry(THREE){
+ const g=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position;
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+  const k=.91+.055*Math.cos(7*x+3*y)*Math.cos(6*z-2*y)+.035*Math.sin(8*y+3*z);
+  p.setXYZ(i,x*k,y*k,z*k);
+ }
+ g.computeVertexNormals();
+ const n=g.attributes.normal,v=new THREE.Vector3(),face=new THREE.Vector3();
+ for(let i=0;i<p.count;i++){
+  v.fromBufferAttribute(p,i).normalize();
+  face.fromBufferAttribute(n,i).lerp(v,.72).normalize();
+  n.setXYZ(i,face.x,face.y,face.z);
+ }
+ g.computeBoundingBox();g.computeBoundingSphere();
+ return g;
+}
 function buildTrees(THREE,layer,data){
  const all=[...data.trees_measured.map(t=>[...t,1]),...data.trees_scattered.map(t=>[...t,0])];
  const random=rng(82),count=all.length;
  const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.2,1,5),new THREE.MeshStandardMaterial({color:0x4a3a2a,roughness:1}),count);
- const crown=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),count);
+ const crown=new THREE.InstancedMesh(treeCanopyGeometry(THREE),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.94,flatShading:false}),count);
  const side=new THREE.InstancedMesh(crown.geometry,crown.material,count);
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),s=new THREE.Vector3(),p=new THREE.Vector3(),c=new THREE.Color();
  all.forEach(([x,z,y],i)=>{
@@ -116,7 +136,7 @@ function buildTrees(THREE,layer,data){
  });
  for(const mesh of [trunk,crown,side]){mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=true;mesh.frustumCulled=false;}
  crown.instanceColor.needsUpdate=true;side.instanceColor.needsUpdate=true;trunk.name='civita-tree-trunks';crown.name='civita-tree-crowns';side.name='civita-tree-side-crowns';
- // Keep all surveyed and scattered trees, their seeded silhouettes and colours.
+ // Keep all surveyed and scattered tree positions, seeded transforms and colours.
  // The former world-wide batches forced 1.29M tree triangles through every
  // camera, even when most of the forest was behind it or beyond the frustum.
  for(const mesh of [trunk,crown,side]){
