@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile} from '../web/civita-buildings.js';
+import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,terrainInnerHole,terrainGeometry,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
@@ -205,3 +205,26 @@ for(const v of data.volumes){
 }
 assert.ok(corniceVolumes>0&&corniceEdges>0);
 console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
+
+ // MAYOR-152: the museum identity is attached only to the reviewed palace.
+ {
+ const v=data.volumes.find(v=>v.id===ALEMANNI_FACADE_REFERENCE.volumeId);
+ assert.ok(v);
+ const facade=planAlemanniFacade(v,heightAt),p=planAlemanniMuseumFront(facade);
+ assert.ok(p&&p.interpretive);assert.equal(p.door.facadeAxis,4);assert.equal(p.stones.length,11);
+ assert.equal(planAlemanniMuseumFront(null),null);
+ assert.equal(p.signs.length,2,'both museum signs must fit the actual facade');
+ const along=o=>((o.x-facade.a[0])*(facade.b[0]-facade.a[0])+(o.z-facade.a[1])*(facade.b[1]-facade.a[1]))/facade.len;
+ for(const s of p.signs){
+  assert.ok(s.t-s.w/2>0&&s.t+s.w/2<facade.len);
+  for(const o of facade.openings)assert.ok(Math.abs(along(o)-s.t)>=(o.w??1.12)/2+(o.frameWidth??.46)+s.w/2+.10||s.y+s.h/2<=o.y-.16||s.y-s.h/2>=o.y+(o.h??2.2)+(o.frameLintel??.32));
+ }
+ for(const [i,s] of p.stones.entries()){
+  assert.ok(s.inner>p.door.w/2&&s.outer>s.inner&&s.start>=0&&s.end<=Math.PI&&s.end>s.start);
+  if(i)assert.ok(s.start>p.stones[i-1].end);
+ }
+ const group=model.layer.getObjectByName('civita-alemanni-museum-front');assert.ok(group&&group.userData.interpretive);
+ let banners=0,stones=0;group.traverse(o=>{if(o.name==='museum-banner')banners++;if(o.name==='museum-portal-voussoir')stones++;});
+ assert.equal(banners,2);assert.equal(stones,11);
+ console.log('CIVITA-ALEMANNI-MUSEUM-FRONT-OK',{banners,stones});
+ }
