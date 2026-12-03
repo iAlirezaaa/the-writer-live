@@ -16,6 +16,22 @@ export function createStreetTour(network,id,heightAt){
   const at=Math.max(0,Math.min(route.total,d)),q=sampleRoute(route,at),before=sampleRoute(route,Math.max(0,at-1.1)),after=sampleRoute(route,Math.min(route.total,at+1.9));
   const dx=after.x-before.x,dz=after.z-before.z,len=Math.hypot(dx,dz),ux=len>1e-6?dx/len:q.dx,uz=len>1e-6?dz/len:q.dz;
   const y=ground(q);if(!Number.isFinite(y))return null;
-  return {x:q.x,z:q.z,y:y+1.65,lookX:q.x+ux*4,lookY:y+1.65,lookZ:q.z+uz*4,progress:at/route.total};
+  // Aim along the existing terrain grade, not horizontally into the uphill paving.
+  // The eye stays 1.65m above the route surface, with no invented path or terrain.
+  const remaining=Math.min(4,route.total-at);
+  let grade=0;
+  if(remaining>.05){
+   const end=ground(sampleRoute(route,at+remaining));
+   if(!Number.isFinite(end))return null;
+   grade=(end-y)/remaining;
+   for(const step of [1,2]){
+    if(step>=remaining)continue;
+    const h=ground(sampleRoute(route,at+step));
+    if(!Number.isFinite(h))return null;
+    grade=Math.max(grade,(h-y)/step);
+   }
+   grade=Math.max(-1.28,Math.min(1.28,grade));
+  }
+  return {x:q.x,z:q.z,y:y+1.65,groundY:y,aimGrade:grade,lookX:q.x+ux*4,lookY:y+1.65+grade*4,lookZ:q.z+uz*4,progress:at/route.total};
  }};
 }

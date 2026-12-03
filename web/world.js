@@ -7,7 +7,7 @@ import { buildNotebook } from "./nb3d.js";
 import { initPanels } from "./panels.js";
 import { buildTown, nightLighting, STREET_Y } from "./town.js?v=mayor164-landscape";
 import {clampCivitaTarget} from "./civita-geo.mjs?v=mayor139";
-import {CITY_TOURS,createStreetTour} from "./civita-street-tour.js?v=mayor140";
+import {CITY_TOURS,createStreetTour} from "./civita-street-tour.js?v=mayor165-grade";
 import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor163-finish";
 import {buildCivitaWriterExterior} from "./civita-writer-house.js?v=civita-house-20261110-v1";
 import {loadCivitaWriterParcel} from "./civita-writer-location.js?v=civita-location-20261111-v2";
@@ -1885,7 +1885,23 @@ let camGoal = { pos: new THREE.Vector3(...VIEWS.town.pos), target: new THREE.Vec
 camera.position.copy(camGoal.pos);controls.target.copy(camGoal.target);
 let camMoving = false;
 let cityTour=null;
-function stopStreetTour(){if(!cityTour)return;cityTour=null;const b=$("stop-city-tour");if(b)b.hidden=true;}
+function applyStreetTourPose(p){
+  if(!p)return false;
+  camera.position.set(p.x,p.y+STREET_Y,p.z);
+  controls.target.set(p.lookX,p.lookY+STREET_Y,p.lookZ);
+  camera.lookAt(controls.target);
+  $("location-label").textContent=cityTour.tour.spec.label+" · "+faNum(Math.round(p.progress*100))+"٪";
+  return true;
+}
+function stopStreetTour(){
+  if(!cityTour)return;
+  cityTour=null;
+  // Retain the last uphill pose when handing back to orbital controls.
+  const d=camera.position.distanceTo(controls.target);
+  if(d>0)controls.maxPolarAngle=Math.max(controls.maxPolarAngle,Math.min(Math.PI-.001,Math.acos(Math.max(-1,Math.min(1,(camera.position.y-controls.target.y)/d)))+.015));
+  controls.update();
+  const b=$("stop-city-tour");if(b)b.hidden=true;
+}
 function setView(name) {
   if (name !== "follow" && !VIEWS[name]) return;
   stopStreetTour();
@@ -1979,7 +1995,7 @@ if(toursHost)for(const spec of CITY_TOURS){const b=document.createElement("butto
   if(!tour){toast("مسیر گردش هنوز آماده نیست؛ ابتدا بارگذاری شهر را بررسی کنید.");return;}
   setView(spec.view);camMoving=false;view="free";cityTour={tour,distance:0};
   $("places").hidden=true;$("open-places").setAttribute("aria-expanded","false");$("stop-city-tour").hidden=false;
-  $("location-label").textContent=spec.label;
+  if(!applyStreetTourPose(tour.pose(0)))stopStreetTour();
 });toursHost.append(b);}
 $("stop-city-tour")?.addEventListener("click",stopStreetTour);
 $("scene-exposure").addEventListener("input", (e) => {
@@ -2286,11 +2302,7 @@ function animate() {
   if(cityTour){
     const {tour}=cityTour;cityTour.distance=Math.min(tour.total,cityTour.distance+Math.min(frameDelta,.5)*2.8);
     const p=tour.pose(cityTour.distance);
-    if(!p)stopStreetTour();else{
-      camera.position.set(p.x,p.y+STREET_Y,p.z);controls.target.set(p.lookX,p.lookY+STREET_Y,p.lookZ);
-      $("location-label").textContent=tour.spec.label+" · "+faNum(Math.round(p.progress*100))+"٪";
-      if(p.progress>=1)stopStreetTour();
-    }
+    if(!applyStreetTourPose(p)||p.progress>=1)stopStreetTour();
   }
   if (view === "follow") {
     writerInteriorWorldRoot.updateMatrixWorld(true);
@@ -2311,10 +2323,11 @@ function animate() {
     camera.position.copy(camGoal.pos);controls.target.copy(camGoal.target);camMoving = false;
   }
   }
-  controls.update();
+  // The active tour owns the camera; orbital clamps must not move the eye.
+  if(!cityTour)controls.update();
   // Main city camera must not pan beyond the small mapped plateau's safe viewing area.
   // Move camera and orbit target together to avoid springing or showing an empty tile edge.
-  if (sceneSpace === "town" || sceneSpace === "civita") {
+  if (!cityTour && (sceneSpace === "town" || sceneSpace === "civita")) {
     const clamped=clampCivitaTarget(controls.target.x,controls.target.z);
     const dx=clamped.x-controls.target.x, dz=clamped.z-controls.target.z;
     if(dx||dz){controls.target.x=clamped.x;controls.target.z=clamped.z;camera.position.x+=dx;camera.position.z+=dz;}
@@ -3016,10 +3029,18 @@ Object.defineProperty(window,"__civitaQA",{value:()=>{
   const writerPlacementReady=b.writerSourceWayId===464102189;
   const lighting={pointLights:0,shadowLights:0,roomLightsFollowHome:[deskLight,floorLampLight,ceilingLight,bedLight,nightLight].every(light=>light.parent===writerInteriorWorldRoot)};
   scene.traverseVisible(o=>{if(o.isPointLight)lighting.pointLights++;if(o.isLight&&o.castShadow)lighting.shadowLights++;});
-  return {ready:b.buildingStatus==="ready"&&b.publicRealmStatus==="ready"&&writerPlacementReady,writerPlacementReady,buildingStatus:b.buildingStatus??null,fallbackMassingCount:b.fallbackMassingCount||0,publicRealmStatus:b.publicRealmStatus??null,detailStatus:b.detailStatus??null,populationStatus:b.populationStatus??null,buildings:b.measuredBuildingCount||0,paving:b.publicRealmCounts??null,details:b.detailCounts??null,furnishing:b.furnishingCounts??null,walkers:b.ambientPedestrianCount||0,facadeRecesses:b.facadeRecesses??null,gardens:b.gardenCounts??null,gardenStatus:b.gardenStatus??null,view:sceneSpace,moving:camMoving,previewHour,frame:renderer.info.render.frame,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,camera:camera.position.toArray(),target:controls.target.toArray(),paused:qaPaused,lighting,renderCountersIncludeShadows:false,frames:{...frameTiming},tour:{active:Boolean(cityTour),id:cityTour?.tour.spec.id??null,progress:cityTour?cityTour.distance/cityTour.tour.total:null}};
+  return {ready:b.buildingStatus==="ready"&&b.publicRealmStatus==="ready"&&writerPlacementReady,writerPlacementReady,buildingStatus:b.buildingStatus??null,fallbackMassingCount:b.fallbackMassingCount||0,publicRealmStatus:b.publicRealmStatus??null,detailStatus:b.detailStatus??null,populationStatus:b.populationStatus??null,buildings:b.measuredBuildingCount||0,paving:b.publicRealmCounts??null,details:b.detailCounts??null,furnishing:b.furnishingCounts??null,walkers:b.ambientPedestrianCount||0,facadeRecesses:b.facadeRecesses??null,gardens:b.gardenCounts??null,gardenStatus:b.gardenStatus??null,view:sceneSpace,moving:camMoving,previewHour,frame:renderer.info.render.frame,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,camera:camera.position.toArray(),target:controls.target.toArray(),paused:qaPaused,lighting,renderCountersIncludeShadows:false,frames:{...frameTiming},tour:{active:Boolean(cityTour),id:cityTour?.tour.spec.id??null,progress:cityTour?cityTour.distance/cityTour.tour.total:null,distance:cityTour?.distance??null,pose:cityTour?cityTour.tour.pose(cityTour.distance):null}};
 }});
 Object.defineProperty(window,"__civitaQAControl",{value:Object.freeze({
   pause(){qaPaused=true;if(animationFrame!==null)cancelAnimationFrame(animationFrame);animationFrame=null;renderer.render(scene,camera);return true;},
+  seekTourDistance(distance){
+    if(!cityTour||!Number.isFinite(distance))return false;
+    const d=Math.max(0,Math.min(cityTour.tour.total,distance)),p=cityTour.tour.pose(d);
+    if(!p)return false;
+    qaPaused=true;if(animationFrame!==null)cancelAnimationFrame(animationFrame);animationFrame=null;
+    cityTour.distance=d;applyStreetTourPose(p);
+    renderer.render(scene,camera);return true;
+  },
   resume(){if(!qaPaused)return false;qaPaused=false;const pausedSeconds=clock.getDelta();clock.elapsedTime-=pausedSeconds;animationFrame=requestAnimationFrame(animate);return true;}
 })});
 }
