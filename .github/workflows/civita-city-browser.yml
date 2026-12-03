@@ -9,6 +9,8 @@ on:
       - "tests/civita_public_realm_probe.mjs"
       - "tests/civita_atlas_probe.mjs"
       - "tests/civita_details_probe.mjs"
+      - "tests/civita_buildings_probe.mjs"
+      - "tests/civita_terrain_probe.mjs"
       - ".github/workflows/civita-city-browser.yml"
   workflow_dispatch:
 permissions:
@@ -63,3 +65,5 @@ jobs:
       - run: node tests/civita_atlas_probe.mjs
       - run: node tests/civita_public_realm_probe.mjs
       - run: node tests/civita_details_probe.mjs
+      - run: node tests/civita_buildings_probe.mjs
+      - run: node tests/civita_terrain_probe.mjs
