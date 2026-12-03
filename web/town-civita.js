@@ -13,9 +13,9 @@ import {bridgeEdges} from './civita-details.js?v=mayor146';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor148';
-import {buildCivitaBuildings} from './civita-buildings.js?v=mayor155-priest-front';
+import {buildCivitaBuildings} from './civita-buildings.js?v=mayor156-piazza-base';
 import {buildCivitaDetails} from './civita-details.js?v=mayor146';
-import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor154-venues';
+import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor156-surface-relief';
 import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor141-v3';
 
 export function buildCivitaTown({THREE,scene,streetY=-3}){
@@ -106,7 +106,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
  const renderMeasuredBuildings=()=>{
    if(!measuredWorld)return;
    const previous=buildingModel;
-   buildingModel=buildCivitaBuildings(THREE,measuredLayer,measuredWorld.data,measuredWorld.heightAt,{site:writerSite,home:writerHome,passages:walks?.passages||[],surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt});
+   buildingModel=buildCivitaBuildings(THREE,measuredLayer,measuredWorld.data,measuredWorld.heightAt,{site:writerSite,home:writerHome,passages:walks?.passages||[],surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt,walkClear:walks?.routes?.length?routeClearanceIndex(walks):null});
    if(previous){measuredLayer.remove(previous.layer);releaseGeometry(previous.layer);}
    buildingModel.cutHome?.(homeCut,writerHome);
    Object.assign(group.userData.cityBuild,{realBuildingHeightsMeasured:true,measuredBuildingCount:buildingModel.counts.volumes,
