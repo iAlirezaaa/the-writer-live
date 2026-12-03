@@ -3,7 +3,7 @@
  * No new path, terrace, pergola, fence, species or measured planting claim.
  */
 import {geoToCivita} from './civita-geo.mjs?v=mayor139';
-const PLANT_SPACING=.95,MAX_SUPPORT_RELIEF=1.5;
+const PLANT_SPACING=.95,GROUND_COVER_SPACING=.32,MAX_SUPPORT_RELIEF=1.5;
 const inside=(x,z,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;};
 const distance=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);};
 const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
@@ -77,8 +77,8 @@ export function planCivitaGardens(source,data,walks,heightAt){
  // Smaller rooted groundcover on sloped ground, not a new terrace or species.
  // The entire conservative .11m envelope must remain inside the source and
  // clear of buildings/routes; only the small root footprint bears on the DEM.
- for(let x=Math.ceil(bounds[0]/.48)*.48;x<bounds[2];x+=.48)for(let z=Math.ceil(bounds[1]/.48)*.48;z<bounds[3];z+=.48){
-  const px=x+(rand()-.5)*.18,pz=z+(rand()-.5)*.18,h=.10+rand()*.10,tone=rand(),yaw=rand()*Math.PI*2;
+ for(let x=Math.ceil(bounds[0]/GROUND_COVER_SPACING)*GROUND_COVER_SPACING;x<bounds[2];x+=GROUND_COVER_SPACING)for(let z=Math.ceil(bounds[1]/GROUND_COVER_SPACING)*GROUND_COVER_SPACING;z<bounds[3];z+=GROUND_COVER_SPACING){
+  const px=x+(rand()-.5)*.10,pz=z+(rand()-.5)*.10,h=.10+rand()*.10,tone=rand(),yaw=rand()*Math.PI*2;
   if(!clear(px,pz,.11)||plants.some(p=>Math.hypot(p.x-px,p.z-pz)<p.r+.13))continue;
   const edge=ring.slice(0,-1).some((a,i)=>distance(px,pz,a,ring[i+1])<.12);
   if(edge||!inside(px,pz,ring))continue;
@@ -90,6 +90,26 @@ export function planCivitaGardens(source,data,walks,heightAt){
  const center=[ring.slice(0,-1).reduce((n,p)=>n+p[0],0)/(ring.length-1),ring.slice(0,-1).reduce((n,p)=>n+p[1],0)/(ring.length-1)];
  return {ring,bounds,plants,tufts,rejectedPlants,areaM2:area(ring),center:{x:center[0],z:center[1],y:heightAt(...center)},sourceId:'way/'+source.feature.source_id,sourceVersion:source.feature.version,interpretivePlanting:true};
 }
+// Multi-lobed interpretive foliage in the original support envelope; no species claim.
+export function gardenCrownGeometry(THREE){
+ const positions=[],normals=[],colours=[];
+ const lobes=[[0,.02,0,.58,.70,.58],[-.40,-.10,.05,.50,.51,.46],[.40,-.03,-.09,.50,.60,.48],[.03,.39,.05,.46,.55,.44],[-.05,-.16,.43,.48,.47,.48],[.10,.04,-.42,.47,.50,.48]];
+ for(let i=0;i<lobes.length;i++){
+  const [x,y,z,rx,ry,rz]=lobes[i],g=new THREE.IcosahedronGeometry(1,1);
+  g.scale(rx,ry,rz);g.translate(x,y,z);
+  const p=g.attributes.position,n=g.attributes.normal;
+  for(let j=0;j<p.count;j++){
+   positions.push(p.getX(j),p.getY(j),p.getZ(j));normals.push(n.getX(j),n.getY(j),n.getZ(j));
+   const tone=.78+(i%3)*.09;colours.push(tone,Math.min(1,tone+.035),tone*.92);
+  }
+  g.dispose();
+ }
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+ g.setAttribute('color',new THREE.Float32BufferAttribute(colours,3));
+ g.computeBoundingSphere();return g;
+}
 export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
  const plan=planCivitaGardens(source,data,walks,heightAt);if(!plan)return null;
  const layer=new THREE.Group();layer.name='civita-giardino-del-poeta';
@@ -98,7 +118,7 @@ export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
  // patch with independent flat normals looked like a raised terrace even
  // though raycasts put it only 18–20 mm above the ground. The mapped outline
  // bounds the planting; it is not evidence for a new surface or terrace.
- const foliage=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),stemMaterial=new THREE.MeshStandardMaterial({color:0x53633b,roughness:1}),flowerMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
+ const shrubMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,vertexColors:true}),foliage=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),stemMaterial=new THREE.MeshStandardMaterial({color:0x53633b,roughness:1}),flowerMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
  const m=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3(),c=new THREE.Color();
  const batch=(name,geometry,material,items,place)=>{
   if(!items.length){geometry.dispose();return;}
@@ -107,7 +127,7 @@ export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
   mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
   mesh.castShadow=true;mesh.receiveShadow=true;mesh.computeBoundingBox();mesh.computeBoundingSphere();mesh.frustumCulled=true;layer.add(mesh);
  };
- batch('civita-garden-low-plants',new THREE.IcosahedronGeometry(1,1),foliage,plan.plants,it=>{p.set(it.x,it.y+it.h*.45,it.z);q.setFromAxisAngle(new THREE.Vector3(0,1,0),it.yaw);s.set(it.r,it.h*.48,it.r*.83);c.setRGB(.15+it.tone*.1,.25+it.tone*.13,.09+it.tone*.06);});
+ batch('civita-garden-low-plants',gardenCrownGeometry(THREE),shrubMaterial,plan.plants,it=>{p.set(it.x,it.y+it.h*.45,it.z);q.setFromAxisAngle(new THREE.Vector3(0,1,0),it.yaw);s.set(it.r,it.h*.48,it.r*.83);c.setRGB(.15+it.tone*.1,.25+it.tone*.13,.09+it.tone*.06);});
  batch('civita-garden-stems',new THREE.CylinderGeometry(.012,.018,1,5),stemMaterial,plan.plants,it=>{p.set(it.x,it.y+it.h*.48,it.z);q.identity();s.set(1,it.h+.035,1);});
  const blooms=plan.plants.filter(it=>it.flower).flatMap(it=>[-1,0,1].map(side=>({...it,side})));
  batch('civita-garden-flowers',new THREE.IcosahedronGeometry(.045,0),flowerMaterial,blooms,it=>{p.set(it.x+Math.cos(it.yaw)*it.side*it.r*.35,it.y+it.h-.02+Math.abs(it.side)*.015,it.z+Math.sin(it.yaw)*it.side*it.r*.35);q.identity();s.set(1,.6,1);c.setHex(it.tone<.35?0xcfc4dc:it.tone<.7?0xe5d8b0:0xc68796);});
@@ -119,6 +139,6 @@ export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
   c.setRGB(.10+it.tone*.08,.19+it.tone*.12,.045+it.tone*.04);
  });
  parent.add(layer);
- const counts={gardenSources:1,gardenAreaM2:plan.areaM2,groundcoverM2:0,groundcoverPolicy:'retain-source-terrain',lowPlants:plan.plants.length,flowerHeads:blooms.length,rootedTufts:plan.tufts.length,groundcoverBlades:blades.length,rejectedPlants:plan.rejectedPlants};
+ const counts={gardenSources:1,gardenAreaM2:plan.areaM2,groundcoverM2:0,groundcoverPolicy:'retain-source-terrain',lowPlants:plan.plants.length,flowerHeads:blooms.length,rootedTufts:plan.tufts.length,groundcoverBlades:blades.length,rejectedPlants:plan.rejectedPlants,crownLobes:6,groundcoverSpacingM:GROUND_COVER_SPACING};
  return {layer,counts,plan,dispose(){parent.remove(layer);const geometries=new Set(),materials=new Set();layer.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)materials.add(m);});for(const g of geometries)g.dispose();for(const m of materials)m.dispose();}};
 }
