@@ -372,3 +372,21 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  }
  console.log('CIVITA-PIAZZA-LANDMARK-DETAIL-OK',JSON.stringify({tower:p.sourceVolume,clockEdge:p.clockEdge,majorFaces:p.walls.length,ornamentMeshes:29}));
  }
+
+// MAYOR-162: actual installed profile geometry stays within the previously
+// route-checked .80m frontage envelope; source description is not a survey.
+{
+ const g=d.layer.getObjectByName('civita-san-donato-facade');
+ assert.equal(g.userData.ornamentStudy.interpretive,true);
+ const counts=[['san-donato-profile-course',4],['san-donato-shoulder-volute',2],['san-donato-broken-portal-crown',2]];
+ for(const [name,n] of counts){
+  const items=g.children.filter(o=>o.name===name);assert.equal(items.length,n);
+  for(const o of items){
+   o.geometry.computeBoundingBox();
+   assert.ok(o.geometry.attributes.position.count>0);
+   assert.ok(o.position.z+o.geometry.boundingBox.max.z<=.8+1e-6,name+' stays inside checked projection');
+   assert.ok(o.geometry.attributes.position.array.every(Number.isFinite));
+  }
+ }
+ console.log('CIVITA-SAN-DONATO-ORNAMENT-STUDY-OK',8);
+}
