@@ -716,3 +716,10 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  assert.equal(section.targets.length,3);assert.equal(home.houseIdentityVerified,false);
  console.log('CIVITA-WRITER-TERRACE-ARBOR-OK',{posts:posts.length,rafters:6,leaves:arbor.userData.leafCount});
 }
+
+// MAYOR-163: finish only the existing inward ground-floor faces.
+{
+ const a=section.group.getObjectByName('ground-wall-left'),b=section.group.getObjectByName('ground-wall-right');
+ for(const [wall,index] of [[a,0],[b,1]]){assert.equal(wall.material.length,6);assert.equal(wall.material[index],section.K.limed);assert.ok(wall.material.filter(m=>m===section.K.tufa).length===5);assert.equal(wall.userData.finishStudy.interpretive,true);assert.ok(wall.userData.finishStudy.areaM2>17);}
+ assert.equal(section.group.getObjectByName('ground-wall-rock').material,section.K.tufa);console.log('CIVITA-GROUND-STUCCO-STUDY-OK',a.userData.finishStudy.areaM2+b.userData.finishStudy.areaM2);
+}

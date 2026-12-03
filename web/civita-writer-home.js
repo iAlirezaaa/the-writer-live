@@ -8,7 +8,7 @@
  * Local frame in both builders: upper floor at y=0, ground floor at y=-3.2, room centre at the origin, street at +z.
  * The writer, the furniture and the room's click targets are never created or changed here.
  */
-import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor153-roof';
+import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor163-timber';
 export const WRITER_HOME_VOLUME_SUFFIX='6750-253';
 export const WRITER_HOME_PLAN=Object.freeze({
  source:'https://www.civitainstitute.org/496/lo-studio.html',
@@ -499,7 +499,14 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  // Ground floor: bare stone below, limewash worn thin; rooms open into each other through stone arches.
  // Close the 40mm gap to the underside of the upper boards with 5mm bearing.
  const top=-.255,wallH=top-y0;
- b.stone(.1,wallH,6,-2.95,y0+wallH/2,0,'ground-wall-left');b.stone(.1,wallH,6,2.95,y0+wallH/2,0,'ground-wall-right');
+ // Lo Studio documents traditional stucco interiors. This study assigns lime
+ // finish only to the two inward-facing ground-floor side walls; stone cut
+ // edges, rear rock wall, upper 6x6 room, furniture and openings stay intact.
+ for(const side of [-1,1]){
+  const wall=b.stone(.1,wallH,6,side*2.95,y0+wallH/2,0,side<0?'ground-wall-left':'ground-wall-right');
+  wall.material=Array(6).fill(K.tufa);wall.material[side<0?0:1]=K.limed;
+  wall.userData.finishStudy={interpretive:true,sourceUrl:WRITER_HOME_PLAN.source,areaM2:6*wallH,inwardFace:side<0?0:1};
+ }
  b.stone(5.9,wallH,.1,0,y0+wallH/2,-2.95,'ground-wall-rock');
  const cross=(x,z0,z1,az,aw,name)=>{const w=new THREE.Group();w.position.set(x,0,(z0+z1)/2);w.rotation.y=Math.PI/2;g.add(w);const m=maker(THREE,w,K);const half=(z1-z0)/2;archedWall(THREE,m,K.limed,{x0:-half,x1:half,y0,y1:top,ax:-(az-(z0+z1)/2),aw,ah:2.3,z:0,depth:.26,name});voussoirs(THREE,w,K,{cx:-(az-(z0+z1)/2),cy:y0+2.3-aw/2,r:aw/2,band:.2,z:.13,depth:.03,count:9,name:name+'-voussoir'});};
  // Embed rear ends 25mm in the rock wall, without shifting the world-space arches.

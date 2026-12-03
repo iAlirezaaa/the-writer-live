@@ -956,6 +956,29 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const iron=new THREE.MeshStandardMaterial({color:0x393b35,roughness:.72,metalness:.35});
  const hardware=insetClosed.flatMap(o=>[.23,o.h-.23].flatMap(y=>[-1,1].map(sign=>at(o,-o.recessDepth+.05,y,sign*o.w*.23,[o.w*.35,.035,.025]))));
  target.add(instanced(THREE,one,innerTimber,frameParts,'civita-recessed-timber-frames'),instanced(THREE,one,innerTimber,shutterBoards,'civita-recessed-shutter-boards'),instanced(THREE,one,innerTimber,doorBoards,'civita-recessed-door-boards'),instanced(THREE,one,iron,hardware,'civita-recessed-shutter-hardware'));
+ // MAYOR-163: framed timber faces for ordinary recessed openings. Keep each
+ // frame inside the existing opening, below the stone face, and exclude named
+ // landmark studies and the protected house. Original geometry; exact door
+ // design and finish are not surveyed.
+ if(street){
+  const eligible=o=>o.recessDepth>=.12&&!o.facadeLandmark&&!o.facadeStudy;
+  const shutters=insetClosed.filter(o=>eligible(o)&&o.w>=.55&&o.h>=.7);
+  const leaves=square.filter(o=>eligible(o)&&doorW(o)>=.75&&doorH(o)>=1.8);
+  const frame=(o,w,h,normal,kind)=>{
+   const stile=Math.min(.095,w*.13),rail=Math.min(.11,h*.14);
+   return [
+    ...[-1,1].map(s=>at(o,recess(o,normal),h/2,s*(w/2-stile/2-.018),[stile,h-.036,.030])),
+    ...[rail/2+.018,h-rail/2-.018,h*.48].map(y=>at(o,recess(o,normal),y,0,[w-2*stile-.018,rail,.030]))
+   ].map(it=>timber(it,o,kind));
+  };
+  const batches=[['civita-ordinary-shutter-frames',shutters.flatMap(o=>frame(o,o.w,o.h,.036,'shutter')),shutters.length],
+   ['civita-ordinary-door-panels',leaves.flatMap(o=>frame(o,doorW(o),doorH(o),.065,'door')),leaves.length]];
+  for(const [name,items,openingCount] of batches){
+   const mesh=instanced(THREE,one,streetInner,items,name);
+   mesh.userData={interpretive:true,openingCount,partsPerOpening:5,sourceUrl:'https://commons.wikimedia.org/wiki/Category:Civita_di_Bagnoregio'};
+   target.add(mesh);
+  }
+ }
  const trimMesh=new THREE.Mesh(tr.geometry(THREE),new THREE.MeshStandardMaterial({color:0xa79c88,roughness:.95,side:THREE.DoubleSide,vertexColors:true}));trimMesh.name='civita-cornices';trimMesh.castShadow=true;trimMesh.receiveShadow=true;target.add(trimMesh);
  return {windows,doors};
  };

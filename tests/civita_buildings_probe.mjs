@@ -299,3 +299,11 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  assert.ok(shader.fragmentShader.includes('vMasonryStyle>.5')&&shader.fragmentShader.includes('coverage*.89')&&shader.fragmentShader.includes('float wHash'));
  console.log('CIVITA-DISTRICT-MASONRY-OK',JSON.stringify({volumes:rec.volumeCount,edges:rec.records.length,linearM:rec.records.reduce((n,r)=>n+r.lengthM,0),coursedEdges:rec.records.filter(r=>r.style===1).length,stuccoEdges:rec.records.filter(r=>r.style===2).length}));
 }
+
+// MAYOR-163: actual installed batches, not only intended opening data.
+{
+ const eligible=o=>o.recessDepth>=.12&&!o.facadeLandmark&&!o.facadeStudy;
+ const expected=[['civita-ordinary-shutter-frames',model.windows.filter(o=>eligible(o)&&o.closed&&o.w>=.55&&o.h>=.7).length],['civita-ordinary-door-panels',model.doors.filter(o=>eligible(o)&&!o.arched&&(o.w??1.12)>=.75&&(o.h??2.2)>=1.8).length]];
+ for(const [name,n] of expected){const mesh=model.layer.getObjectByName(name);assert.ok(mesh);assert.equal(mesh.userData.openingCount,n);assert.equal(mesh.count,n*5);assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));assert.equal(mesh.userData.interpretive,true);assert.equal(homed.homeLayer.getObjectByName(name),undefined);}
+ assert.ok(expected[0][1]>0);console.log('CIVITA-ORDINARY-TIMBER-STUDY-OK',JSON.stringify(expected));
+}
