@@ -15,7 +15,7 @@ import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor157';
 import {buildCivitaBuildings} from './civita-buildings.js?v=mayor163-timber';
 import {buildCivitaDetails} from './civita-details.js?v=mayor164-canopy';
-import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor164-paving';
+import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor166-gate';
 import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor159-planting';
 
 // MAYOR-157: emergency visual envelope from the already licensed Lazio volumes.

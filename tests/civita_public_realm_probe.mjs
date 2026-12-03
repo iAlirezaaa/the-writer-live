@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {planOpenings} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler} from '../web/civita-measured-terrain.js';
-import {buildCivitaPublicRealm,realmSolidIndex,venueSignLines,venueSignStyle,planVenuePlaques,planVenueBladeSigns,sanDonatoGravelTone,streetStoneTone} from '../web/civita-public-realm.js';
+import {buildCivitaPublicRealm,realmSolidIndex,realmPavingSolidIndex,venueSignLines,venueSignStyle,planVenuePlaques,planVenueBladeSigns,sanDonatoGravelTone,streetStoneTone} from '../web/civita-public-realm.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 const file=n=>new URL('../web/data/'+n,import.meta.url);
@@ -13,8 +13,8 @@ const height=createHeightSampler(...grids),surface=createTerrainSurfaceSampler(.
 const openings=data.volumes.flatMap(v=>planOpenings(v,height));
 const result=buildCivitaPublicRealm(THREE,new THREE.Group(),data,walks,surface,{doors:openings.filter(o=>o.kind==='door'),windows:openings.filter(o=>o.kind==='window')});
 assert.ok(result.counts.pavingCells>500);assert.ok(result.counts.squareSources>0);assert.ok(result.counts.venuePlaques>0);
-const solid=realmSolidIndex(data.volumes),seen=new Set();
-for(const q of result.plan.cells){const key=q.x+','+q.z;assert.ok(!seen.has(key));seen.add(key);let i=0;for(const u of [0,.5,1])for(const v of [0,.5,1]){const x=q.x+u*.5,z=q.z+v*.5;assert.ok(!solid(x,z));assert.ok(Math.abs(q.heights[i++]-surface(x,z)-.028)<1e-7);}}
+const solid=realmSolidIndex(data.volumes),pavingSolid=realmPavingSolidIndex(data.volumes,walks.passages),seen=new Set();
+for(const q of result.plan.cells){const key=q.x+','+q.z;assert.ok(!seen.has(key));seen.add(key);let i=0;for(const u of [0,.5,1])for(const v of [0,.5,1]){const x=q.x+u*.5,z=q.z+v*.5;assert.ok(!pavingSolid(x,z));if(solid(x,z))assert.equal(q.gatePassage,true);assert.ok(Math.abs(q.heights[i++]-surface(x,z)-.028)<1e-7);}}
 for(const p of result.plaques){assert.ok(data.places.some(q=>q.id===p.sourceId&&q.name===p.name));assert.ok(p.offsetM<=7);}
 const mesh=result.layer.getObjectByName('civita-paved-lanes-and-squares');
 assert.equal(mesh.geometry.attributes.position.count,result.plan.cells.length*24);
@@ -74,4 +74,19 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
  assert.equal(new Set(blocks.map(b=>b.w)).size,3);
  for(let row=0;row<8;row++){const items=blocks.filter(b=>b.row===row);assert.equal(items.reduce((s,b)=>s+b.w,0),512);assert.equal(items[0].x,row%2?32:0);for(let i=1;i<items.length;i++)assert.equal(items[i].x,items[i-1].x+items[i-1].w);assert.ok(items.every(b=>b.y===row*64&&b.h===64));}
  console.log('CIVITA-STREET-PAVING-PATTERN-OK',{blocks:blocks.length,rows:8,widths:[64,96,128]});
+}
+
+// MAYOR-166: exact gate cut, not a blanket exception for the building footprint.
+{
+ const passage=walks.passages.find(p=>p.name==='Porta Santa Maria'),cut=passage.volumes[0];
+ const mid=r=>[r.reduce((s,p)=>s+p[0],0)/r.length,r.reduce((s,p)=>s+p[1],0)/r.length];
+ const center=mid(cut.soffit[0]);assert.ok(solid(...center));assert.ok(!pavingSolid(...center));
+ assert.ok(realmPavingSolidIndex(data.volumes,[])(...center));
+ const retained=cut.pieces.flatMap(r=>r.map((p,i)=>[(p[0]+r[(i+1)%r.length][0])/2,(p[1]+r[(i+1)%r.length][1])/2]));
+ assert.ok(retained.some(p=>pavingSolid(...p)));
+ const overlap={id:'unrelated',ring:[[center[0]-1,center[1]-1],[center[0]+1,center[1]-1],[center[0]+1,center[1]+1],[center[0]-1,center[1]+1]]};
+ assert.ok(realmPavingSolidIndex([...data.volumes,overlap],walks.passages)(...center));
+ const admitted=result.plan.cells.filter(q=>q.gatePassage);assert.ok(admitted.length>0,'Gate must gain visible route paving');assert.equal(result.counts.gatePassageM2,admitted.length*.25);
+ for(const q of admitted){assert.equal(q.kind,'lane');assert.ok(Math.max(...q.heights)-Math.min(...q.heights)<=.480000001);}
+ console.log('CIVITA-GATE-PAVING-OK',JSON.stringify({cells:admitted.length,m2:admitted.length*.25}));
 }
