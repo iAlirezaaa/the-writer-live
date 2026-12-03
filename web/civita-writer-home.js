@@ -8,7 +8,7 @@
  * Local frame in both builders: upper floor at y=0, ground floor at y=-3.2, room centre at the origin, street at +z.
  * The writer, the furniture and the room's click targets are never created or changed here.
  */
-import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor152';
+import {resolveRoof,roofHeightAt,drawTufa,drawTiles,weatheredWall} from './civita-buildings.js?v=mayor153-roof';
 export const WRITER_HOME_VOLUME_SUFFIX='6750-253';
 export const WRITER_HOME_PLAN=Object.freeze({
  source:'https://www.civitainstitute.org/496/lo-studio.html',

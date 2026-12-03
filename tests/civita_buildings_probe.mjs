@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE} from '../web/civita-buildings.js';
+import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,streetRoofUV,streetChimneySupported,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,terrainInnerHole,terrainGeometry,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
@@ -227,4 +227,20 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  let banners=0,stones=0;group.traverse(o=>{if(o.name==='museum-banner')banners++;if(o.name==='museum-portal-voussoir')stones++;});
  assert.equal(banners,2);assert.equal(stones,11);
  console.log('CIVITA-ALEMANNI-MUSEUM-FRONT-OK',{banners,stones});
+ }
+
+ // MAYOR-153: physical tile courses and chimney cap envelope.
+ {
+ const v={seed:43},roof={ridge:[0,0,1,0],slope:.5};
+ const a=streetRoofUV(v,roof,2,0),c=streetRoofUV(v,roof,2,1.6),d=streetRoofUV(v,roof,2,-1.6);
+ assert.deepEqual(c,d);assert.ok(Math.abs(c[1]-a[1]-Math.hypot(1,.5))<1e-9);
+ assert.ok(Math.abs(streetRoofUV(v,roof,3.6,0)[0]-a[0]-1)<1e-9);
+ assert.notDeepEqual(streetRoofUV({seed:44},roof,2,0),a);
+ assert.ok(streetChimneySupported(uShape,1,4,.5));
+ assert.ok(!streetChimneySupported(uShape,1.9,4,.5));
+ assert.ok(!streetChimneySupported(uShape,3,4,.5));
+ let eligible=0,samples=0;for(const v of data.volumes.filter(streetRowEligible)){
+  eligible++;const r=resolveRoof(v);for(const [x,z] of v.ring){assert.ok(streetRoofUV(v,r,x,z).every(Number.isFinite));samples++;}
+ }
+ assert.ok(eligible>0);console.log('CIVITA-STREET-ROOF-SURFACE-OK',{eligible,samples});
  }
