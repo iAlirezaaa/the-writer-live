@@ -291,32 +291,46 @@ function stoneCanvas(draw,w=1024,h=1024){
  const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);return c;
 }
 function seeded(seed){return rng(seed);}
-export function drawTufa(g,w,h){
- const r=seeded(11),wrap=(x,y,draw)=>{for(const ox of [-w,0,w])for(const oy of [-h,0,h])if(x+ox>-90&&x+ox<w+90&&y+oy>-90&&y+oy<h+90)draw(x+ox,y+oy);};
+export function drawTufa(g,w,h,{street=false}={}){
+ const margin=street?160:90;
+ const r=seeded(11),wrap=(x,y,draw)=>{for(const ox of [-w,0,w])for(const oy of [-h,0,h])if(x+ox>-margin&&x+ox<w+margin&&y+oy>-margin&&y+oy<h+margin)draw(x+ox,y+oy);};
  // Lime mortar shows between the stones, lighter than they are.
- g.fillStyle='#b5a58a';g.fillRect(0,0,w,h);
+ g.fillStyle=street?'#c3b59d':'#b5a58a';g.fillRect(0,0,w,h);
  // Rough courses of tufa of very different sizes, with a few grey peperino pieces; no two alike.
- const rows=Math.round(h/30);
+ const rows=Math.max(1,Math.round(h/(street?49:30)));
  for(let row=0;row<rows;row++){
   const y0=row*h/rows;let x=r()*20;const end=x+w;
   while(x<end){
-   const big=r(),bw=big<.18?62+r()*44:big<.6?34+r()*26:18+r()*16,bh=h/rows*(big<.18?1.45:.84+r()*.3),t=r(),kind=r();
+   const big=r(),bw=(big<.18?62+r()*44:big<.6?34+r()*26:18+r()*16)*(street?1.42:1),bh=h/rows*(big<.18?1.45:.84+r()*.3),t=r(),kind=r();
    let R,G,B;
    if(kind<.62){R=150+t*48;G=124+t*42;B=84+t*34;}else if(kind<.82){R=128+t*36;G=112+t*32;B=88+t*26;}else{R=112+t*34;G=108+t*32;B=100+t*30;}
+   // Street walls use lower colour contrast and larger masonry units; the old interior map is retained.
+   if(street){R=R*.64+185*.36;G=G*.64+166*.36;B=B*.64+139*.36;}
    const pts=[],n=7+Math.floor(r()*3),cx=bw/2,cy=bh/2;
    for(let k=0;k<n;k++){const a=k/n*Math.PI*2,e=.88+r()*.16,sq=1/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a)));pts.push([cx+Math.cos(a)*cx*Math.min(sq,1.18)*e,cy+Math.sin(a)*cy*Math.min(sq,1.18)*e]);}
    const yj=y0+(r()-.5)*5;
    const shade=(.06+r()*.1),spot=r()<.5;
    wrap(x,yj,(X,Y)=>{
     g.fillStyle=`rgb(${R|0},${G|0},${B|0})`;g.beginPath();pts.forEach(([a,b],k)=>k?g.lineTo(X+a,Y+b):g.moveTo(X+a,Y+b));g.closePath();g.fill();
-    g.strokeStyle='rgba(70,58,44,.42)';g.lineWidth=1.3;g.stroke();
+    g.strokeStyle=street?'rgba(89,78,63,.24)':'rgba(70,58,44,.42)';g.lineWidth=street?1.65:1.3;g.stroke();
     if(spot){g.fillStyle=`rgba(62,50,38,${shade})`;g.beginPath();g.ellipse(X+cx,Y+cy*1.2,cx*.7,cy*.5,0,0,7);g.fill();}
    });
    x+=bw+1.5+r()*2;
   }
  }
- for(let i=0;i<26000;i++){g.fillStyle=`rgba(${r()<.55?'44,34,24':'232,212,176'},${r()*.09})`;g.fillRect(r()*w,r()*h,1+r()*2.4,1+r()*2);}
+ for(let i=0;i<(street?15000:26000);i++){g.fillStyle=`rgba(${r()<.55?'44,34,24':'232,212,176'},${r()*.09})`;g.fillRect(r()*w,r()*h,1+r()*2.4,1+r()*2);}
  for(let i=0;i<260;i++){g.fillStyle=`rgba(${r()<.6?'104,110,72':'176,166,112'},${.05+r()*.1})`;g.beginPath();g.ellipse(r()*w,r()*h,2+r()*12,1+r()*7,r()*3,0,7);g.fill();}
+}
+// Reference-informed, original procedural material: no photograph pixels or surveyed stone size.
+export function drawStreetTufa(g,w,h){drawTufa(g,w,h,{street:true});}
+
+const STREET_TIMBER={door:[0x684b36,0x775b42,0x514334,0x565b4a,0x76604e],shutter:[0x685641,0x4e5849,0x74604b,0x535b58,0x806b54]};
+export function streetTimberTint(opening,kind='door'){
+ const palette=STREET_TIMBER[kind];if(!palette)throw new RangeError('Unknown timber kind');
+ // Stable position hash: no change to opening placement or original seeded sequence.
+ const x=Math.round(opening.x*100),z=Math.round(opening.z*100),y=Math.round(opening.y*100);
+ const h=(Math.imul(x,73856093)^Math.imul(z,19349663)^Math.imul(y,83492791))>>>0;
+ return palette[h%palette.length];
 }
 export function drawTiles(g,w,h){
  const r=seeded(23);
@@ -338,7 +352,9 @@ export function drawTiles(g,w,h){
 function instanced(THREE,geometry,material,items,name){
  const mesh=new THREE.InstancedMesh(geometry,material,Math.max(1,items.length));
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),one=new THREE.Vector3(1,1,1),p=new THREE.Vector3();
- items.forEach((it,i)=>{e.set(0,it.yaw,0);q.setFromEuler(e);p.set(it.x,it.y,it.z);m.compose(p,q,it.scale?new THREE.Vector3(...it.scale):one);mesh.setMatrixAt(i,m);});
+ const tint=new THREE.Color();
+ items.forEach((it,i)=>{e.set(0,it.yaw,0);q.setFromEuler(e);p.set(it.x,it.y,it.z);m.compose(p,q,it.scale?new THREE.Vector3(...it.scale):one);mesh.setMatrixAt(i,m);if(it.color!=null)mesh.setColorAt(i,tint.setHex(it.color));});
+ if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
  mesh.count=items.length;mesh.instanceMatrix.needsUpdate=true;mesh.name=name;mesh.castShadow=false;mesh.receiveShadow=true;mesh.frustumCulled=false;
  return mesh;
 }
@@ -539,7 +555,8 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  };
  const wallMat=weatheredWall(new THREE.MeshStandardMaterial({color:0xffffff,map:texture(stoneCanvas(drawTufa),1),roughness:.96,side:THREE.DoubleSide,vertexColors:true}));
  const roofMat=new THREE.MeshStandardMaterial({color:0xffffff,map:texture(stoneCanvas(drawTiles),1),roughness:.88,side:THREE.DoubleSide,vertexColors:true});
- const wallMesh=new THREE.Mesh(walls.geometry(THREE),wallMat);wallMesh.name='civita-building-walls';wallMesh.castShadow=true;wallMesh.receiveShadow=true;
+ const streetWallMat=weatheredWall(new THREE.MeshStandardMaterial({color:0xffffff,map:texture(stoneCanvas(drawStreetTufa),1),roughness:.96,side:THREE.DoubleSide,vertexColors:true}));
+ const wallMesh=new THREE.Mesh(walls.geometry(THREE),streetWallMat);wallMesh.name='civita-building-walls';wallMesh.castShadow=true;wallMesh.receiveShadow=true;
  const roofMesh=new THREE.Mesh(roofs.geometry(THREE),roofMat);roofMesh.name='civita-building-roofs';roofMesh.castShadow=true;roofMesh.receiveShadow=true;
  layer.add(wallMesh,roofMesh);
  const revealMesh=new THREE.Mesh(reveals.geometry(THREE),new THREE.MeshStandardMaterial({color:0x726c60,roughness:.97,side:THREE.DoubleSide}));
@@ -577,6 +594,11 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const B=(w,h,d)=>new THREE.BoxGeometry(w,h,d),one=B(1,1,1);
  const at=(o,out,dy,side=0,scale)=>({yaw:o.yaw,x:o.x+Math.sin(o.yaw)*out+Math.cos(o.yaw)*side,y:o.y+dy,z:o.z+Math.cos(o.yaw)*out-Math.sin(o.yaw)*side,scale});
  const closed=windows.filter(o=>o.closed),clear=windows.filter(o=>!o.closed);
+ // Only the town batch gets varied timber; the cutaway home keeps its authored palette.
+ const street=target===layer;
+ const colorMaterial=mat=>{if(!street)return mat;const c=mat.clone();c.color.setHex(0xffffff);return c;};
+ const timber=(item,o,kind)=>street?{...item,color:streetTimberTint(o,kind)}:item;
+ const streetDoor=colorMaterial(door),streetShutter=colorMaterial(shutter),streetInner=colorMaterial(wood);
  const recess=(o,normal)=>o.recessDepth?-o.recessDepth+normal:normal;
  const pane=o=>at(o,recess(o,.015),o.h/2,0,[o.w+(o.recessDepth ? .012 : 0),o.h+(o.recessDepth ? .012 : 0),.04]);
  const doorW=o=>o.w??DOOR_W,doorH=o=>o.h??DOOR_H;
@@ -590,18 +612,18 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  target.add(
   instanced(THREE,one,glass,clear.filter(o=>!o.lit).map(pane),'civita-window-panes'),
   instanced(THREE,one,litGlass,clear.filter(o=>o.lit).map(pane),'civita-window-panes-lit'),
-  instanced(THREE,one,wood,closed.map(pane),'civita-window-inner-shutters'),
+  instanced(THREE,one,streetInner,closed.map(o=>timber(pane(o),o,'shutter')),'civita-window-inner-shutters'),
   instanced(THREE,one,wood,clear.map(o=>at(o,recess(o,.04),o.h/2,0,[.05,o.h,.03])),'civita-window-mullions'),
   instanced(THREE,one,wood,clear.map(o=>at(o,recess(o,.04),o.h*.62,0,[o.w,.05,.03])),'civita-window-transoms'),
   instanced(THREE,one,wood,closed.map(o=>at(o,recess(o,.04),o.h/2,0,[.03,o.h,.02])),'civita-window-shutter-joins'),
   instanced(THREE,one,stone,windows.map(o=>at(o,o.frameDepth?o.frameDepth/2-.01:.07,o.h+(o.frameLintel??.22)/2,0,[o.w+2*(o.frameWidth??.25),o.frameLintel??.22,o.frameDepth??.16])),'civita-window-lintels'),
   instanced(THREE,one,stone,windows.map(o=>at(o,o.frameDepth?o.frameDepth/2+.02:.09,-(o.frameSill??.12)/2,0,[o.w+2*(o.frameWidth!=null?o.frameWidth+.05:.28),o.frameSill??.12,o.frameDepth!=null?o.frameDepth+.08:.22])),'civita-window-sills'),
   instanced(THREE,one,stone,windows.flatMap(o=>[-1,1].map(s=>at(o,o.frameDepth?o.frameDepth/2-.01:.06,o.h/2,s*(o.w/2+(o.frameWidth??.24)/2),[o.frameWidth??.24,o.h,o.frameDepth??.14]))),'civita-window-jambs'),
-  instanced(THREE,one,shutter,windows.filter(o=>o.shutter).flatMap(o=>[-1,1].map(s=>at(o,.1,o.h/2,s*(o.w*.82+.2),[o.w/2,o.h,.04]))),'civita-window-shutters'),
-  instanced(THREE,one,door,square.map(o=>at(o,recess(o,.03),doorH(o)/2,0,[doorW(o),doorH(o),.06])),'civita-door-leaves'),
+  instanced(THREE,one,streetShutter,windows.filter(o=>o.shutter).flatMap(o=>[-1,1].map(s=>timber(at(o,.1,o.h/2,s*(o.w*.82+.2),[o.w/2,o.h,.04]),o,'shutter'))),'civita-window-shutters'),
+  instanced(THREE,one,streetDoor,square.map(o=>timber(at(o,recess(o,.03),doorH(o)/2,0,[doorW(o),doorH(o),.06]),o,'door')),'civita-door-leaves'),
   instanced(THREE,one,stone,square.map(o=>at(o,.07,doorH(o)+.15,0,[doorW(o)+.6,.3,.2])),'civita-door-lintels'),
   instanced(THREE,one,stone,square.flatMap(o=>[-1,1].map(s=>at(o,.06,doorH(o)/2,s*(doorW(o)/2+.13),[.26,doorH(o),.18]))),'civita-door-jambs'),
-  instanced(THREE,new THREE.ShapeGeometry(leafShape,10),door,arched.map(o=>at(o,o.recessDepth ? -o.recessDepth+.035 : .05,0,0,archScale(o))),'civita-door-arched-leaves'),
+  instanced(THREE,new THREE.ShapeGeometry(leafShape,10),streetDoor,arched.map(o=>timber(at(o,o.recessDepth ? -o.recessDepth+.035 : .05,0,0,archScale(o)),o,'door')),'civita-door-arched-leaves'),
   instanced(THREE,frameGeo,stone,arched.map(o=>at(o,-.01,0,0,archScale(o))),'civita-door-arches'),
   instanced(THREE,one,stone,doors.map(o=>at(o,.26,.05,0,[doorW(o)+.5*(o.arched?doorW(o)/DOOR_W:1),.16,.5])),'civita-door-steps'),
   instanced(THREE,one,new THREE.MeshStandardMaterial({color:0x8c7654,roughness:.96}),ex.chimneys,'civita-chimneys'),
@@ -650,7 +672,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   for(const m of homeShells)m.castShadow=!active;
  };
  layer.userData={source:data.source.attribution,buildingCount:volumes.length,windows:windows.length,doors:doors.length,
-  heightsMeasured:true,roofsAndOpeningsInterpretive:true,facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support,
+  heightsMeasured:true,roofsAndOpeningsInterpretive:true,streetMaterialStudy:{interpretive:true,stoneTexture:'procedural street tufa',timberColors:'stable position hash',protectedHomeUnchanged:true},facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support,
   landmarkFacades:palace?[{...ALEMANNI_FACADE_REFERENCE,windows:palace.openings.filter(o=>o.kind==='window').length,doors:2}]:[]};
  parent.add(layer);
  return {layer,homeLayer,litGlass,doors,windows,cutHome,wallMap:wallMat.map,counts:{volumes:volumes.length+(homeVolume?1:0),windows:windows.length+homeCounts.windows.length,doors:doors.length+homeCounts.doors.length,recessedFacades:facadeCounts.volumes,recessedWindows:facadeCounts.windows,recessedDoors:facadeCounts.doors}};
