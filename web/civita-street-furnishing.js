@@ -222,6 +222,55 @@ export function planStoopGrades(surfaceHeightAt,doorY,treads){
  const adjusted=treads.map((t,i)=>{const next={...t,y:tops[i]-t.sy/2};return {...next,...stoopGroundSupport(surfaceHeightAt,next)};});
  return {status:'raised',treads:adjusted};
 }
+// MAYOR-184: a narrower interpretive flight may replace an infeasible broad
+// decorative flight, but only inside its reserved envelope. Keep the original
+// diagnostic separately; a fitted flight is NOT a certified connected route.
+export function planNarrowStoop(surfaceHeightAt,door,treads,blocked=()=>false){
+ if(!treads.length||!Number.isFinite(door.y)||!Number.isFinite(door.yaw))return null;
+ const c=Math.cos(door.yaw),s=Math.sin(door.yaw),threshold=door.y+.13;
+ for(const width of [1.02,.9,.8])for(const offset of [0,-.06,.06,-.15,.15]){
+  if(Math.abs(offset)+width/2>.56+1e-9||treads.some(t=>Math.abs(offset)+width/2>t.sx/2+1e-9))continue;
+  const narrow=treads.map(t=>({...t,x:t.x+c*offset,z:t.z-s*offset,sx:width}));
+  const rows=[];let valid=true;
+  for(const t of narrow){
+   const hs=[];
+   for(let i=0;i<=10;i++)for(let j=0;j<=6;j++){
+    const dx=width*(i/10-.5),dz=t.sz*(j/6-.5),x=t.x+c*dx+s*dz,z=t.z-s*dx+c*dz,h=surfaceHeightAt(x,z);
+    if(!Number.isFinite(h)||blocked(x,z)){valid=false;break;}hs.push(h);
+   }
+   if(!valid||hs.length!==77)break;
+   rows.push({lo:Math.max(t.y+t.sy/2,Math.max(...hs)+.012),hi:threshold,min:Math.min(...hs),max:Math.max(...hs)});
+  }
+  if(!valid||rows.length!==narrow.length)continue;
+  const last=narrow.at(-1),edge=[];
+  for(let i=0;i<=10;i++){
+   const dx=width*(i/10-.5),dz=last.sz/2,h=surfaceHeightAt(last.x+c*dx+s*dz,last.z-s*dx+c*dz);
+   if(!Number.isFinite(h)){valid=false;break;}edge.push(h);
+  }
+  if(!valid)continue;
+  rows.at(-1).hi=Math.min(threshold,Math.min(...edge)+.19);
+  for(let i=rows.length-2;i>=0;i--){rows[i].lo=Math.max(rows[i].lo,rows[i+1].lo);rows[i].hi=Math.min(rows[i].hi,rows[i+1].hi+.19);}
+  const fitted=[];let previous=threshold;
+  for(let i=0;i<rows.length;i++){
+   const r=rows[i],t=narrow[i],top=Math.max(r.lo,previous-.19);
+   if(top>Math.min(r.hi,previous)+1e-9){valid=false;break;}
+   const bottom=Math.min(r.min-.025,top-.14);
+   fitted.push({...t,y:(top+bottom)/2,sy:top-bottom,top,bottom,covered:true,validSamples:77,maxGround:r.max,buried:false,interference:'clear'});
+   previous=top;
+  }
+  if(valid&&fitted.length===narrow.length&&edge.every(h=>previous-h>=.012-1e-9&&previous-h<=.19+1e-9))
+   return {width,offset,treads:fitted,outerDropMin:previous-Math.max(...edge),outerDropMax:previous-Math.min(...edge)};
+ }
+ return null;
+}
+
+// Existing table disks only: an original illustrative café setting, not a
+// claim about any particular venue's crockery or current operation.
+export function planCafeTableDressing(tables,yaw=0){
+ const c=Math.cos(yaw),s=Math.sin(yaw);
+ return tables.flatMap(t=>[-1,1].map(side=>({x:t.x+c*side*.15,z:t.z-s*side*.15,y:t.y+.02,yaw})));
+}
+
 // Diagnostic only: keep the current geometry and reservations. A sampled
 // 0.8m strip within the 1.12m doorway and existing tread rectangles can
 // inform a future side approach; it does not establish a continuous route.
@@ -566,23 +615,28 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
   }
   if(layout){terraces.push({name:place.name,sourceId:place.id??null,sourceX:place.x,sourceZ:place.z,displacementM:Math.hypot(layout.x-place.x,layout.z-place.z),canopyRadius:cafeEaveRadius(layout,data.volumes,cafeCanopyRadius(layout.x,layout.z,data.volumes)),...layout});reserved.push(...terraceObstacles(layout));}
  }
- const parasols=[],parasolPoles=[],tables=[],tableLegs=[],chairs=[],chairLegs=[];
- terraces.forEach(t=>{
+ const parasols=[],parasolPoles=[],tables=[],tableLegs=[],chairs=[],chairLegs=[],tableDressing=[];
+ terraces.forEach((t,i)=>{
   const support=cafeParasolSupport(t);
   if(t.canopyRadius>0){
-   parasols.push({x:t.x,y:support.canopyY,z:t.z,sx:t.canopyRadius/1.7,sy:1,sz:t.canopyRadius/1.7});
+   parasols.push({x:t.x,y:support.canopyY,z:t.z,sx:t.canopyRadius/1.7,sy:1,sz:t.canopyRadius/1.7,color:[0xf4e5cd,0xd7b88f,0xc4bda2,0xe9d6b7][i%4]});
    parasolPoles.push({x:t.x,y:support.poleY,z:t.z,sy:support.poleHeight});
   }
-  tables.push(...t.tables);tableLegs.push(...t.tableLegs);
+  tables.push(...t.tables);tableLegs.push(...t.tableLegs);tableDressing.push(...planCafeTableDressing(t.tables,t.yaw));
   chairs.push(...t.chairs);chairLegs.push(...t.chairLegs);
  });
- layer.add(batch(THREE,new THREE.ConeGeometry(1.7,.6,8,1,true),cream,parasols,'civita-parasols'),
+ layer.add(batch(THREE,new THREE.ConeGeometry(1.7,.6,8,1,true),cream,parasols,'civita-parasols',{color:it=>it.color}),
   batch(THREE,new THREE.CylinderGeometry(.03,.03,1,6),iron,parasolPoles,'civita-parasol-poles'),
   batch(THREE,new THREE.CylinderGeometry(.36,.36,.04,14),wood,tables,'civita-cafe-tables'),
   batch(THREE,new THREE.CylinderGeometry(.04,.06,1,6),iron,tableLegs,'civita-cafe-table-legs'),
   batch(THREE,new THREE.BoxGeometry(.045,1,.045),iron,chairLegs,'civita-cafe-chair-legs'),
   batch(THREE,new THREE.BoxGeometry(.38,.05,.38),wood,chairs,'civita-cafe-chair-seats'),
   batch(THREE,new THREE.BoxGeometry(.38,.42,.04),wood,chairs.map(c=>({...c,x:c.x+Math.sin(c.yaw)*.18,y:c.y+.22,z:c.z+Math.cos(c.yaw)*.18})),'civita-cafe-chair-backs'));
+ // Low ceramic settings remain entirely above the existing tabletop disks.
+ const ceramic=new THREE.MeshStandardMaterial({color:0xe8e0c8,roughness:.65});
+ layer.add(batch(THREE,new THREE.CylinderGeometry(.073,.073,.012,12),ceramic,tableDressing.map(t=>({...t,y:t.y+.006})),'civita-cafe-saucers'),
+  batch(THREE,new THREE.CylinderGeometry(.037,.029,.065,10),ceramic,tableDressing.map(t=>({...t,y:t.y+.0445})),'civita-cafe-cups'));
+ counts.cafeTableSettings=tableDressing.length;
  counts.terraces=terraces.length;counts.parasols=parasols.length;counts.reducedParasols=terraces.filter(t=>t.canopyRadius>0&&t.canopyRadius<1.7-1e-8).length;counts.unshadedTerraces=terraces.filter(t=>t.canopyRadius===0).length;counts.compactTerraces=terraces.filter(t=>t.compact).length;counts.rotatedTerraces=terraces.filter(t=>t.yaw!==0).length;counts.cafeChairs=chairs.length;counts.cafeChairLegs=chairLegs.length;
 
  // Require explicit source classification. In the current dataset "il pozzo
@@ -623,7 +677,7 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
  const treads=[];let extended=0,missing=0,buried=0;
   const interference={clear:0,partial:0,'fully-buried':0,incomplete:0};
  const gradeGroups={unchanged:0,raised:0,infeasible:0,incomplete:0};
- const gradeProfiles=[];let entryStripCandidates=0;
+ const gradeProfiles=[];let entryStripCandidates=0,narrowRebuilt=0;
  stoopDoors.forEach(d=>{
   const old=Array.from({length:3},(_,i)=>{const out=.5+i*.32;return {x:d.x+Math.sin(d.yaw)*out,y:d.y-.08-i*.13,z:d.z+Math.cos(d.yaw)*out,yaw:d.yaw,sx:1.5+i*.2,sy:.14,sz:.34};});
   // Match the rendered facade step (centre d.y+.05, thickness .16).
@@ -633,9 +687,11 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
   const aboveDoorM=plan.treads.every(t=>t.covered)?Math.max(0,...groundMax.map(y=>y+.01-thresholdY)):null;
   const entryStrip=plan.status==='infeasible'?findStoopEntryStrip(surfaceHeightAt,d,old,(x,z)=>blocked(x,z,0)):null;
   if(entryStrip?.status==='sampled-candidate')entryStripCandidates++;
+  const narrow=plan.status==='infeasible'?planNarrowStoop(surfaceHeightAt,d,old,(x,z)=>blocked(x,z,0)):null;
+  if(narrow)narrowRebuilt++;
   gradeProfiles.push({first:treads.length,doorX:d.x,doorZ:d.z,yaw:d.yaw,doorY:d.y,thresholdY,status:plan.status,
-   tops:plan.treads.map(t=>t.top),groundMax,aboveDoorM,entryStrip});
-  for(const support of plan.treads){
+   tops:plan.treads.map(t=>t.top),groundMax,aboveDoorM,entryStrip,installedNarrow:narrow?{width:narrow.width,offset:narrow.offset,tops:narrow.treads.map(t=>t.top),outerDropMin:narrow.outerDropMin,outerDropMax:narrow.outerDropMax,connectedRouteVerified:false}:null});
+  for(const support of narrow?narrow.treads:plan.treads){
    if(support.sy>.14+1e-8)extended++;
    if(!support.covered)missing++;
    if(support.buried)buried++;
@@ -643,7 +699,7 @@ export function buildCivitaStreetFurnishing(THREE,parent,data,heightAt,{doors=[]
    treads.push(support);
   }
  });
- counts.stoopGradeGroups=gradeGroups;counts.stoopEntryStripCandidates=entryStripCandidates;
+ counts.stoopGradeGroups=gradeGroups;counts.stoopEntryStripCandidates=entryStripCandidates;counts.stoopNarrowRebuilt=narrowRebuilt;
  layer.userData.stoopGradeProfiles=gradeProfiles;
  counts.stoopTreadsExtended=extended;counts.stoopTreadsUnverified=missing;counts.stoopTreadsBuried=buried;counts.stoopInterference=interference;
  layer.add(batch(THREE,new THREE.BoxGeometry(1,1,1),darkStone,treads,'civita-door-stoops'));
