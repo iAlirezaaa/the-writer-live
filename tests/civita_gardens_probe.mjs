@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {validateCivitaGardens,loadCivitaGardens,planCivitaGardens,buildCivitaGardens,gardenPlantSupport,gardenClearance,gardenCrownGeometry} from '../web/civita-gardens.js';
+import {validateCivitaGardens,loadCivitaGardens,planCivitaGardens,buildCivitaGardens,gardenPlantSupport,gardenClearance,gardenCrownGeometry,gardenHerbGeometry} from '../web/civita-gardens.js';
 import {decodeDem,createTerrainSurfaceSampler,terrainGeometry,terrainInnerHole} from '../web/civita-measured-terrain.js';
 const file=n=>new URL('../web/data/'+n,import.meta.url),data=JSON.parse(readFileSync(file('civita-dbt.json'))),source=JSON.parse(readFileSync(file('civita-gardens.json'))),walks=JSON.parse(readFileSync(file('civita-walks.json')));
 const sourceText=readFileSync(file('civita-gardens.json'),'utf8');assert.ok(!/"(?:user|uid)"\s*:/.test(sourceText),'no contributor personal metadata');
@@ -41,6 +41,10 @@ assert.equal(cp.count,crown.attributes.normal.count);assert.equal(cp.count,crown
 assert.ok(cp.count>240&&cp.count<=1440,'bounded multi-lobe shrub geometry');
 for(let i=0;i<cp.count;i++)assert.ok(Math.hypot(cp.getX(i),cp.getZ(i))<=1.000001&&Math.abs(cp.getY(i))<=1.000001,'crown stays in existing support envelope');
 crown.dispose();
+const herb=gardenHerbGeometry(THREE),hp=herb.attributes.position;
+assert.ok(hp.count>60&&hp.count<200);
+for(let i=0;i<hp.count;i++)assert.ok(Math.hypot(hp.getX(i),hp.getZ(i))<=.059&&Math.abs(hp.getY(i))<=.500001,'leaf fits existing .11m clearance envelope after side offset');
+herb.dispose();
 const parent=new THREE.Group(),built=buildCivitaGardens(THREE,parent,source,data,walks,heightAt);assert.equal(buildCivitaGardens(THREE,parent,null,data,walks,heightAt),null);
 assert.equal(built.layer.getObjectByName('civita-garden-groundcover'),undefined,'no opaque replacement terrain or fake terrace');
 assert.equal(built.counts.crownLobes,6);assert.equal(built.counts.groundcoverSpacingM,.32);assert.equal(built.counts.groundcoverM2,0);assert.equal(built.layer.userData.groundcoverPolicy,'retain-source-terrain');
@@ -72,7 +76,7 @@ for(let i=0;i<stems.count;i++){
  assert.ok(penetration>0&&penetration<.05,'actual rendered stem is rooted in the original surface');
 }
 const blades=built.layer.getObjectByName('civita-garden-rooted-groundcover');
-assert.equal(blades.count,plan.tufts.length*3);assert.equal(built.counts.groundcoverBlades,blades.count);
+assert.equal(blades.count,plan.tufts.length*3);assert.equal(built.counts.groundcoverBlades,blades.count);assert.equal(built.counts.herbLeaves,blades.count*5);
 let bladeRootContacts=0,maxBladePenetration=0;
 const bp=blades.geometry.attributes.position;
 for(let i=0;i<blades.count;i++){

@@ -12,11 +12,11 @@ import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-f
 import {bridgeEdges} from './civita-details.js?v=mayor164-canopy';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
-import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor157';
+import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor170-landscape';
 import {buildCivitaBuildings} from './civita-buildings.js?v=mayor169-roof-construction';
 import {buildCivitaDetails} from './civita-details.js?v=mayor164-canopy';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor168-surface';
-import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor159-planting';
+import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor170-landscape';
 
 // MAYOR-157: emergency visual envelope from the already licensed Lazio volumes.
  // No proxy roofs or doors, and never a collider. Exclude known passage volumes

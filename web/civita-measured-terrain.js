@@ -128,7 +128,11 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  vec3 clay=mix(vec3(.42,.39,.32),vec3(.65,.60,.50),broad);
  vec3 rock=mix(clay,pyro,smoothstep(-97.0,-65.0,h+region*6.0));
  rock=mix(rock,tuff,smoothstep(-36.0,-16.0,h+region*5.0));
- rock*= (.79+eroded*.31+grainRock*.14)*(1.0-fissure*.33)*(.96+beds*.08);
+ // MAYOR-170: world XYZ erosion faces and smaller mineral fragments, interpretive only.
+ float cliffFace=civitaNoise(cliffXZ*.55+vec2(h*.17,-h*.13));
+ float fineFace=civitaNoise(cliffXZ*1.8+vec2(h*.8,-h*.61));
+ float seams=smoothstep(.72,.88,civitaNoise(cliffXZ*.32+vec2(h*.045,-h*.027)));
+ rock*= (.75+eroded*.28+grainRock*.12+cliffFace*.20)*(1.0-fissure*.29)*(1.0-seams*.23)*(.92+fineFace*.15)*(.96+beds*.08);
  float steep=smoothstep(.1,.32,1.0-vCivitaNormal.y);
  // Scrub holds on the ledges where the slope eases.
  float scrub=smoothstep(.56,.74,civitaNoise(vCivitaPos.xz*.16+h*.05))*(1.0-smoothstep(.3,.62,1.0-vCivitaNormal.y));
@@ -180,7 +184,12 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  float a=civitaNoise(p),bx=civitaNoise(p+vec2(.12,0.)),bz=civitaNoise(p+vec2(0.,.12));
  float st=smoothstep(.1,.32,1.0-vCivitaNormal.y);
  // Perturb tangentially, rather than repeating the same up-axis normal stripe.
- vec3 slope=(viewMatrix*vec4(bx-a,0.,bz-a,0.)).xyz;
+ vec2 detailP=vCivitaPos.xz*1.25+vec2(h*.38,-h*.28);
+ float d0=civitaNoise(detailP);
+ float dxR=civitaNoise(detailP+vec2(.18,0.))-d0;
+ float dzR=civitaNoise(detailP+vec2(0.,.18))-d0;
+ float dyR=civitaNoise(detailP+vec2(.13,-.10))-d0;
+ vec3 slope=(viewMatrix*vec4(bx-a+dxR*.38,dyR*.25,bz-a+dzR*.38,0.)).xyz;
  normal=normalize(normal+(slope-normal*dot(normal,slope))*st*.70);
 }`);
  };
