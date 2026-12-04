@@ -174,5 +174,6 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
   if(d<-.0001){below++;if(i>=gravelStart)gravelBelow++;}
  }
  console.log('CIVITA-PAVING-INTERIOR-CLEARANCE',{samples,below,min,max,gravelBelow});
- // Report actual overlap rather than silently raising the entire city surface.
+ assert.equal(below,0,'No sampled paving triangle interior may be buried in the actual DEM');
+ assert.equal(gravelBelow,0,'San Donato gravel must remain above terrain');
 }
