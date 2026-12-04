@@ -382,3 +382,19 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  assert.equal(homed.homeLayer.getObjectByName('civita-vescovile-climbers'),undefined);
  console.log('CIVITA-VESCOVILE-STUDY-OK',JSON.stringify({candidateVolumes:candidates.length,rendered:mesh.userData}));
 }
+
+// MAYOR-175: installed facade articulation is bounded, source-specific and never modifies the protected home.
+{
+ const {NORTH_ARTICULATION_PROFILES,planNorthArticulation}=await import('../web/civita-buildings.js');
+ const study=model.layer.getObjectByName('civita-north-articulation');
+ assert.ok(study&&study.userData.interpretive&&!study.userData.identityVerified);
+ const records=study.userData.records,byId=new Map(data.volumes.map(v=>[v.id,v]));
+ assert.ok(records.length>0);assert.equal(study.count,records.length);
+ assert.ok(new Set(records.map(r=>r.volumeId)).size>=2);
+ for(const r of records){const v=byId.get(r.volumeId);assert.ok(v&&NORTH_ARTICULATION_PROFILES[r.volumeId]);assert.equal(v.walls[r.edge][2],null);assert.ok(r.r>r.l&&r.scale[2]<=.12);assert.ok(r.y-r.scale[1]/2>=v.base_y+2.5);assert.ok([r.x,r.y,r.z,r.yaw,...r.scale].every(Number.isFinite));}
+ assert.ok(study.instanceMatrix.array.every(Number.isFinite));assert.equal(homed.homeLayer.getObjectByName('civita-north-articulation'),undefined);
+ const v=data.volumes.find(v=>v.id==='VT334_0000036770-282'),roof=resolveRoof(v);
+ assert.deepEqual(planNorthArticulation(v,roof,[],()=>NaN),[]);assert.deepEqual(planNorthArticulation(v,roof,[],()=>v.base_y,()=>true),[]);
+ assert.deepEqual(planNorthArticulation({...v,id:'unlisted'},roof,[],()=>v.base_y),[]);
+ console.log('CIVITA-NORTH-ARTICULATION-OK',JSON.stringify({records:records.length,volumes:[...new Set(records.map(r=>r.volumeId))],courses:records.filter(r=>r.kind==='course').length,quoins:records.filter(r=>r.kind==='quoin').length}));
+}
