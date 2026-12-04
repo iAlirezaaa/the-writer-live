@@ -10,6 +10,7 @@ on:
       - "tests/civita_atlas_probe.mjs"
       - "tests/civita_details_probe.mjs"
       - "tests/civita_buildings_probe.mjs"
+      - "tests/civita_walks_probe.mjs"
       - "tests/civita_writer_home_section_probe.mjs"
       - "tests/civita_terrain_probe.mjs"
       - ".github/workflows/civita-city-browser.yml"
@@ -67,5 +68,6 @@ jobs:
       - run: node tests/civita_public_realm_probe.mjs
       - run: node tests/civita_details_probe.mjs
       - run: node tests/civita_buildings_probe.mjs
+      - run: node tests/civita_walks_probe.mjs
       - run: node tests/civita_writer_home_section_probe.mjs
       - run: node tests/civita_terrain_probe.mjs
