@@ -203,7 +203,67 @@ function addRoof(THREE,batch,v,roof){
 }
 
 /* The lower part of a block a covered lane runs through: its footprint minus the lane, up to the soffit. */
-function addPassagePieces(THREE,batch,cut,base,top){
+// A visual barrel-vault study confined to the existing modeled cut. No measured
+// interior profile is available; use the existing interpretive passage width.
+// Tessellate the original triangulation into transverse strips so no roof
+// triangle extends across the footprint or shortcuts the curved section.
+export function planGateVault(THREE,cut,passage,top,heightAt){
+ const a=passage.axis?.[0],b=passage.axis?.at(-1),r=passage.width_m/2;
+ if(!a||!b||!(r>0)||!Number.isFinite(top)||typeof heightAt!=='function')return null;
+ const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+ if(!(len>.1))return null;
+ const cross=p=>((p[0]-a[0])*(-dz)+(p[1]-a[1])*dx)/len;
+ const bands=Array.from({length:17},(_,i)=>-r+2*r*i/16);
+ const y=p=>{const u=Math.min(1,Math.abs(cross(p))/r);return top-r+r*Math.sqrt(Math.max(0,1-u*u));};
+ const clip=(poly,t,sign)=>{
+  const out=[];
+  for(let i=0;i<poly.length;i++){
+   const p=poly[i],q=poly[(i+1)%poly.length],dp=sign*(cross(p)-t),dq=sign*(cross(q)-t);
+   if(dp>=0)out.push(p);
+   if((dp>=0)!==(dq>=0)){const k=dp/(dp-dq);out.push([p[0]+k*(q[0]-p[0]),p[1]+k*(q[1]-p[1])]);}
+  }
+  return out;
+ };
+ const triangles=[],skirts=[];
+ let minClearance=Infinity;
+ for(const ring of cut.soffit||[]){
+  const limits=[Math.min(...ring.map(cross),-r)-.001,...bands,Math.max(...ring.map(cross),r)+.001];
+  for(const ids of THREE.ShapeUtils.triangulateShape(ring.map(p=>new THREE.Vector2(...p)),[])){
+   const base=ids.map(i=>ring[i]);
+   for(let j=1;j<limits.length;j++){
+    const p=clip(clip(base,limits[j-1],1),limits[j],-1);
+    for(let i=1;i+1<p.length;i++){
+     const q=[p[0],p[i],p[i+1]],area=(q[1][0]-q[0][0])*(q[2][1]-q[0][1])-(q[1][1]-q[0][1])*(q[2][0]-q[0][0]);
+     if(Math.abs(area)<1e-9)continue;
+     // Positive x/z winding gives the downward-facing interior normal.
+     if(area<0)[q[1],q[2]]=[q[2],q[1]];
+     const P=q.map(p=>[p[0],y(p),p[1]]);
+     // Sample the actual planar triangle at a dense barycentric grid, not only at corners.
+     const n=Math.max(1,Math.ceil(Math.max(...q.map((p,i)=>Math.hypot(p[0]-q[(i+1)%3][0],p[1]-q[(i+1)%3][1])))/.25));
+     for(let u=0;u<=n;u++)for(let v=0;v<=n-u;v++){
+      const f=u/n,g=v/n,h=1-f-g,x=P[0][0]*h+P[1][0]*f+P[2][0]*g,z=P[0][2]*h+P[1][2]*f+P[2][2]*g,ceiling=P[0][1]*h+P[1][1]*f+P[2][1]*g,ground=heightAt(x,z);
+      if(!Number.isFinite(ground)||ceiling-ground<2.4)return null;
+      minClearance=Math.min(minClearance,ceiling-ground);
+     }
+     triangles.push(P);
+    }
+   }
+  }
+  // Close the curved cut at its original perimeter; no floating fascia.
+  ring.forEach((p,i)=>{
+   const q=ring[(i+1)%ring.length],d=cross(q)-cross(p),ts=[0,1];
+   if(Math.abs(d)>1e-9)for(const t of bands){const f=(t-cross(p))/d;if(f>1e-8&&f<1-1e-8)ts.push(f);}
+   ts.sort((a,b)=>a-b);
+   for(let j=1;j<ts.length;j++){
+    const at=t=>[p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1])],A=at(ts[j-1]),B=at(ts[j]);
+    if(top-Math.min(y(A),y(B))>1e-6)skirts.push([[A[0],y(A),A[1]],[B[0],y(B),B[1]],[B[0],top,B[1]],[A[0],top,A[1]]]);
+   }
+  });
+ }
+ return triangles.length?{triangles,skirts,minClearance,interpretive:true}:null;
+}
+
+function addPassagePieces(THREE,batch,cut,base,top,passage,heightAt){
  for(const ring of cut.pieces){
   let run=0;
   ring.forEach((a,i)=>{
@@ -216,6 +276,13 @@ function addPassagePieces(THREE,batch,cut,base,top){
    if((b[0]-a[0])*oz-(b[1]-a[1])*ox>0)batch.quad(A,B,C,D,[u0,0],[u1,0],[u1,h],[u0,h]);else batch.quad(B,A,D,C,[u1,0],[u0,0],[u0,h],[u1,h]);
    run+=len;
   });
+ }
+ const vault=passage.name==='Porta Santa Maria'?planGateVault(THREE,cut,passage,top,heightAt):null;
+ if(vault){
+  const uv=P=>[P[0]/2.4,(P[2]+P[1]-top)/2.4];
+  for(const P of vault.triangles)batch.tri(...P,...P.map(uv));
+  for(const P of vault.skirts)batch.quad(...P,...P.map(uv));
+  return;
  }
  for(const ring of cut.soffit){
   const contour=ring.map(([x,z])=>new THREE.Vector2(x,z));
@@ -830,7 +897,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   if(passage){
    const levels=passage.axis.map(([x,z])=>heightAt(x,z)).filter(Number.isFinite),top=Math.max(...levels)+passage.arch_top_above_ground_m;
    addWalls(walls,v,roof,top);
-   addPassagePieces(THREE,walls,passage.volumes.find(c=>c.volume===v.id),Math.min(v.base_y-1.2,v.foot),top);
+   addPassagePieces(THREE,walls,passage.volumes.find(c=>c.volume===v.id),Math.min(v.base_y-1.2,v.foot),top,passage,surfaceHeightAt);
    addRoof(THREE,roofs,v,roof);
    const clear=passage.width_m/2+1.1,[a,b]=[passage.axis[0],passage.axis.at(-1)];
    if(v.height_m>=2.2)openings.push(...planOpenings(v,heightAt).filter(o=>o.y>top+.4||nearSegment(o.x,o.z,a,b)>clear));

@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaBuildings,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,streetRoofUV,streetChimneySupported,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE,planPriestFront,planPriestBatter,PRIEST_FRONT_STUDY,masonryStyleForEdge,weatheredWall} from '../web/civita-buildings.js';
+import {buildCivitaBuildings,planGateVault,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,streetRoofUV,streetChimneySupported,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE,planPriestFront,planPriestBatter,PRIEST_FRONT_STUDY,masonryStyleForEdge,weatheredWall} from '../web/civita-buildings.js';
 import {routeClearanceIndex} from '../web/civita-street-furnishing.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,terrainInnerHole,terrainGeometry,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -306,4 +306,21 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  const expected=[['civita-ordinary-shutter-frames',model.windows.filter(o=>eligible(o)&&o.closed&&o.w>=.55&&o.h>=.7).length],['civita-ordinary-door-panels',model.doors.filter(o=>eligible(o)&&!o.arched&&(o.w??1.12)>=.75&&(o.h??2.2)>=1.8).length]];
  for(const [name,n] of expected){const mesh=model.layer.getObjectByName(name);assert.ok(mesh);assert.equal(mesh.userData.openingCount,n);assert.equal(mesh.count,n*5);assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));assert.equal(mesh.userData.interpretive,true);assert.equal(homed.homeLayer.getObjectByName(name),undefined);}
  assert.ok(expected[0][1]>0);console.log('CIVITA-ORDINARY-TIMBER-STUDY-OK',JSON.stringify(expected));
+}
+
+ // MAYOR-167: curved lining retains the entire projected cut and conservatively falls back on high/missing ground.
+{
+ const passage=JSON.parse(readFileSync(file('civita-walks.json'),'utf8')).passages.find(p=>p.name==='Porta Santa Maria');
+ const cut=passage.volumes[0],top=Math.max(...passage.axis.map(p=>heightAt(...p)))+passage.arch_top_above_ground_m;
+ const flat=planGateVault(THREE,cut,passage,top,()=>top-6);assert.ok(flat?.triangles.length>16&&flat.skirts.length>0);
+ const area=p=>Math.abs(p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-b[0]*a[1];},0))/2;
+ assert.ok(Math.abs(flat.triangles.reduce((s,p)=>s+area(p.map(v=>[v[0],v[2]])),0)-cut.soffit.reduce((s,r)=>s+area(r),0))<1e-6);
+ assert.ok(flat.triangles.flat().every(p=>p[1]<=top+1e-9&&p[1]>=top-passage.width_m/2-1e-9));
+ assert.ok(flat.triangles.flat().some(p=>p[1]<top-.5));
+ assert.equal(planGateVault(THREE,cut,passage,top,()=>top-1),null);
+ assert.equal(planGateVault(THREE,cut,passage,top,()=>NaN),null);
+ const surface=createTerrainSurfaceSampler(decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding));
+ const actual=planGateVault(THREE,cut,passage,top,surface);assert.ok(actual,'Actual source cut needs adequate vault headroom');
+ assert.ok(actual.minClearance>=2.4);
+ console.log('CIVITA-GATE-VAULT-OK',JSON.stringify({triangles:actual.triangles.length,skirtPanels:actual.skirts.length,minimumSampledClearance:actual.minClearance,interpretive:true}));
 }
