@@ -9,12 +9,12 @@ import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor104';
 import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor163-finish';
 import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-furnishing.js?v=mayor186-support';
-import {bridgeEdges} from './civita-details.js?v=mayor177-san-donato-finish';
+import {bridgeEdges} from './civita-details.js?v=mayor187-ogival';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor179-cliff';
-import {buildCivitaBuildings} from './civita-buildings.js?v=mayor177-central-release';
-import {buildCivitaDetails} from './civita-details.js?v=mayor177-san-donato-finish';
+import {buildCivitaBuildings} from './civita-buildings.js?v=mayor187-ogival';
+import {buildCivitaDetails} from './civita-details.js?v=mayor187-ogival';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor181-paving-topology';
 import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor183-garden-canopy';
 

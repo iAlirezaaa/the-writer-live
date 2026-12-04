@@ -207,6 +207,11 @@ function addRoof(THREE,batch,v,roof){
 // interior profile is available; use the existing interpretive passage width.
 // Tessellate the original triangulation into transverse strips so no roof
 // triangle extends across the footprint or shortcuts the curved section.
+// MAYOR-187: shared pointed profile, retaining the original spring and crown.
+// Italia.it Porta di Santa Maria: ogival arch. All dimensions interpretive.
+export function gateOgivalHeight(x,r,crown){
+ return crown-r+r*Math.sqrt(1-Math.min(1,Math.abs(x)/r));
+}
 export function planGateVault(THREE,cut,passage,top,heightAt){
  const a=passage.axis?.[0],b=passage.axis?.at(-1),r=passage.width_m/2;
  if(!a||!b||!(r>0)||!Number.isFinite(top)||typeof heightAt!=='function')return null;
@@ -214,7 +219,7 @@ export function planGateVault(THREE,cut,passage,top,heightAt){
  if(!(len>.1))return null;
  const cross=p=>((p[0]-a[0])*(-dz)+(p[1]-a[1])*dx)/len;
  const bands=Array.from({length:17},(_,i)=>-r+2*r*i/16);
- const y=p=>{const u=Math.min(1,Math.abs(cross(p))/r);return top-r+r*Math.sqrt(Math.max(0,1-u*u));};
+ const y=p=>gateOgivalHeight(cross(p),r,top);
  const clip=(poly,t,sign)=>{
   const out=[];
   for(let i=0;i<poly.length;i++){
