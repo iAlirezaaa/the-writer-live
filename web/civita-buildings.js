@@ -949,6 +949,50 @@ export function planVescovileClimbers(v,openings,surfaceHeightAt,occluded=()=>fa
  return items;
 }
 
+
+// MAYOR-175: source-ID-specific upper-wall architectural study. No historic identity or measured ornament claim.
+export const NORTH_ARTICULATION_PROFILES=Object.freeze({"VT334_0000036770-282":{"edges":[0,1,2],"levels":[0.36,0.71],"quoin":0.34},"VT334_0000036770-283":{"edges":[0,4],"levels":[0.55],"quoin":0.26},"VT334_0000036770-284":{"edges":[4,0,1],"levels":[0.34,0.69],"quoin":0.42},"VT334_0000036770-285":{"edges":[11,4],"levels":[0.6],"quoin":0.28}});
+export function planNorthArticulation(v,roof,openings,surfaceHeightAt,occluded=()=>false){
+ const p=NORTH_ARTICULATION_PROFILES[v.id];if(!p)return [];
+ const result=[];
+ for(const edge of p.edges){
+  const a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length],wall=v.walls[edge];if(!a||!b||!wall||wall[2]!=null)continue;
+  const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);if(len<3)continue;
+  const tx=dx/len,tz=dz/len,n=Math.hypot(wall[0],wall[1]),ox=wall[0]/n,oz=wall[1]/n;
+  const roofY=(t)=>{const [cx,cz,rx,rz]=roof.ridge;return v.eave_y+roof.slope*(roof.dmax-Math.abs((a[0]+tx*t-cx)*-rz+(a[1]+tz*t-cz)*rx));};
+  const apertures=openings.filter(o=>Math.abs((o.x-a[0])*ox+(o.z-a[1])*oz)<.05&&Math.sin(o.yaw)*ox+Math.cos(o.yaw)*oz>.98).map(o=>{const t=(o.x-a[0])*tx+(o.z-a[1])*tz,w=(o.w??1.12)/2+(o.frameWidth??.16)+.13;return {l:t-w,r:t+w,b:o.y-.25,t:o.y+(o.h??2.2)+(o.frameLintel??.22)+.13};});
+  const add=(kind,l,r,y,h,depth)=>{
+   if(r-l<.22||apertures.some(o=>r>o.l&&l<o.r&&y+h/2>o.b&&y-h/2<o.t))return false;
+   const steps=Math.max(2,Math.ceil((r-l)/.3));
+   for(let i=0;i<=steps;i++){
+    const t=l+(r-l)*i/steps,x=a[0]+tx*t,z=a[1]+tz*t;
+    if(y+h/2>roofY(t)-.24)return false;
+    for(const d of [.015,depth]){
+     const X=x+ox*d,Z=z+oz*d,g=surfaceHeightAt(X,Z);
+     if(!Number.isFinite(g)||y-h/2<g+2.65)return false;
+     if([y-h/2,y,y+h/2].some(Y=>occluded(X,Y,Z)))return false;
+    }
+   }
+   const t=(l+r)/2;result.push({volumeId:v.id,edge,kind,l,r,x:a[0]+tx*t+ox*depth/2,y,z:a[1]+tz*t+oz*depth/2,yaw:Math.atan2(ox,oz),scale:[r-l,h,depth]});return true;
+  };
+  // Long horizontal stone courses only in the clear gaps of existing openings.
+  for(const f of p.levels){
+   const y=v.base_y+v.height_m*f,h=.18,blocked=apertures.filter(o=>y+h/2>o.b&&y-h/2<o.t).sort((a,b)=>a.l-b.l);
+   let from=.14;
+   for(const o of blocked){if(o.l>from)add("course",from,Math.min(o.l,len-.14),y,h,.09);from=Math.max(from,o.r);}
+   if(from<len-.14)add("course",from,len-.14,y,h,.09);
+  }
+  // Alternating corner blocks: upper wall only, no added street obstruction.
+  for(const side of [0,1])for(let row=0;row<12;row++){
+   const y=v.base_y+3.05+row*.46;if(y>v.eave_y-.46)break;
+   const w=p.quoin*(row%2?1:1.55),l=side?len-.09-w:.09,r=l+w;
+   if(result.some(q=>q.edge===edge&&q.kind==="course"&&q.r>l&&q.l<r&&Math.abs(q.y-y)<(q.scale[1]+.29)/2+.025))continue;
+   add("quoin",l,r,y,.29,.12);
+  }
+ }
+ return result;
+}
+
 export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=null,passages=[],surfaceHeightAt=heightAt,walkClear=null}={}){
  const layer=new THREE.Group();layer.name='civita-measured-buildings';
  // With a surveyed home the town stays whole: that one volume is built separately so the cutaway can lift it off.
@@ -956,6 +1000,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const homeVolume=home?data.volumes.find(v=>v.id===home.volumeId):null;
  const walls=new Batch(),roofs=new Batch(),trim=new Batch(),reveals=new Batch(),batter=new Batch(),batterRecords=[],openings=[],extras={chimneys:[],caps:[],pipes:[]};
  const climbers=[],masonryRecords=[],construction={batch:new Batch(),records:[],ventRecords:[]};extras.ventPosts=[];
+ const northArticulation=[];
  const facadeCounts={volumes:0,windows:0,doors:0},streetRows={volumes:0,aligned:0,added:0,interpretive:true};
  const support={volumes:0,lowered:0,samples:0,missing:0,maxLowering:0,missingCentre:0,incompleteVolumes:[]};
  const supportVolume=v=>{
@@ -1004,6 +1049,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   if(village)climbers.push(...planVescovileClimbers(v,volumeOpenings,surfaceHeightAt,occluded,walkClear));
   const plans=village?planFacadeRecesses(v,roof,volumeOpenings,.22,occluded):[];
   if(plans.length){facadeCounts.volumes++;for(const p of plans)facadeCounts[p.opening.kind==='window'?'windows':'doors']++;}
+  northArticulation.push(...planNorthArticulation(v,roof,volumeOpenings,surfaceHeightAt,occluded));
   const styleForEdge=edge=>masonryStyleForEdge(v,edge);
   for(let edge=0;edge<v.ring.length;edge++){const style=styleForEdge(edge);if(style){const a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length];masonryRecords.push({volumeId:v.id,edge,style,lengthM:Math.hypot(b[0]-a[0],b[1]-a[1])});}}
   addWalls(walls,v,roof,null,{THREE,plans,reveals,styleForEdge});addRoof(THREE,roofs,v,roof);
@@ -1133,6 +1179,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  return {windows,doors};
  };
  const {windows,doors}=dress(layer,openings,extras,trim);
+ if(northArticulation.length){const m=instanced(THREE,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xa7977b,roughness:.96}),northArticulation,'civita-north-articulation');m.castShadow=true;m.receiveShadow=true;m.userData={interpretive:true,identityVerified:false,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',records:northArticulation};layer.add(m);}
  if(climbers.length){const mesh=instanced(THREE,new THREE.IcosahedronGeometry(1,0),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),climbers,'civita-vescovile-climbers');mesh.userData={...VESCOVILE_COURTYARD_STUDY,volumeCount:new Set(climbers.map(i=>i.volumeId)).size,leafCount:climbers.length};layer.add(mesh);}
  const palaceVolume=volumes.find(v=>v.id===ALEMANNI_FACADE_REFERENCE.volumeId);
  const palace=palaceVolume?planAlemanniFacade(palaceVolume,heightAt):null;
