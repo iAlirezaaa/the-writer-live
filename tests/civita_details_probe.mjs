@@ -63,6 +63,23 @@ assert.ok(ray(w*.9,spring+w*.65)>0,'pointed shoulder is solid through the depth'
 assert.ok(ray(0,crown+.15)>0,'above crown is masonry');
 assert.equal(gate.userData.archProfile,'ogival-interpretive');
 assert.ok(gate.getObjectByName('gate-ogival-frame'));
+// MAYOR-188: named, bounded facade studies must never obstruct the existing passage.
+const arc=gate.getObjectByName('gate-upper-arcade-study'),win=gate.getObjectByName('gate-central-window-study'),eave=gate.getObjectByName('gate-terracotta-eave-study');
+assert.ok(arc&&win&&eave);
+assert.equal(arc.children.filter(o=>o.name==='gate-arcade-inset').length,3);
+assert.equal(arc.children.filter(o=>o.name==='gate-arcade-pier').length,4);
+assert.equal(eave.children.filter(o=>o.name==='gate-eave-tile').length,24);
+assert.equal(win.position.x,0);
+const reliefs=gate.children.filter(o=>o.name==='gate-lion-relief-study');
+assert.equal(reliefs.length,2);
+for(const r of reliefs){
+ assert.ok(Math.abs(r.position.x)-.46>w,'relief stays outside usable opening');
+ assert.ok(r.children.length>=9);
+ assert.ok(r.children.every(o=>o.geometry&&o.geometry.attributes.position.count>0));
+}
+assert.ok(Math.abs(reliefs[0].position.x+reliefs[1].position.x)<1e-8);
+console.log('CIVITA-GATE-FACADE-STUDIES-OK',3,4,2,24);
+
 assert.ok(ray(w*.5,crown-w*.20)>0,'ogival shoulder differs from prior round opening');
 assert.equal(ray(w*.5,crown-w*.40),0,'usable mid-width opening remains clear');
 header.geometry.computeBoundingBox();assert.ok(Math.abs(header.geometry.boundingBox.max.z-header.geometry.boundingBox.min.z-3.2)<1e-6);
