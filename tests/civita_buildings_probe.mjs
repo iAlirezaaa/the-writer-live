@@ -398,3 +398,16 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  assert.deepEqual(planNorthArticulation({...v,id:'unlisted'},roof,[],()=>v.base_y),[]);
  console.log('CIVITA-NORTH-ARTICULATION-OK',JSON.stringify({records:records.length,volumes:[...new Set(records.map(r=>r.volumeId))],courses:records.filter(r=>r.kind==='course').length,quoins:records.filter(r=>r.kind==='quoin').length}));
 }
+
+// MAYOR-176: central articulation remains separate from northern study and protected home.
+{
+ const {CENTRAL_ARTICULATION_PROFILES,NORTH_ARTICULATION_PROFILES,planNorthArticulation}=await import('../web/civita-buildings.js');
+ const study=model.layer.getObjectByName('civita-central-articulation');
+ assert.ok(study&&study.userData.interpretive&&!study.userData.identityVerified);
+ const records=study.userData.records,byId=new Map(data.volumes.map(v=>[v.id,v]));
+ assert.equal(study.count,records.length);assert.ok(new Set(records.map(r=>r.volumeId)).size>=2);
+ for(const r of records){const v=byId.get(r.volumeId);assert.ok(v&&CENTRAL_ARTICULATION_PROFILES[v.id]&&!NORTH_ARTICULATION_PROFILES[v.id]);assert.equal(v.walls[r.edge][2],null);assert.ok(r.r>r.l&&r.scale[2]<=.12&&r.y-r.scale[1]/2>=v.base_y+2.5);assert.ok([r.x,r.y,r.z,r.yaw,...r.scale].every(Number.isFinite));}
+ assert.ok(study.instanceMatrix.array.every(Number.isFinite));assert.ok(study.instanceColor.array.every(Number.isFinite));assert.equal(homed.homeLayer.getObjectByName('civita-central-articulation'),undefined);
+ const v=byId.get('VT334_0000036773-293'),roof=resolveRoof(v);assert.deepEqual(planNorthArticulation(v,roof,[],()=>NaN,()=>false,CENTRAL_ARTICULATION_PROFILES),[]);assert.deepEqual(planNorthArticulation(v,roof,[],()=>v.base_y,()=>true,CENTRAL_ARTICULATION_PROFILES),[]);
+ console.log('CIVITA-CENTRAL-ARTICULATION-OK',JSON.stringify({records:records.length,volumes:[...new Set(records.map(r=>r.volumeId))]}));
+}
