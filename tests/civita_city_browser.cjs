@@ -208,7 +208,7 @@ async function sourceCensus(){
     assert.equal(initial.buildingStatus,'ready');assert.equal(initial.publicRealmStatus,'ready');assert.equal(initial.detailStatus,'ready');
     assert.equal(initial.writerPlacementReady,true,'Initial town waits for the placed writer home and its source-volume rebuild');
     assert.equal(initial.lighting.pointLights,0,'Outdoor town must not retain room point lights');assert.equal(initial.lighting.roomLightsFollowHome,true,'Room lights follow the placed writer home');
-    assert.equal(initial.gardenStatus,'ready');assert.equal(initial.gardens.gardenSources,1);assert.ok(initial.facadeRecesses.volumes>0,'Source-volume facade recesses are installed');
+    assert.equal(initial.gardenStatus,'ready');assert.equal(initial.gardens.gardenSources,1);assert.ok(initial.gardens.mediumHeightPlants>=8&&initial.gardens.mediumHeightPlants<=16,'Mapped garden includes a bounded interpretive mixed-height canopy');assert.ok(initial.facadeRecesses.volumes>0,'Source-volume facade recesses are installed');
     assert.ok(initial.buildings>0);assert.ok(initial.paving.pavingM2>1000);assert.ok(initial.paving.venuePlaques>0);assert.equal(initial.previewHour,12);
     session.graphics=await page.evaluate(()=>{
      const canvas=document.querySelector('canvas'),gl=canvas?.getContext('webgl2')||canvas?.getContext('webgl');

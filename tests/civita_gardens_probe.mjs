@@ -25,7 +25,11 @@ for(const t of plan.tufts){
  assert.ok(h.every(Number.isFinite));assert.ok(Math.abs(t.y-(Math.min(...h)-.012))<1e-9);
  assert.ok(plan.plants.every(p=>Math.hypot(p.x-t.x,p.z-t.z)>=p.r+.13-1e-9),'tufts respect the revised shrub distribution');
 }
-for(const p of plan.plants){assert.ok(gardenPlantSupport(p.x,p.z,p.r,plan.ring,heightAt,clear));assert.ok(p.support.max-p.support.min<=p.r*1.5+1e-9);assert.equal(p.y,heightAt(p.x,p.z));assert.ok(p.h<.7,'low shrubs preserve the view');}
+for(const p of plan.plants){assert.ok(gardenPlantSupport(p.x,p.z,p.r,plan.ring,heightAt,clear));assert.ok(p.support.max-p.support.min<=p.r*1.5+1e-9);assert.equal(p.y,heightAt(p.x,p.z));assert.ok(p.accent?p.h>=.95&&p.h<=1.20:p.h<.7,'bounded mixed-height shrubs');}
+const accents=plan.plants.filter(p=>p.accent);
+assert.ok(accents.length>=8&&accents.length<=16,'distributed medium-height plants');
+for(let i=0;i<accents.length;i++)for(let j=0;j<i;j++)assert.ok(Math.hypot(accents[i].x-accents[j].x,accents[i].z-accents[j].z)>=1.45-1e-9);
+assert.deepEqual(planCivitaGardens(source,data,walks,heightAt),plan,'deterministic planting study');
 const square=[[-2,-2],[2,-2],[2,2],[-2,2],[-2,-2]];
 assert.ok(gardenPlantSupport(0,0,.2,square,(x,z)=>x*.2,()=>true));
 assert.equal(gardenPlantSupport(0,0,.2,square,()=>NaN,()=>true),null);
@@ -47,7 +51,7 @@ for(let i=0;i<hp.count;i++)assert.ok(Math.hypot(hp.getX(i),hp.getZ(i))<=.059&&Ma
 herb.dispose();
 const parent=new THREE.Group(),built=buildCivitaGardens(THREE,parent,source,data,walks,heightAt);assert.equal(buildCivitaGardens(THREE,parent,null,data,walks,heightAt),null);
 assert.equal(built.layer.getObjectByName('civita-garden-groundcover'),undefined,'no opaque replacement terrain or fake terrace');
-assert.equal(built.counts.crownLobes,6);assert.equal(built.counts.groundcoverSpacingM,.32);assert.equal(built.counts.groundcoverM2,0);assert.equal(built.layer.userData.groundcoverPolicy,'retain-source-terrain');
+assert.equal(built.counts.mediumHeightPlants,accents.length);assert.equal(built.layer.userData.canopyHeightInterpretive,true);assert.equal(built.counts.crownLobes,6);assert.equal(built.counts.groundcoverSpacingM,.32);assert.equal(built.counts.groundcoverM2,0);assert.equal(built.layer.userData.groundcoverPolicy,'retain-source-terrain');
 // Compare plant supports to the real indexed mesh triangles, independently of
 // the height sampler used for placement. Keep the exact inner/outer cutout and
 // overlap; filter only distant triangle indices to make the probe inexpensive.
