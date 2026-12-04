@@ -348,3 +348,37 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  assert.equal(homed.homeLayer.getObjectByName('civita-roof-construction'),undefined);
  console.log('CIVITA-ROOF-CONSTRUCTION-OK',JSON.stringify({volumes:study.volumeCount,edgeSegments:study.edges.length,edgeM,tiles,ventedStacks:study.vents.length,vertices:mesh.geometry.attributes.position.count}));
 }
+
+// MAYOR-172: actual surveyed candidates plus conservative full-leaf admission.
+{
+ const {planVescovileClimbers,VESCOVILE_COURTYARD_STUDY}=await import('../web/civita-buildings.js');
+ const candidates=data.volumes.filter(v=>VESCOVILE_COURTYARD_STUDY.volumeIds.includes(v.id));
+ assert.equal(candidates.length,2);
+ const clear=routeClearanceIndex(realWalks), noSolid=()=>false;
+ let total=0;
+ for(const v of candidates){
+  const openings=planOpenings(v,heightAt),items=planVescovileClimbers(v,openings,renderedSurface,noSolid,clear);
+  assert.deepEqual(items,planVescovileClimbers(v,openings,renderedSurface,noSolid,clear));
+  assert.deepEqual(planVescovileClimbers(v,openings,renderedSurface),[]);
+  assert.deepEqual(planVescovileClimbers(v,openings,()=>NaN,noSolid,clear),[]);
+  assert.deepEqual(planVescovileClimbers(v,openings,renderedSurface,()=>true,clear),[]);
+  for(const i of items){assert.equal(i.volumeId,v.id);assert.equal(v.walls[i.edge][2],null);assert.ok([i.x,i.y,i.z,...i.scale].every(Number.isFinite));assert.ok(i.y+i.scale[1]<=v.eave_y-.5);assert.ok(clear(i.x,i.z,.55));}
+  total+=items.length;
+ }
+ const f={id:candidates[0].id,ring:[[0,0],[10,0],[10,5],[0,5]],walls:[[0,-1,null],[1,0,4],[0,1,4],[-1,0,4]],base_y:0,eave_y:4};
+ const flat=()=>0, allow=()=>true, deny=()=>false;
+ const base=planVescovileClimbers(f,[],flat,deny,allow);
+ assert.equal(base.length,180);
+ const win={x:2.7,z:0,y:0,yaw:Math.PI,w:1,h:2.2};
+ assert.ok(planVescovileClimbers(f,[win],flat,deny,allow).length<base.length);
+ assert.deepEqual(planVescovileClimbers(f,[],(x,z)=>z<-.1?5:0,deny,allow),[]);
+ assert.deepEqual(planVescovileClimbers(f,[],flat,(x,y,z)=>z<-.12,allow),[]);
+ assert.deepEqual(planVescovileClimbers(f,[],flat,deny,(x,z)=>z>=-.12),[]);
+ assert.deepEqual(planVescovileClimbers({...f,id:'home'},[],flat,deny,allow),[]);
+ assert.ok(total>0,'palace study must be visible on admitted survey walls');
+ const mesh=model.layer.getObjectByName('civita-vescovile-climbers');
+ assert.ok(mesh&&mesh.count>0&&mesh.userData.interpretive);
+ assert.equal(mesh.count,mesh.userData.leafCount);
+ assert.equal(homed.homeLayer.getObjectByName('civita-vescovile-climbers'),undefined);
+ console.log('CIVITA-VESCOVILE-STUDY-OK',JSON.stringify({candidateVolumes:candidates.length,rendered:mesh.userData}));
+}

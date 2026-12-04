@@ -914,13 +914,48 @@ function addRoofDetail(roofs,trim,v,roof,extras,construction=null){
 
 function nearSegment(x,z,a,b){const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);}
 
+// MAYOR-171: site-specific planting study, not surveyed plant locations.
+export const VESCOVILE_COURTYARD_STUDY=Object.freeze({volumeIds:['VT334_0000036770-284','VT334_0000036770-285'],source:'https://www.cortedellamaesta.com/la-corte-in-civita/',interpretive:true});
+export function planVescovileClimbers(v,openings,surfaceHeightAt,occluded=()=>false,walkClear=null){
+ if(!VESCOVILE_COURTYARD_STUDY.volumeIds.includes(v.id)||typeof walkClear!=='function')return [];
+ const items=[];
+ for(let edge=0;edge<v.ring.length;edge++){
+  const a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length],[ox,oz,cover]=v.walls[edge];
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(cover!=null||len<4)continue;
+  const tx=(b[0]-a[0])/len,tz=(b[1]-a[1])/len,yaw=Math.atan2(ox,oz);
+  for(const u of [.27,.73]){
+   const rootX=a[0]+tx*len*u+ox*.09,rootZ=a[1]+tz*len*u+oz*.09,ground=surfaceHeightAt(rootX,rootZ);
+   if(!Number.isFinite(ground)||Math.abs(ground-v.base_y)>2.5||!walkClear(rootX,rootZ,.75))continue;
+   for(let row=0;row<18;row++){
+    const y=ground+.18+row*.17;
+    const center=len*u+Math.sin(row*.53+edge)*.22,span=.12+.44*Math.sin((row+1)*Math.PI/19);
+    for(let k=-2;k<=2;k++){
+     const d=center+k*span/2,s=.11+.025*Math.cos(row*2.3+k*1.7+edge);
+     if(d-s<.35||d+s>len-.35||y+s*.8>v.eave_y-.5)continue;
+     const x=a[0]+tx*d+ox*.095,z=a[1]+tz*d+oz*.095;
+     if(openings.some(o=>Math.cos(o.yaw-yaw)>.99&&Math.abs((o.x-a[0])*tz-(o.z-a[1])*tx)<.05&&Math.abs((o.x-a[0])*tx+(o.z-a[1])*tz-d)<(o.w??DOOR_W)/2+.55+s&&y+s*.8>o.y-.38&&y-s*.8<o.y+(o.h??DOOR_H)+.38))continue;
+     let safe=true;
+     for(const t of [-s,0,s])for(const n of [-.045,.045]){
+      const px=x+tx*t+ox*n,pz=z+tz*t+oz*n,g=surfaceHeightAt(px,pz);
+      if(!Number.isFinite(g)||y-s*.8-g<.03||!walkClear(px,pz,.65)){safe=false;break;}
+      for(const h of [-s*.8,0,s*.8])if(occluded(px,y+h,pz)){safe=false;break;}
+     }
+     if(!safe||occluded(x,y,z))continue;
+     items.push({x,y,z,yaw,scale:[s,s*.8,.045],color:[0x53683d,0x697d42,0x3d5531][(row+k+edge+3)%3],edge,volumeId:v.id});
+    }
+   }
+  }
+ }
+ return items;
+}
+
 export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=null,passages=[],surfaceHeightAt=heightAt,walkClear=null}={}){
  const layer=new THREE.Group();layer.name='civita-measured-buildings';
  // With a surveyed home the town stays whole: that one volume is built separately so the cutaway can lift it off.
  const volumes=data.volumes.filter(v=>home?v.id!==home.volumeId:!overlapsSite(v,site));
  const homeVolume=home?data.volumes.find(v=>v.id===home.volumeId):null;
  const walls=new Batch(),roofs=new Batch(),trim=new Batch(),reveals=new Batch(),batter=new Batch(),batterRecords=[],openings=[],extras={chimneys:[],caps:[],pipes:[]};
- const masonryRecords=[],construction={batch:new Batch(),records:[],ventRecords:[]};extras.ventPosts=[];
+ const climbers=[],masonryRecords=[],construction={batch:new Batch(),records:[],ventRecords:[]};extras.ventPosts=[];
  const facadeCounts={volumes:0,windows:0,doors:0},streetRows={volumes:0,aligned:0,added:0,interpretive:true};
  const support={volumes:0,lowered:0,samples:0,missing:0,maxLowering:0,missingCentre:0,incompleteVolumes:[]};
  const supportVolume=v=>{
@@ -966,6 +1001,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
    batter.tint=walls.tint;addPriestBatter(batter,segments);
    batterRecords.push(...segments.map(({at,...record})=>record));
   }
+  if(village)climbers.push(...planVescovileClimbers(v,volumeOpenings,surfaceHeightAt,occluded,walkClear));
   const plans=village?planFacadeRecesses(v,roof,volumeOpenings,.22,occluded):[];
   if(plans.length){facadeCounts.volumes++;for(const p of plans)facadeCounts[p.opening.kind==='window'?'windows':'doors']++;}
   const styleForEdge=edge=>masonryStyleForEdge(v,edge);
@@ -1097,6 +1133,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  return {windows,doors};
  };
  const {windows,doors}=dress(layer,openings,extras,trim);
+ if(climbers.length){const mesh=instanced(THREE,new THREE.IcosahedronGeometry(1,0),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),climbers,'civita-vescovile-climbers');mesh.userData={...VESCOVILE_COURTYARD_STUDY,volumeCount:new Set(climbers.map(i=>i.volumeId)).size,leafCount:climbers.length};layer.add(mesh);}
  const palaceVolume=volumes.find(v=>v.id===ALEMANNI_FACADE_REFERENCE.volumeId);
  const palace=palaceVolume?planAlemanniFacade(palaceVolume,heightAt):null;
  if(palace){
