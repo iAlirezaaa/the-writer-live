@@ -627,12 +627,56 @@ function buildOpenGate(THREE,layer,heightAt,passage,wallMap=null){
  const frame=new THREE.Mesh(new THREE.ExtrudeGeometry(trim,{depth:.22,bevelEnabled:false}),stone);
  frame.name='gate-ogival-frame';frame.position.z=D/2-.04;frame.castShadow=frame.receiveShadow=true;g.add(frame);
  g.userData.archProfile='ogival-interpretive';
- for(const ax2 of [-1.5,0,1.5])arch(THREE,g,stone,dark,.8,1.6,ax2,H-2.5,D/2);
- for(const sx of [-1.15,1.15]){
-  box(THREE,g,stone,.95,.55,.5,sx,6.8,D/2+.2);
-  const head=new THREE.Mesh(new THREE.SphereGeometry(.26,10,8),stone);head.position.set(sx,7.2,D/2+.4);g.add(head);
+ // MAYOR-188: original interpretive facade study after Sailko 2020 and
+ // Italia.it Porta di Santa Maria. No source image/scan is embedded.
+ // Three blind arcade studies remain surface insets, not surveyed apertures.
+ const face=D/2,arcade=new THREE.Group();arcade.name='gate-upper-arcade-study';g.add(arcade);
+ const warm=new THREE.MeshStandardMaterial({color:0x9b805e,roughness:.97});
+ for(const x of [-1.48,0,1.48]){
+  const shape=new THREE.Shape(),r=.66,y=1.10;
+  shape.moveTo(-r,0);shape.lineTo(-r,y);shape.absarc(0,y,r,Math.PI,0,true);shape.lineTo(r,0);shape.closePath();
+  const inset=new THREE.Mesh(new THREE.ShapeGeometry(shape),dark);inset.position.set(x,H-2.33,face+.018);inset.name='gate-arcade-inset';arcade.add(inset);
  }
- box(THREE,g,roof,W+.5,.28,D+.5,0,H+.14,0);
+ for(const x of [-2.28,-.74,.74,2.28]){
+  const column=box(THREE,arcade,warm,.15,1.12,.17,x,H-1.77,face+.075);column.name='gate-arcade-pier';
+  box(THREE,arcade,warm,.24,.12,.22,x,H-1.19,face+.075);
+ }
+ box(THREE,arcade,stone,4.72,.12,.22,0,H-2.36,face+.07);
+ // Rectangular central shutter and stone sill visible in the real facade.
+ const win=new THREE.Group();win.name='gate-central-window-study';win.position.set(0,H-4.1,face);g.add(win);
+ const timber=new THREE.MeshStandardMaterial({color:0x554234,roughness:.95});
+ box(THREE,win,dark,1.03,1.28,.045,0,0,.04);
+ box(THREE,win,timber,.78,1.02,.035,0,0,.07);
+ for(const x of [-.54,.54])box(THREE,win,stone,.18,1.44,.13,x,0,.06);
+ for(const y of [-.65,.65])box(THREE,win,stone,1.25,.16,.15,0,y,.07);
+ box(THREE,win,stone,1.36,.11,.27,0,-.75,.10);
+ // Pair of shallow, mirrored animal relief studies on basalt tablets.
+ // Deliberately stylised geometry, not a reconstruction of the carving.
+ const basalt=new THREE.MeshStandardMaterial({color:0x64645d,roughness:1});
+ const relief=new THREE.MeshStandardMaterial({color:0x77776e,roughness:1});
+ for(const side of [-1,1]){
+  const panel=new THREE.Group();panel.name='gate-lion-relief-study';panel.position.set(side*(w+.68),crown-.35,face+.07);panel.scale.x=side;g.add(panel);
+  box(THREE,panel,basalt,.92,.78,.14,0,0,0);
+  const oval=(x,y,z,sx,sy,sz)=>{
+   const m=new THREE.Mesh(new THREE.SphereGeometry(1,10,7),relief);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=m.receiveShadow=true;panel.add(m);return m;
+  };
+  oval(-.06,.04,.10,.32,.17,.10);oval(-.29,.06,.105,.13,.19,.10);
+  oval(.25,.13,.12,.15,.17,.12);oval(.32,.06,.14,.11,.075,.08);
+  oval(.17,-.12,.12,.21,.06,.075).rotation.z=-.25;
+  oval(-.19,-.13,.12,.17,.065,.075).rotation.z=.25;
+  oval(.31,-.22,.13,.085,.085,.07);
+  const tail=new THREE.CatmullRomCurve3([new THREE.Vector3(-.31,.10,.12),new THREE.Vector3(-.39,.23,.12),new THREE.Vector3(-.25,.30,.11),new THREE.Vector3(-.08,.22,.10)]);
+  panel.add(new THREE.Mesh(new THREE.TubeGeometry(tail,10,.025,5,false),relief));
+ }
+ // Stepped eave with a repeat of individual terracotta caps, without
+ // changing surveyed roof mass or passage footprint.
+ const eave=new THREE.Group();eave.name='gate-terracotta-eave-study';g.add(eave);
+ box(THREE,eave,warm,W+.30,.13,D+.23,0,H+.06,0);
+ box(THREE,eave,roof,W+.50,.17,D+.45,0,H+.21,0);
+ for(let i=0;i<24;i++){
+  const tile=new THREE.Mesh(new THREE.CylinderGeometry(.085,.085,.34,8,1,false,0,Math.PI),roof);
+  tile.rotation.x=Math.PI/2;tile.position.set(-W/2+(i+.5)*W/24,H+.30,face+.13);tile.name='gate-eave-tile';eave.add(tile);
+ }
  return true;
 }
 
