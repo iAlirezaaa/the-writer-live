@@ -195,18 +195,30 @@ export function fixtureGroundSpan(surfaceHeightAt,x,z,r,visibleHeight){
 }
 // Keep the door-derived top and plan; only extend the support downward.
 // Missing coverage and buried treads are explicitly not walkability evidence.
-export function stoopGroundSupport(surfaceHeightAt,{x,z,y,yaw=0,sx,sy,sz}){
+// The narrow flight uses the union of its dense fit grid and the legacy support grid.
+// Include quarter-width samples rather than assuming the 10-division grid contains them.
+export function stoopSampleOffsets(dense=false){
+ const out=[];
+ for(let i=0;i<=4;i++)for(let j=0;j<=2;j++)out.push([i/4-.5,j/2-.5]);
+ if(dense)for(let i=0;i<=10;i++)for(let j=0;j<=6;j++){
+  if(i%5===0&&j%3===0)continue;
+  out.push([i/10-.5,j/6-.5]);
+ }
+ return out;
+}
+export function stoopGroundSupport(surfaceHeightAt,{x,z,y,yaw=0,sx,sy,sz},dense=false){
  const top=y+sy/2,originalBottom=y-sy/2,c=Math.cos(yaw),s=Math.sin(yaw);
  const samples=[];
- for(let i=0;i<=4;i++)for(let j=0;j<=2;j++){
-  const dx=sx*(i/4-.5),dz=sz*(j/2-.5);
+ const offsets=stoopSampleOffsets(dense);
+ for(const [u,v] of offsets){
+  const dx=sx*u,dz=sz*v;
   const ground=surfaceHeightAt(x+c*dx+s*dz,z-s*dx+c*dz);
   if(Number.isFinite(ground))samples.push(ground);
  }
  const bottom=samples.length?Math.min(originalBottom,Math.min(...samples)-.025):originalBottom;
- return {y:(top+bottom)/2,sy:top-bottom,top,bottom,covered:samples.length===15,
+ return {y:(top+bottom)/2,sy:top-bottom,top,bottom,covered:samples.length===offsets.length,
   validSamples:samples.length,maxGround:samples.length?Math.max(...samples):null,buried:samples.some(g=>g>top+1e-8),
-   interference:samples.length!==15?'incomplete':samples.every(g=>g>top+1e-8)?'fully-buried':samples.some(g=>g>top+1e-8)?'partial':'clear'};
+   interference:samples.length!==offsets.length?'incomplete':samples.every(g=>g>top+1e-8)?'fully-buried':samples.some(g=>g>top+1e-8)?'partial':'clear'};
 }
 // Raise only feasible complete groups; never move the door, DEM or reservations.
 export function planStoopGrades(surfaceHeightAt,doorY,treads){
@@ -234,11 +246,12 @@ export function planNarrowStoop(surfaceHeightAt,door,treads,blocked=()=>false){
   const rows=[];let valid=true;
   for(const t of narrow){
    const hs=[];
-   for(let i=0;i<=10;i++)for(let j=0;j<=6;j++){
-    const dx=width*(i/10-.5),dz=t.sz*(j/6-.5),x=t.x+c*dx+s*dz,z=t.z-s*dx+c*dz,h=surfaceHeightAt(x,z);
+   const offsets=stoopSampleOffsets(true);
+   for(const [u,v] of offsets){
+    const dx=width*u,dz=t.sz*v,x=t.x+c*dx+s*dz,z=t.z-s*dx+c*dz,h=surfaceHeightAt(x,z);
     if(!Number.isFinite(h)||blocked(x,z)){valid=false;break;}hs.push(h);
    }
-   if(!valid||hs.length!==77)break;
+   if(!valid||hs.length!==offsets.length)break;
    rows.push({lo:Math.max(t.y+t.sy/2,Math.max(...hs)+.012),hi:threshold,min:Math.min(...hs),max:Math.max(...hs)});
   }
   if(!valid||rows.length!==narrow.length)continue;
@@ -255,7 +268,7 @@ export function planNarrowStoop(surfaceHeightAt,door,treads,blocked=()=>false){
    const r=rows[i],t=narrow[i],top=Math.max(r.lo,previous-.19);
    if(top>Math.min(r.hi,previous)+1e-9){valid=false;break;}
    const bottom=Math.min(r.min-.025,top-.14);
-   fitted.push({...t,y:(top+bottom)/2,sy:top-bottom,top,bottom,covered:true,validSamples:77,maxGround:r.max,buried:false,interference:'clear'});
+   fitted.push({...t,y:(top+bottom)/2,sy:top-bottom,top,bottom,covered:true,validSamples:stoopSampleOffsets(true).length,maxGround:r.max,buried:false,interference:'clear'});
    previous=top;
   }
   if(valid&&fitted.length===narrow.length&&edge.every(h=>previous-h>=.012-1e-9&&previous-h<=.19+1e-9))

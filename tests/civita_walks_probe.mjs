@@ -184,6 +184,10 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
  assert.equal(a.buried,false);
  assert.equal(stoopGroundSupport(()=>2,tread).buried,true);
  assert.equal(stoopGroundSupport(()=>NaN,tread).covered,false);
+ // A quarter-width low point is missed by the 10-division-only grid;
+ // the union must retain it alongside the denser samples.
+ const quarter=stoopGroundSupport((x,z)=>Math.abs(z-.5)<1e-7&&Math.abs(x)<1e-7?-.8:0,tread,true);
+ assert.equal(quarter.validSamples,83);assert.ok(Math.abs(quarter.bottom+.825)<1e-9);
  const mesh=installed.layer.getObjectByName('civita-door-stoops'),matrix=new THREE.Matrix4();
  const pos=new THREE.Vector3(),rot=new THREE.Quaternion(),scale=new THREE.Vector3();
  assert.equal(mesh.count,installed.counts.stoops*3);
@@ -192,8 +196,16 @@ console.log('CIVITA-EAVE-INSTALLED-OK',JSON.stringify(installed.terraces.map(t=>
   mesh.getMatrixAt(i,matrix);matrix.decompose(pos,rot,scale);
   const yaw=new THREE.Euler().setFromQuaternion(rot,'YXZ').y;
   const top=pos.y+scale.y/2;
-  const expected=stoopGroundSupport(surfaceHeightAt,{x:pos.x,z:pos.z,y:top-.07,yaw,sx:scale.x,sy:.14,sz:scale.z});
+  const profile=installed.layer.userData.stoopGradeProfiles[Math.floor(i/3)];
+  const dense=Boolean(profile?.installedNarrow);
+  const expected=stoopGroundSupport(surfaceHeightAt,{x:pos.x,z:pos.z,y:top-.07,yaw,sx:scale.x,sy:.14,sz:scale.z},dense);
   assert.ok(Math.abs(pos.y-scale.y/2-expected.bottom)<2e-4,'actual instance reaches sampled rendered terrain');
+  if(dense){
+   assert.equal(expected.validSamples,83);
+   assert.ok(expected.covered&&!expected.buried&&expected.maxGround<=top-.0115);
+   assert.ok(Math.abs(top-profile.installedNarrow.tops[i%3])<2e-4);
+   assert.ok(Math.abs(scale.x-profile.installedNarrow.width)<2e-4);
+  }
   if(expected.covered)covered++;else missing++;
   if(expected.buried)buried++;
  }
