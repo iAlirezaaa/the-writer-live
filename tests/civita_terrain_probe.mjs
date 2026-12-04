@@ -61,6 +61,7 @@ assert.ok(!shader.fragmentShader.includes('vCivitaPos.x+vCivitaPos.z'));
 assert.ok(shader.fragmentShader.includes('float mineral=')&&shader.fragmentShader.includes('vec3 cobble='));
 assert.ok(shader.vertexShader.includes('vCivitaNormal=normalize'));
 assert.equal(cliff.transparent,false);
+assert.ok(shader.fragmentShader.includes('float cliffFace=')&&shader.fragmentShader.includes('float fineFace=')&&shader.fragmentShader.includes('float dyR='),'multi-scale world-space cliff study');
 console.log('CIVITA-CLIFF-MATERIAL-INJECTION-OK');
 
 // MAYOR-157: run the actual emergency mesh builder with licensed survey input.
