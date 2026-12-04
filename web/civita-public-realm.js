@@ -28,6 +28,50 @@ export function realmPavingSolidIndex(volumes,passages=[]){
   return !c.soffit.some(r=>inside(x,z,r))||c.pieces.some(r=>inside(x,z,r));
  });
 }
+// MAYOR-179: additional surface ONLY around source-mapped unnamed service,
+// pedestrian and residential lanes. Existing route cells are the seeds;
+// no free-space flood fill, no inferred named venue, no terrain/route change.
+export function planLocalLaneCoverage(data,walks,heightAt,baseCells,reservedKeys=new Set()){
+ const [dx,dz]=walks?.osm_offset||[0,0],key=(x,z)=>x+','+z;
+ const sources=[];
+ for(const p of data.paths||[]){
+  if(p.name||!['service','pedestrian','footway','residential'].includes(p.kind))continue;
+  for(let i=1;i<p.points.length;i++){
+   const a=p.points[i-1],b=p.points[i];if(![a[0],a[1],b[0],b[1]].every(Number.isFinite))continue;
+   sources.push({id:p.id,a:[a[0]+dx,a[1]+dz],b:[b[0]+dx,b[1]+dz]});
+  }
+ }
+ // Nearby walls and scarps are a hard exclusion, not an invitation to bridge them.
+ const barriers=[];
+ for(const line of [...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[])]){
+  for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i];
+   if(![a[0],a[1],b[0],b[1]].every(Number.isFinite))continue;
+   if(Math.max(a[0],b[0])<AREA[0]-2||Math.min(a[0],b[0])>AREA[2]+2||Math.max(a[1],b[1])<AREA[1]-2||Math.min(a[1],b[1])>AREA[3]+2)continue;
+   barriers.push({a,b});
+  }
+ }
+ const solid=realmSolidIndex(data.volumes||[]),seen=new Set(baseCells.map(q=>key(q.x,q.z))),out=[];
+ let frontier=baseCells.filter(q=>q.kind==='lane'&&!q.gatePassage&&!q.extensionSourceId);
+ // Two bounded half-metre rings; cannot extend the original lane by over 1m.
+ for(let ring=1;ring<=2;ring++){
+  const next=[];
+  for(const q of frontier)for(const [ox,oz] of [[-.5,0],[.5,0],[0,-.5],[0,.5]]){
+   const x=q.x+ox,z=q.z+oz,k=key(x,z);if(seen.has(k)||reservedKeys.has(k)||!inArea(x+CELL/2,z+CELL/2))continue;
+   const source=sources.find(s=>dist(x+CELL/2,z+CELL/2,s.a,s.b)<=1.65);
+   if(!source)continue;
+   const probes=[];for(const u of [0,.5,1])for(const v of [0,.5,1])probes.push([x+u*CELL,z+v*CELL]);
+   if(probes.some(p=>solid(...p)))continue;
+   // The cell centre plus half-diagonal and 0.15m clearance excludes even
+   // a thin wall crossing a cell between the terrain probes.
+   if(barriers.some(s=>dist(x+CELL/2,z+CELL/2,s.a,s.b)<.51))continue;
+   const h=probes.map(p=>heightAt(...p));if(h.some(y=>!Number.isFinite(y))||Math.max(...h)-Math.min(...h)>.25)continue;
+   const item={x,z,kind:'lane',finish:'stone',heights:h.map(y=>y+LIFT),localLaneSourceId:source.id,localLaneRing:ring};
+   seen.add(k);next.push(item);out.push(item);
+  }
+  frontier=next;
+ }
+ return out;
+}
 export function planPublicPaving(data,walks,heightAt){
  const cells=new Map(),gravelCells=new Set(),solid=realmPavingSolidIndex(data.volumes,walks?.passages),originalSolid=realmSolidIndex(data.volumes),key=(i,j)=>i+','+j;
  const add=(i,j,kind)=>{const x=(i+.5)*CELL,z=(j+.5)*CELL;if(!inArea(x,z))return;const k=key(i,j);if(!cells.has(k)||kind==='square')cells.set(k,kind);};
@@ -82,7 +126,10 @@ export function planPublicPaving(data,walks,heightAt){
   }
  }
  output.push(...extension);
- return {cells:output,rejected,squareSources,sourceSegments:unique.size,streetExtensionCells:extension.length,streetExtensionSources:[...new Set(extension.map(q=>q.extensionSourceId))].sort(),gatePassageCells:output.filter(q=>q.gatePassage).length,cellSize:CELL,lift:LIFT,interpretive:true};
+ const reserved=new Set([...cells.keys()].map(k=>k.split(',').map(n=>Number(n)*CELL).join(',')));
+ const localLanes=planLocalLaneCoverage(data,walks,heightAt,output,reserved);
+ output.push(...localLanes);
+ return {cells:output,rejected,squareSources,localLaneCells:localLanes.length,localLaneSources:[...new Set(localLanes.map(q=>q.localLaneSourceId))].sort(),sourceSegments:unique.size,streetExtensionCells:extension.length,streetExtensionSources:[...new Set(extension.map(q=>q.extensionSourceId))].sort(),gatePassageCells:output.filter(q=>q.gatePassage).length,cellSize:CELL,lift:LIFT,interpretive:true};
 }
 export function planVenuePlaques(data,doors,windows,walks,heightAt){
  const solid=realmSolidIndex(data.volumes),used=new Set(),out=[],[dx,dz]=walks?.osm_offset||[0,0];
@@ -254,5 +301,5 @@ export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[
   for(const side of [-1,1]){const face=new THREE.Mesh(new THREE.PlaneGeometry(.57,.39),mat);face.rotation.y=side*Math.PI/2;face.position.set(side*.033,-.02,.44);g.add(face);}
   layer.add(g);
  }
- parent.add(layer);return {layer,counts:{venueBladeSigns:bladeSigns.length,pavingCells:plan.cells.length,pavingM2:plan.cells.length*CELL*CELL,squareSources:plan.squareSources,gatePassageCells:plan.gatePassageCells,gatePassageM2:plan.gatePassageCells*CELL*CELL,sanDonatoGravelCells:plan.cells.filter(q=>q.finish==='san-donato-gravel').length,venuePlaques:plaques.length,streetExtensionCells:plan.streetExtensionCells,streetExtensionM2:plan.streetExtensionCells*CELL*CELL,streetExtensionSources:plan.streetExtensionSources,rejectedPavingCells:plan.rejected},plan,plaques,bladeSigns};
+ parent.add(layer);return {layer,counts:{venueBladeSigns:bladeSigns.length,pavingCells:plan.cells.length,pavingM2:plan.cells.length*CELL*CELL,squareSources:plan.squareSources,gatePassageCells:plan.gatePassageCells,gatePassageM2:plan.gatePassageCells*CELL*CELL,sanDonatoGravelCells:plan.cells.filter(q=>q.finish==='san-donato-gravel').length,venuePlaques:plaques.length,streetExtensionCells:plan.streetExtensionCells,streetExtensionM2:plan.streetExtensionCells*CELL*CELL,streetExtensionSources:plan.streetExtensionSources,localLaneCells:plan.localLaneCells,localLaneM2:plan.localLaneCells*CELL*CELL,localLaneSources:plan.localLaneSources,rejectedPavingCells:plan.rejected},plan,plaques,bladeSigns};
 }
