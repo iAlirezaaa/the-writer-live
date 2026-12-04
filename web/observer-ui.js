@@ -32,6 +32,8 @@ const VIEW_CONTEXT=Object.freeze({
   cars:{panel:"p-town",title:"رفت‌وآمد شهر"},
   piazza:{panel:"p-town",title:"میدان سان دوناتو"},
   palazzo:{panel:"p-town",title:"کاخ آلمانی"},
+  north:{panel:"p-town",title:"شمال شهر"},
+  vescovile:{panel:"p-town",title:"محدودهٔ کاخ اسقفی"},
   gate:{panel:"p-town",title:"دروازهٔ شهر"},
   bridge:{panel:"p-town",title:"پل"},
   cliffs:{panel:"p-town",title:"صخره‌ها و دره"},
@@ -48,7 +50,7 @@ const VIEW_CONTEXT=Object.freeze({
   library:{panel:"p-books",title:"کتابخانه"}
 });
 const SCENE_GROUPS=[
-  {name:"شهر",ids:["town","civita","piazza","palazzo","gate","bridge","cliffs","east"]},
+  {name:"شهر",ids:["town","civita","piazza","palazzo","north","vescovile","gate","bridge","cliffs","east"]},
   {name:"خانهٔ نویسنده",ids:["home","building","groundfloor","overview","desk","library","window","follow"]},
   {name:"جاهای دیگر",ids:["publisher","bookstore"]}
 ];
@@ -76,8 +78,9 @@ export function initObserverUI({selectTab,setView,onShowPanel,onOpenSheet,getSce
   const allIds=PANEL_GROUPS.flatMap(group=>group.ids);
   if(allIds.length!==tabs.length||new Set(allIds).size!==tabs.length||!tabs.every(tab=>allIds.includes(tab.dataset.panel)))
     throw new Error("Navigation must keep every panel");
-  if(SCENE_GROUPS.flatMap(group=>group.ids).length!==originalViews.length)
-    throw new Error("Place list must keep every view");
+  const groupedViews=SCENE_GROUPS.flatMap(group=>group.ids),actualViews=originalViews.map(b=>b.dataset.view);
+  if(groupedViews.length!==actualViews.length||new Set(groupedViews).size!==groupedViews.length||new Set(actualViews).size!==actualViews.length||!actualViews.every(id=>groupedViews.includes(id)&&Object.hasOwn(VIEW_CONTEXT,id)))
+    throw new Error("Place list must keep every view: expected "+groupedViews.join(",")+"; actual "+actualViews.join(","));
   const tabById=new Map(tabs.map(b=>[b.dataset.panel,b]));
   const sceneById=new Map(originalViews.map(b=>[b.dataset.view,b]));
   const sheet=$("side");
