@@ -1000,6 +1000,57 @@ export function planNorthArticulation(v,roof,openings,surfaceHeightAt,occluded=(
  return result;
 }
 
+// MAYOR-190: Western source-volume frontage study. Surveyed shell/edge only;
+// course positions, block sizes and finish are interpretive, not parcel-level evidence.
+export const WEST_FRONTAGE_PROFILES=Object.freeze({"VT334_0000036753-258":{"edges":[0,2],"levels":[0.42,0.76],"quoin":0.32},"VT334_0000036754-259":{"edges":[1,3],"levels":[0.65],"quoin":0.24},"VT334_0000036755-261":{"edges":[0,1,3],"levels":[0.44,0.77],"quoin":0.38},"VT334_0000036757-264":{"edges":[1,2,4],"levels":[0.63],"quoin":0.28},"VT334_0000036757-265":{"edges":[2,4],"levels":[0.36,0.69],"quoin":0.4},"VT334_0000036757-266":{"edges":[0,2],"levels":[0.37,0.68],"quoin":0.24},"VT334_0000036757-267":{"edges":[0,5],"levels":[0.47,0.78],"quoin":0.36},"VT334_0000036757-268":{"edges":[0,1,7],"levels":[0.42,0.74],"quoin":0.4},"VT334_0000036758-269":{"edges":[0,6,7],"levels":[0.68],"quoin":0.34},"VT334_0000036771-286":{"edges":[0,2,3],"levels":[0.63],"quoin":0.24},"VT334_0000036771-287":{"edges":[1,9],"levels":[0.42,0.72],"quoin":0.31},"VT334_0000036771-288":{"edges":[3,4],"levels":[0.65],"quoin":0.28},"VT334_0000036777-303":{"edges":[0,1,2,3],"levels":[0.43,0.76],"quoin":0.32},"VT334_0000036777-304":{"edges":[0,2],"levels":[0.68],"quoin":0.22}});
+export function planWesternFrontage(v,roof,openings,surfaceHeightAt,occluded=()=>false){
+ const profile=WEST_FRONTAGE_PROFILES[v.id];if(!profile)return [];
+ const records=[];
+ for(const edge of profile.edges){
+  const a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length],wall=v.walls[edge];
+  if(!a||!b||!wall||wall[2]!=null)continue;
+  const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz),n=Math.hypot(wall[0],wall[1]);
+  if(len<4||n<.5)continue;
+  const tx=dx/len,tz=dz/len,ox=wall[0]/n,oz=wall[1]/n;
+  const aperture=openings.filter(o=>Math.abs((o.x-a[0])*ox+(o.z-a[1])*oz)<.06&&Math.sin(o.yaw)*ox+Math.cos(o.yaw)*oz>.98).map(o=>{
+   const t=(o.x-a[0])*tx+(o.z-a[1])*tz,half=(o.w??DOOR_W)/2+(o.frameWidth??.28)+.16;
+   return {l:t-half,r:t+half,b:o.y-.38,t:o.y+(o.h??DOOR_H)+(o.frameLintel??.30)+.16};
+  });
+  const admit=(kind,l,r,y,h,depth)=>{
+   if(r-l<.20||l<.08||r>len-.08||aperture.some(o=>r>o.l&&l<o.r&&y+h/2>o.b&&y-h/2<o.t))return;
+   const steps=Math.max(2,Math.ceil((r-l)/.24));
+   for(let i=0;i<=steps;i++){
+    const t=l+(r-l)*i/steps,x=a[0]+tx*t,z=a[1]+tz*t;
+    if(y+h/2>roofHeightAt(roof,v.eave_y,x,z)-.28)return;
+    for(const d of [.012,depth+.015]){
+     const X=x+ox*d,Z=z+oz*d,g=surfaceHeightAt(X,Z);
+     if(!Number.isFinite(g)||y-h/2<g+2.65)return;
+     if([y-h/2,y,y+h/2].some(Y=>occluded(X,Y,Z)))return;
+    }
+   }
+   const t=(l+r)/2;
+   records.push({volumeId:v.id,edge,kind,l,r,x:a[0]+tx*t+ox*depth/2,y,z:a[1]+tz*t+oz*depth/2,yaw:Math.atan2(ox,oz),scale:[r-l,h,depth],color:kind==='belt'?0xb6a285:0x9e896e});
+  };
+  for(const f of profile.levels){
+   const y=v.base_y+v.height_m*f,h=.24;
+   let from=.12;
+   for(const o of aperture.filter(o=>y+h/2>o.b&&y-h/2<o.t).sort((a,b)=>a.l-b.l)){
+    if(o.l>from)admit('belt',from,Math.min(o.l,len-.12),y,h,.12);
+    from=Math.max(from,o.r);
+   }
+   if(from<len-.12)admit('belt',from,len-.12,y,h,.12);
+  }
+  // Alternate corner stones, keeping a gap around every installed belt and opening.
+  for(const side of [0,1])for(let row=0;row<20;row++){
+   const y=v.base_y+3.08+row*.43;if(y>v.eave_y-.48)break;
+   const w=profile.quoin*(row%2?1:1.55),l=side?len-.10-w:.10,r=l+w;
+   if(records.some(q=>q.edge===edge&&q.kind==='belt'&&q.r>l&&q.l<r&&Math.abs(q.y-y)<(q.scale[1]+.31)/2+.035))continue;
+   admit('quoin',l,r,y,.31,.105);
+  }
+ }
+ return records;
+}
+
 export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=null,passages=[],surfaceHeightAt=heightAt,walkClear=null}={}){
  const layer=new THREE.Group();layer.name='civita-measured-buildings';
  // With a surveyed home the town stays whole: that one volume is built separately so the cutaway can lift it off.
@@ -1008,6 +1059,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const walls=new Batch(),roofs=new Batch(),trim=new Batch(),reveals=new Batch(),batter=new Batch(),batterRecords=[],openings=[],extras={chimneys:[],caps:[],pipes:[]};
  const climbers=[],masonryRecords=[],construction={batch:new Batch(),records:[],ventRecords:[]};extras.ventPosts=[];
  const northArticulation=[],centralArticulation=[];
+ const westernFrontage=[];
  const facadeCounts={volumes:0,windows:0,doors:0},streetRows={volumes:0,aligned:0,added:0,interpretive:true};
  const support={volumes:0,lowered:0,samples:0,missing:0,maxLowering:0,missingCentre:0,incompleteVolumes:[]};
  const supportVolume=v=>{
@@ -1058,6 +1110,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   if(plans.length){facadeCounts.volumes++;for(const p of plans)facadeCounts[p.opening.kind==='window'?'windows':'doors']++;}
   northArticulation.push(...planNorthArticulation(v,roof,volumeOpenings,surfaceHeightAt,occluded));
   centralArticulation.push(...planNorthArticulation(v,roof,volumeOpenings,surfaceHeightAt,occluded,CENTRAL_ARTICULATION_PROFILES).map(r=>({...r,color:r.kind==='course'?0xb4a28b:0x95836c})));
+  if(village)westernFrontage.push(...planWesternFrontage(v,roof,volumeOpenings,surfaceHeightAt,occluded));
   const styleForEdge=edge=>masonryStyleForEdge(v,edge);
   for(let edge=0;edge<v.ring.length;edge++){const style=styleForEdge(edge);if(style){const a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length];masonryRecords.push({volumeId:v.id,edge,style,lengthM:Math.hypot(b[0]-a[0],b[1]-a[1])});}}
   addWalls(walls,v,roof,null,{THREE,plans,reveals,styleForEdge});addRoof(THREE,roofs,v,roof);
@@ -1075,6 +1128,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  layer.add(wallMesh,roofMesh);
  if(construction.records.length){const edgeMesh=new THREE.Mesh(construction.batch.geometry(THREE),new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.91,side:THREE.DoubleSide}));edgeMesh.name='civita-roof-construction';edgeMesh.castShadow=edgeMesh.receiveShadow=true;edgeMesh.userData={interpretive:true,records:construction.records,sourceUrl:'https://www.civitainstitute.org/496/lo-studio.html'};layer.add(edgeMesh);}
  if(batterRecords.length){const mesh=new THREE.Mesh(batter.geometry(THREE),streetWallMat);mesh.name='civita-priest-battered-base';mesh.castShadow=mesh.receiveShadow=true;layer.add(mesh);}
+ if(westernFrontage.length){const m=instanced(THREE,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.96}),westernFrontage,'civita-western-frontage');m.castShadow=true;m.receiveShadow=true;m.userData={interpretive:true,identityVerified:false,sourceUrl:'https://commons.wikimedia.org/wiki/Category:Civita_di_Bagnoregio',records:westernFrontage};layer.add(m);}
  const revealMesh=new THREE.Mesh(reveals.geometry(THREE),new THREE.MeshStandardMaterial({color:0x726c60,roughness:.97,side:THREE.DoubleSide}));
  revealMesh.name='civita-facade-reveals';revealMesh.receiveShadow=true;layer.add(revealMesh);
  let homeLayer=null,homeCounts={windows:[],doors:[]};

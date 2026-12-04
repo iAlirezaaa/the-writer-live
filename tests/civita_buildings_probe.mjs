@@ -440,3 +440,33 @@ for(const yaw of [0,.4,Math.PI/2]){
  assert.ok(Math.hypot(settings[0].x-settings[1].x,settings[0].z-settings[1].z)>.146);
 }
 console.log('MAYOR-184 narrow-stoop and tabletop checks passed');
+
+ // MAYOR-190: western source-envelope frontage, installed geometry and exclusions.
+{
+ const {WEST_FRONTAGE_PROFILES,planWesternFrontage}=await import('../web/civita-buildings.js');
+ const ids=Object.keys(WEST_FRONTAGE_PROFILES),byId=new Map(data.volumes.map(v=>[v.id,v]));
+ assert.equal(ids.length,14);assert.ok(ids.every(id=>byId.has(id)));
+ assert.ok(!ids.some(id=>id.endsWith('6755-260')||id.endsWith('6750-253')));
+ const study=model.layer.getObjectByName('civita-western-frontage');
+ assert.ok(study&&study.userData.interpretive&&!study.userData.identityVerified);
+ const records=study.userData.records;
+ assert.equal(study.count,records.length);assert.ok(new Set(records.map(r=>r.volumeId)).size>=2);
+ for(const r of records){
+  const v=byId.get(r.volumeId);assert.ok(v&&WEST_FRONTAGE_PROFILES[r.volumeId].edges.includes(r.edge));
+  assert.equal(v.walls[r.edge][2],null);assert.ok(r.r>r.l&&r.scale[2]<=.12);
+  assert.ok([r.x,r.y,r.z,r.yaw,...r.scale].every(Number.isFinite));
+ }
+ assert.ok(study.instanceMatrix.array.every(Number.isFinite));
+ assert.equal(homed.homeLayer.getObjectByName('civita-western-frontage'),undefined);
+ const f={id:ids[0],ring:[[0,0],[10,0],[10,5],[0,5]],walls:[[0,-1,null],[1,0,4],[0,1,null],[-1,0,4]],base_y:0,eave_y:8,height_m:8};
+ const roof={ridge:[5,2.5,1,0],dmax:2.5,slope:.3},flat=()=>0,deny=()=>false;
+ const items=planWesternFrontage(f,roof,[],flat,deny);
+ assert.ok(items.some(r=>r.kind==='belt')&&items.some(r=>r.kind==='quoin'));
+ assert.deepEqual(items,planWesternFrontage(f,roof,[],flat,deny));
+ assert.deepEqual(planWesternFrontage(f,roof,[],()=>NaN),[]);
+ assert.deepEqual(planWesternFrontage(f,roof,[],flat,()=>true),[]);
+ assert.deepEqual(planWesternFrontage({...f,id:'unlisted'},roof,[],flat),[]);
+ const opening={x:5,z:0,y:2.8,yaw:Math.PI,w:2,h:3};
+ assert.ok(planWesternFrontage(f,roof,[opening],flat,deny).filter(r=>r.edge===0).every(r=>r.r<=3.56||r.l>=6.44||r.y+r.scale[1]/2<=2.42||r.y-r.scale[1]/2>=6.26));
+ console.log('CIVITA-WESTERN-FRONTAGE-OK',JSON.stringify({candidateVolumes:ids.length,installedVolumes:[...new Set(records.map(r=>r.volumeId))],belts:records.filter(r=>r.kind==='belt').length,quoins:records.filter(r=>r.kind==='quoin').length}));
+}
