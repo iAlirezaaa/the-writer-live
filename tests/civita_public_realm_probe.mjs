@@ -137,3 +137,42 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
  const samples=[];for(let x=-12;x<=12;x+=.25)for(let z=-12;z<=12;z+=.25){const a=sanDonatoGravelTone(x,z);samples.push(a);assert.ok(a>=.57&&a<=1.03);assert.ok(Math.abs(a-sanDonatoGravelTone(x+.001,z))<.002);}
  assert.ok(Math.max(...samples)-Math.min(...samples)>.22);
 }
+
+// MAYOR-181: test actual emitted triangles, not only the first normal.
+{
+ const p=mesh.geometry.attributes.position,n=mesh.geometry.attributes.normal;
+ let area=0,quads=0;
+ const at=i=>[p.getX(i),p.getZ(i)];
+ const cross=(a,b,c)=>(b[1]-a[1])*(c[0]-a[0])-(b[0]-a[0])*(c[1]-a[1]);
+ for(let i=0;i<p.count;i+=6){
+  const A=at(i),C=at(i+1),B=at(i+2),B2=at(i+3),C2=at(i+4),D=at(i+5);
+  assert.deepEqual(B,B2);assert.deepEqual(C,C2);
+  assert.equal(C[0],A[0]);assert.equal(B[1],A[1]);
+  assert.equal(D[0],B[0]);assert.equal(D[1],C[1]);
+  assert.equal(B[0]-A[0],.25);assert.equal(C[1]-A[1],.25);
+  const a1=cross(A,C,B),a2=cross(B,C,D);
+  assert.equal(a1,.0625);assert.equal(a2,.0625);
+  for(let j=i;j<i+6;j++)assert.ok(n.getY(j)>0,'Every paving face must be visible from above');
+  area+=(a1+a2)/2;quads++;
+ }
+ assert.equal(quads,result.plan.cells.length*4);assert.equal(area,result.counts.pavingM2);
+ console.log('CIVITA-PAVING-TOPOLOGY-OK',{quads,triangles:quads*2,projectedAreaM2:area});
+}
+
+// Actual source-ground clearance within each emitted triangle, including the
+// interior where a DEM diagonal/grid seam can differ from the draped overlay.
+{
+ const p=mesh.geometry.attributes.position;
+ const barycentric=[[1/3,1/3,1/3],[.5,.5,0],[0,.5,.5],[.5,0,.5]];
+ let samples=0,below=0,min=Infinity,max=-Infinity,gravelBelow=0;
+ const gravelStart=mesh.geometry.groups.find(g=>g.materialIndex===1).start;
+ for(let i=0;i<p.count;i+=3)for(const weights of barycentric){
+  const interp=get=>weights.reduce((s,w,j)=>s+w*get(i+j),0);
+  const x=interp(j=>p.getX(j)),z=interp(j=>p.getZ(j)),y=interp(j=>p.getY(j));
+  const ground=surface(x,z);assert.ok(Number.isFinite(ground));
+  const d=y-ground;min=Math.min(min,d);max=Math.max(max,d);samples++;
+  if(d<-.0001){below++;if(i>=gravelStart)gravelBelow++;}
+ }
+ console.log('CIVITA-PAVING-INTERIOR-CLEARANCE',{samples,below,min,max,gravelBelow});
+ // Report actual overlap rather than silently raising the entire city surface.
+}
