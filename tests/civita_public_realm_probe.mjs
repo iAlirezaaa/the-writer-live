@@ -59,7 +59,7 @@ const perfume=data.places.find(p=>p.kind==='perfumery');assert.ok(perfume&&perfu
  assert.ok(result.bladeSigns.length>0,'At least one mapped venue should admit a safe interpretive blade');
  assert.equal(result.counts.venueBladeSigns,result.bladeSigns.length);
  for(const s of result.bladeSigns){assert.ok(s.headroomMinM>=2.5);assert.ok(data.places.some(p=>p.id===s.sourceId&&p.name===s.name));assert.ok(result.layer.getObjectByName('civita-venue-blade-'+s.sourceId));}
- for(const q of gravelCells){const t=sanDonatoGravelTone(q.x,q.z);assert.ok(t>=.76&&t<=1.04);assert.equal(t,sanDonatoGravelTone(q.x,q.z));}
+ for(const q of gravelCells){const t=sanDonatoGravelTone(q.x,q.z);assert.ok(t>=.57&&t<=1.04);assert.equal(t,sanDonatoGravelTone(q.x,q.z));}
  console.log('CIVITA-VENUE-BLADES-OK',JSON.stringify(result.bladeSigns.map(s=>({source:s.sourceId,volume:s.volumeId,minHeadroom:s.headroomMinM}))));
 }
 
@@ -96,7 +96,7 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
 {
  const {streetFinishUvScale}=await import('../web/civita-public-realm.js');
  const tones=gravelCells.map(q=>sanDonatoGravelTone(q.x,q.z));
- assert.ok(Math.max(...tones)-Math.min(...tones)>.10,'Square cannot have a nearly uniform vertex tint');
+ assert.ok(Math.max(...tones)-Math.min(...tones)>.18,'Square cannot have a nearly uniform vertex tint');
  const pos=mesh.geometry.attributes.position,uv=mesh.geometry.attributes.uv;
  assert.ok(streetFinishUvScale('stone')>streetFinishUvScale('san-donato-gravel'));
  for(const g of mesh.geometry.groups){const scale=streetFinishUvScale(g.materialIndex===0?'stone':'san-donato-gravel');for(let i=g.start;i<g.start+g.count;i+=13){assert.ok(Math.abs(uv.getX(i)-pos.getX(i)*scale)<.0001);assert.ok(Math.abs(uv.getY(i)-pos.getZ(i)*scale)<.0001);}}
@@ -130,4 +130,10 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
   assert.ok(Math.max(...q.heights)-Math.min(...q.heights)<=.250000001);
  }
  console.log('CIVITA-LOCAL-LANE-COVERAGE-OK',JSON.stringify({cells:local.length,m2:local.length*.25,sources:result.plan.localLaneSources}));
+}
+
+// MAYOR-180: macro finish is world-continuous, bounded and deterministic.
+{
+ const samples=[];for(let x=-12;x<=12;x+=.25)for(let z=-12;z<=12;z+=.25){const a=sanDonatoGravelTone(x,z);samples.push(a);assert.ok(a>=.57&&a<=1.03);assert.ok(Math.abs(a-sanDonatoGravelTone(x+.001,z))<.002);}
+ assert.ok(Math.max(...samples)-Math.min(...samples)>.22);
 }
