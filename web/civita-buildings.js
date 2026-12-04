@@ -819,7 +819,49 @@ function addStreetCornice(trim,a,b,ox,oz,y,profile){
  }
 }
 
-function addRoofDetail(roofs,trim,v,roof,extras){
+// MAYOR-169: original roof-construction study, not surveyed individual roofs.
+// Stay inside the existing .42m overhang; never dress a covered/shared edge.
+export function planStreetEave(v,roof,edge){
+ if(!streetRowEligible(v))return [];
+ const a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length],[ox,oz,cover]=v.walls[edge];
+ if(cover!=null||Math.hypot(b[0]-a[0],b[1]-a[1])<.4)return [];
+ return roofEdgeSegments(roof,v.eave_y,a,b).map(s=>{
+  const length=Math.hypot(s.q[0]-s.p[0],s.q[1]-s.p[1]);
+  const flat=Math.abs(s.hp-s.hq)<.05;
+  return {...s,ox,oz,length,tiles:flat&&length>=.6?Math.floor(length/.19):0};
+ });
+}
+function addStreetEaveConstruction(batch,plan,records,id,edge){
+ const uv=[0,0],u1=[1,0],u2=[1,1],u3=[0,1];
+ for(const s of plan){
+  const {p,q,hp,hq,ox,oz,length,tiles}=s;
+  const point=(t,d,dy)=>[p[0]+(q[0]-p[0])*t+ox*d,hp+(hq-hp)*t+dy,p[1]+(q[1]-p[1])*t+oz*d];
+  // Close the previously paper-thin overhang without extending its footprint.
+  batch.tint=[.53,.43,.32];
+  batch.quad(point(0,0,-.045),point(1,0,-.045),point(1,.42,-.17),point(0,.42,-.17),uv,u1,u2,u3);
+  batch.tint=[.73,.48,.32];
+  batch.quad(point(0,.42,-.17),point(1,.42,-.17),point(1,.42,-.07),point(0,.42,-.07),uv,u1,u2,u3);
+  // Four-segment original clay lip profile, above the old edge, never beyond it.
+  for(let i=0;i<tiles;i++)for(let k=0;k<4;k++){
+   const t0=(i+k/4)/tiles,t1=(i+(k+1)/4)/tiles;
+   const h0=.043*Math.sin(Math.PI*k/4),h1=.043*Math.sin(Math.PI*(k+1)/4);
+   batch.tint=[.83+(i%3)*.035,.49+(i%3)*.025,.32+(i%3)*.02];
+   batch.quad(point(t0,.32,-.07+.12*(.10/.42)+h0),point(t1,.32,-.07+.12*(.10/.42)+h1),point(t1,.42,-.07+h1),point(t0,.42,-.07+h0),uv,u1,u2,u3);
+   batch.quad(point(t0,.42,-.07),point(t1,.42,-.07),point(t1,.42,-.07+h1),point(t0,.42,-.07+h0),uv,u1,u2,u3);
+  }
+  records.push({volumeId:id,edge,lengthM:length,tiles,interpretive:true});
+ }
+}
+export function planVentedChimney(x,y,z,yaw,w){
+ if(![x,y,z,yaw,w].every(Number.isFinite)||w<.6)return null;
+ const posts=[];
+ for(const u of [-1,1])for(const v of [-1,1]){
+  const lx=u*w*.35,lz=v*w*1.2*.35;
+  posts.push({x:x+Math.cos(yaw)*lx+Math.sin(yaw)*lz,y:y+.105,z:z-Math.sin(yaw)*lx+Math.cos(yaw)*lz,yaw,scale:[w*.22,.23,w*.24]});
+ }
+ return {posts,cap:{x,y:y+.275,z,yaw,scale:[w+.26,.12,w*1.2+.26]}};
+}
+function addRoofDetail(roofs,trim,v,roof,extras,construction=null){
  if(v.height_m<2.2)return;
  const r=rng(v.seed^0x77a1),[cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx,ring=v.ring,big=v.height_m>=8&&v.area_m2>=110;
  trim.tint=[1,1,1];
@@ -833,6 +875,7 @@ function addRoofDetail(roofs,trim,v,roof,extras){
     if(streetRowEligible(v))roofs.quad(A,B,C,D,uv(A),uv(B),uv(C),uv(D));
     else roofs.quad(A,B,C,D,[u0,0],[u1,0],[u1,.26],[u0,.26]);
    }
+   if(construction)addStreetEaveConstruction(construction.batch,planStreetEave(v,roof,i),construction.records,v.id,i);
    const heights=segments.flatMap(({hp,hq})=>[hp,hq]);
    const palaceFront=v.id===ALEMANNI_FACADE_REFERENCE.volumeId&&i===ALEMANNI_FACADE_REFERENCE.edge;
    if(Math.max(...heights)-Math.min(...heights)<.05&&len>2&&!palaceFront){
@@ -862,7 +905,9 @@ function addRoofDetail(roofs,trim,v,roof,extras){
    const y=roofHeightAt(roof,v.eave_y,x,z),h=1.1+r()*.8,w=.5+r()*.25,yaw=Math.atan2(dx,dz);
    if(streetRowEligible(v)&&!streetChimneySupported(ring,x,z,w))continue;
    const sunk=.7;extras.chimneys.push({x,y:y+(h-sunk)/2,z,yaw,scale:[w,h+sunk,w*1.2]});
-   extras.caps.push({x,y:y+h+.03,z,yaw,scale:[w+.26,.1,w*1.2+.26]});
+   const vent=construction&&streetRowEligible(v)?planVentedChimney(x,y+h,z,yaw,w):null;
+   if(vent){extras.caps.push(vent.cap);extras.ventPosts.push(...vent.posts);construction.ventRecords.push({volumeId:v.id,x,z,widthM:w,interpretive:true});}
+   else extras.caps.push({x,y:y+h+.03,z,yaw,scale:[w+.26,.1,w*1.2+.26]});
   }
  }
 }
@@ -875,7 +920,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const volumes=data.volumes.filter(v=>home?v.id!==home.volumeId:!overlapsSite(v,site));
  const homeVolume=home?data.volumes.find(v=>v.id===home.volumeId):null;
  const walls=new Batch(),roofs=new Batch(),trim=new Batch(),reveals=new Batch(),batter=new Batch(),batterRecords=[],openings=[],extras={chimneys:[],caps:[],pipes:[]};
- const masonryRecords=[];
+ const masonryRecords=[],construction={batch:new Batch(),records:[],ventRecords:[]};extras.ventPosts=[];
  const facadeCounts={volumes:0,windows:0,doors:0},streetRows={volumes:0,aligned:0,added:0,interpretive:true};
  const support={volumes:0,lowered:0,samples:0,missing:0,maxLowering:0,missingCentre:0,incompleteVolumes:[]};
  const supportVolume=v=>{
@@ -892,7 +937,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  for(const v of volumes){
   const roof=resolveRoof(v);
   // Every wall goes down to the ground, however far the slope falls away from its surveyed base.
-  tintFor(walls,roofs,v);addRoofDetail(roofs,trim,v,roof,extras);
+  tintFor(walls,roofs,v);addRoofDetail(roofs,trim,v,roof,extras,construction);
   const passage=passages.find(p=>p.volumes.some(c=>c.volume===v.id));
   if(passage){
    const levels=passage.axis.map(([x,z])=>heightAt(x,z)).filter(Number.isFinite),top=Math.max(...levels)+passage.arch_top_above_ground_m;
@@ -938,6 +983,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const wallMesh=new THREE.Mesh(walls.geometry(THREE),streetWallMat);wallMesh.name='civita-building-walls';wallMesh.castShadow=true;wallMesh.receiveShadow=true;
  const roofMesh=new THREE.Mesh(roofs.geometry(THREE),roofMat);roofMesh.name='civita-building-roofs';roofMesh.castShadow=true;roofMesh.receiveShadow=true;
  layer.add(wallMesh,roofMesh);
+ if(construction.records.length){const edgeMesh=new THREE.Mesh(construction.batch.geometry(THREE),new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.91,side:THREE.DoubleSide}));edgeMesh.name='civita-roof-construction';edgeMesh.castShadow=edgeMesh.receiveShadow=true;edgeMesh.userData={interpretive:true,records:construction.records,sourceUrl:'https://www.civitainstitute.org/496/lo-studio.html'};layer.add(edgeMesh);}
  if(batterRecords.length){const mesh=new THREE.Mesh(batter.geometry(THREE),streetWallMat);mesh.name='civita-priest-battered-base';mesh.castShadow=mesh.receiveShadow=true;layer.add(mesh);}
  const revealMesh=new THREE.Mesh(reveals.geometry(THREE),new THREE.MeshStandardMaterial({color:0x726c60,roughness:.97,side:THREE.DoubleSide}));
  revealMesh.name='civita-facade-reveals';revealMesh.receiveShadow=true;layer.add(revealMesh);
@@ -1008,6 +1054,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   instanced(THREE,one,stone,doors.map(o=>at(o,.26,.05,0,[doorW(o)+.5*(o.arched?doorW(o)/DOOR_W:1),.16,.5])),'civita-door-steps'),
   instanced(THREE,one,new THREE.MeshStandardMaterial({color:0x8c7654,roughness:.96}),ex.chimneys,'civita-chimneys'),
   instanced(THREE,one,new THREE.MeshStandardMaterial({color:0x8b5a40,roughness:.9}),ex.caps,'civita-chimney-caps'),
+  instanced(THREE,one,new THREE.MeshStandardMaterial({color:0x8c7654,roughness:.96}),ex.ventPosts??[],'civita-chimney-vent-posts'),
   instanced(THREE,new THREE.CylinderGeometry(.05,.05,1,6),new THREE.MeshStandardMaterial({color:0x5c4a3e,roughness:.7,metalness:.2}),ex.pipes,'civita-downpipes'),
  );
  // Solid timber rebates and vertical shutter boards make the inner frame legible
@@ -1076,7 +1123,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   for(const m of homeShells)m.castShadow=!active;
  };
  layer.userData={source:data.source.attribution,buildingCount:volumes.length,windows:windows.length,doors:doors.length,
-  heightsMeasured:true,roofsAndOpeningsInterpretive:true,masonryStudy:{interpretive:true,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',records:masonryRecords,volumeCount:new Set(masonryRecords.map(r=>r.volumeId)).size},streetRowStudy:streetRows,streetMaterialStudy:{interpretive:true,stoneTexture:'procedural street tufa',timberColors:'stable position hash',protectedHomeUnchanged:true},facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support,
+  heightsMeasured:true,roofsAndOpeningsInterpretive:true,roofConstructionStudy:{interpretive:true,edges:construction.records,vents:construction.ventRecords,volumeCount:new Set(construction.records.map(r=>r.volumeId)).size},masonryStudy:{interpretive:true,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',records:masonryRecords,volumeCount:new Set(masonryRecords.map(r=>r.volumeId)).size},streetRowStudy:streetRows,streetMaterialStudy:{interpretive:true,stoneTexture:'procedural street tufa',timberColors:'stable position hash',protectedHomeUnchanged:true},facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support,
   priestBatterStudy:{sourceUrl:PRIEST_FRONT_STUDY.sourceUrl,identityVerified:false,interpretive:true,segments:batterRecords,linearM:batterRecords.reduce((n,s)=>n+s.end-s.start,0)},priestFrontStudy:{...PRIEST_FRONT_STUDY,installed:windows.filter(o=>o.facadeStudy==='priest-house-candidate').length},landmarkFacades:palace?[{...ALEMANNI_FACADE_REFERENCE,windows:palace.openings.filter(o=>o.kind==='window').length,doors:2}]:[]};
  parent.add(layer);
  return {layer,homeLayer,litGlass,doors,windows,cutHome,wallMap:wallMat.map,counts:{volumes:volumes.length+(homeVolume?1:0),windows:windows.length+homeCounts.windows.length,doors:doors.length+homeCounts.doors.length,recessedFacades:facadeCounts.volumes,recessedWindows:facadeCounts.windows,recessedDoors:facadeCounts.doors}};
