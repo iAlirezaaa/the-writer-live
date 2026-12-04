@@ -137,3 +137,24 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
  const samples=[];for(let x=-12;x<=12;x+=.25)for(let z=-12;z<=12;z+=.25){const a=sanDonatoGravelTone(x,z);samples.push(a);assert.ok(a>=.57&&a<=1.03);assert.ok(Math.abs(a-sanDonatoGravelTone(x+.001,z))<.002);}
  assert.ok(Math.max(...samples)-Math.min(...samples)>.22);
 }
+
+// MAYOR-181: test actual emitted triangles, not only the first normal.
+{
+ const p=mesh.geometry.attributes.position,n=mesh.geometry.attributes.normal;
+ let area=0,quads=0;
+ const at=i=>[p.getX(i),p.getZ(i)];
+ const cross=(a,b,c)=>(b[1]-a[1])*(c[0]-a[0])-(b[0]-a[0])*(c[1]-a[1]);
+ for(let i=0;i<p.count;i+=6){
+  const A=at(i),D=at(i+1),B=at(i+2),B2=at(i+3),D2=at(i+4),C=at(i+5);
+  assert.deepEqual(B,B2);assert.deepEqual(D,D2);
+  assert.equal(D[0],A[0]);assert.equal(B[1],A[1]);
+  assert.equal(C[0],B[0]);assert.equal(C[1],D[1]);
+  assert.equal(B[0]-A[0],.25);assert.equal(D[1]-A[1],.25);
+  const a1=cross(A,D,B),a2=cross(B,D,C);
+  assert.equal(a1,.0625);assert.equal(a2,.0625);
+  for(let j=i;j<i+6;j++)assert.ok(n.getY(j)>0,'Every paving face must be visible from above');
+  area+=(a1+a2)/2;quads++;
+ }
+ assert.equal(quads,result.plan.cells.length*4);assert.equal(area,result.counts.pavingM2);
+ console.log('CIVITA-PAVING-TOPOLOGY-OK',{quads,triangles:quads*2,projectedAreaM2:area});
+}

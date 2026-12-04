@@ -282,7 +282,8 @@ export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[
  for(const q of plan.cells){if(q.finish!==finish)continue;const col=q.kind==='square'?1:.93;
   for(let i=0;i<2;i++)for(let j=0;j<2;j++){
    const a=i*3+j,b=(i+1)*3+j,c=i*3+j+1,d=(i+1)*3+j+1;
-   for(const k of [a,c,b,b,c,d]){const x=q.x+Math.floor(k/3)*CELL/2,z=q.z+(k%3)*CELL/2;positions.push(x,q.heights[k],z);const uvScale=streetFinishUvScale(finish);uv.push(x*uvScale,z*uvScale);const tone=finish==='san-donato-gravel'?sanDonatoGravelTone(x,z):col*streetStoneTone(x,z);colors.push(tone,tone,tone);}
+   // Both triangles share the b–d diagonal, face upward and tile the entire quarter-cell.
+   for(const k of [a,d,b,b,d,c]){const x=q.x+Math.floor(k/3)*CELL/2,z=q.z+(k%3)*CELL/2;positions.push(x,q.heights[k],z);const uvScale=streetFinishUvScale(finish);uv.push(x*uvScale,z*uvScale);const tone=finish==='san-donato-gravel'?sanDonatoGravelTone(x,z):col*streetStoneTone(x,z);colors.push(tone,tone,tone);}
   }
  }
  const count=positions.length/3-start;if(count)groups.push({start,count,materialIndex:finish==='stone'?0:1});}
