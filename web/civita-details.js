@@ -361,12 +361,34 @@ export function planSanDonatoFront(data){
  return {wall:{a:c.a,b:c.b,len,ox,oz},sourceVolumes:edges.map(e=>e.id),left,right,width:right-left,centralWidth:len,base,H,lower,maxDeviation,
   portalCenters:[(left-len/2)/2,0,(right+len/2)/2],maxFacadeProjection:.80,interpretive:true};
 }
+// MAYOR-177: original procedural weathering, not source photo pixels or a measured finish.
+// Distinct large-scale plaster mottling and fine mineral stone grain, bounded in UV.
+export function sanDonatoFinishTone(u,v,kind='plaster'){
+ const hash=(x,y)=>{const n=Math.sin(x*127.1+y*311.7)*43758.5453123;return n-Math.floor(n);};
+ const noise=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j,s=a*a*(3-2*a),t=b*b*(3-2*b);return (hash(i,j)*(1-s)+hash(i+1,j)*s)*(1-t)+(hash(i,j+1)*(1-s)+hash(i+1,j+1)*s)*t;};
+ const coarse=noise(u*5+9,v*5+13),fine=noise(u*110+19,v*110+23),streak=noise(u*26+2,v*3+5);
+ return kind==='stone'?.72+.18*coarse+.13*fine:.76+.16*coarse+.09*fine+.05*streak;
+}
+function sanDonatoFinishMaterial(THREE,color,kind){
+ const mat=new THREE.MeshStandardMaterial({color,roughness:kind==='stone'?.96:.94});
+ mat.userData={interpretive:true,originalProceduralFinish:true,kind,sourceUrl:'https://commons.wikimedia.org/wiki/File:Civita_di_bagnoregio,_san_donato,_esterno_00.jpg'};
+ if(typeof document==='undefined')return mat;
+ const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d');if(!ctx)return mat;
+ const im=ctx.createImageData(256,256);
+ for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+  const n=Math.round(255*Math.min(1,sanDonatoFinishTone(x/255,y/255,kind))),i=(y*256+x)*4;
+  im.data[i]=n;im.data[i+1]=n;im.data[i+2]=n;im.data[i+3]=255;
+ }
+ ctx.putImageData(im,0,0);const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+ mat.map=map;const bump=map.clone();bump.colorSpace=THREE.NoColorSpace;bump.needsUpdate=true;mat.bumpMap=bump;mat.bumpScale=kind==='stone'?.025:.012;
+ return mat;
+}
 function buildSanDonato(THREE,layer,data,surfaceHeightAt){
  const plan=planSanDonatoFront(data);if(!plan)return false;
  const {wall,left,right,width:W,centralWidth:C,base,H,lower:L,portalCenters}=plan;
  const g=wallFrame(THREE,layer,wall,base,'civita-san-donato-facade');
  g.userData={identity:'Chiesa di San Donato (OSM way/464102227)',sourceVolumes:plan.sourceVolumes,facadeWidthM:W,centralWidthM:C,interpretive:true,heightMeasured:false,surveyShellUnchanged:true,sourceUrl:'https://commons.wikimedia.org/wiki/File:Civita_di_bagnoregio,_san_donato,_esterno_00.jpg',maxFacadeProjection:plan.maxFacadeProjection};
- const plaster=new THREE.MeshStandardMaterial({color:0xc7a88b,roughness:.94}),trim=new THREE.MeshStandardMaterial({color:0xcdbba0,roughness:.9}),stone=new THREE.MeshStandardMaterial({color:0x77736c,roughness:.95}),wood=new THREE.MeshStandardMaterial({color:0x563c2a,roughness:.85}),dark=new THREE.MeshStandardMaterial({color:0x20262a,roughness:.5});
+ const plaster=sanDonatoFinishMaterial(THREE,0xd7b392,'plaster'),trim=sanDonatoFinishMaterial(THREE,0xd4c4ad,'stone'),stone=sanDonatoFinishMaterial(THREE,0x8a8479,'stone'),wood=new THREE.MeshStandardMaterial({color:0x563c2a,roughness:.85}),dark=new THREE.MeshStandardMaterial({color:0x20262a,roughness:.5});
  const named=(name,mat,w,h,d,x,y,z)=>{const m=box(THREE,g,mat,w,h,d,x,y,z);m.name=name;return m;};
  named('san-donato-lower-front',plaster,W,L,.64,(left+right)/2,L/2,.20);
  named('san-donato-central-upper',plaster,C,H-L,.64,0,(H+L)/2,.20);

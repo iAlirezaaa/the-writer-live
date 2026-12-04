@@ -411,3 +411,18 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  for(const figure of r.children){assert.ok(figure.position.toArray().every(Number.isFinite));figure.traverse(m=>{if(!m.isMesh)return;m.geometry.computeBoundingBox();assert.ok(figure.position.z+m.position.z+m.geometry.boundingBox.max.z*m.scale.z<=.8);assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));});}
  console.log('CIVITA-SAN-DONATO-CERAMIC-STUDY-OK',r.children.length);
 }
+
+// MAYOR-177: original material function is deterministic, bounded and installed
+// on the full church frontage without changing geometry or protected room.
+{
+ const {sanDonatoFinishTone}=await import('../web/civita-details.js');
+ for(const kind of ['plaster','stone']){
+  const samples=[];for(let i=0;i<=32;i++)for(let j=0;j<=32;j++){const t=sanDonatoFinishTone(i/32,j/32,kind);assert.ok(Number.isFinite(t)&&t>=.71&&t<=1.07);assert.equal(t,sanDonatoFinishTone(i/32,j/32,kind));samples.push(t);}
+  assert.ok(Math.max(...samples)-Math.min(...samples)>.10);
+ }
+ const church=d.layer.getObjectByName('civita-san-donato-facade');
+ for(const name of ['san-donato-lower-front','san-donato-central-upper','san-donato-stone-dado']){
+  const m=church.getObjectByName(name);assert.ok(m?.material?.userData?.originalProceduralFinish);assert.ok(m.material.userData.interpretive);
+ }
+ console.log('CIVITA-SAN-DONATO-ORIGINAL-FINISH-OK');
+}
