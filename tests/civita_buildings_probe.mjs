@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaBuildings,planGateVault,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,streetRoofUV,streetChimneySupported,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE,planPriestFront,planPriestBatter,PRIEST_FRONT_STUDY,masonryStyleForEdge,weatheredWall} from '../web/civita-buildings.js';
+import {buildCivitaBuildings,planGateVault,gateOgivalHeight,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,streetRoofUV,streetChimneySupported,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE,planPriestFront,planPriestBatter,PRIEST_FRONT_STUDY,masonryStyleForEdge,weatheredWall} from '../web/civita-buildings.js';
 import {routeClearanceIndex,planNarrowStoop,planCafeTableDressing} from '../web/civita-street-furnishing.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,terrainInnerHole,terrainGeometry,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -317,6 +317,16 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  assert.ok(Math.abs(flat.triangles.reduce((s,p)=>s+area(p.map(v=>[v[0],v[2]])),0)-cut.soffit.reduce((s,r)=>s+area(r),0))<1e-6);
  assert.ok(flat.triangles.flat().every(p=>p[1]<=top+1e-9&&p[1]>=top-passage.width_m/2-1e-9));
  assert.ok(flat.triangles.flat().some(p=>p[1]<top-.5));
+ const r=passage.width_m/2;
+ assert.equal(gateOgivalHeight(0,r,top),top);
+ assert.equal(gateOgivalHeight(r,r,top),top-r);
+ assert.ok(gateOgivalHeight(r*.5,r,top)<top-r*.25);
+ assert.equal(gateOgivalHeight(-r*.5,r,top),gateOgivalHeight(r*.5,r,top));
+ const [a,b]=[passage.axis[0],passage.axis.at(-1)],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+ for(const p of flat.triangles.flat()){
+  const x=((p[0]-a[0])*(-dz)+(p[2]-a[1])*dx)/len;
+  assert.ok(Math.abs(p[1]-gateOgivalHeight(x,r,top))<1e-7);
+ }
  assert.equal(planGateVault(THREE,cut,passage,top,()=>top-1),null);
  assert.equal(planGateVault(THREE,cut,passage,top,()=>NaN),null);
  const surface=createTerrainSurfaceSampler(decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding));

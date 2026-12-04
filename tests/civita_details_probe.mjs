@@ -47,7 +47,7 @@ bulbs.geometry.computeBoundingBox();arms.geometry.computeBoundingBox();
 for(let i=0;i<bulbs.count;i++){bulbs.getMatrixAt(i,mat);bb.copy(bulbs.geometry.boundingBox).applyMatrix4(mat);arms.getMatrixAt(i,mat);ab.copy(arms.geometry.boundingBox).applyMatrix4(mat);assert.ok(bb.intersectsBox(ab),'lamp contact '+i);}
 console.log('CIVITA-BRIDGE-SOLID-RAILS-AND-LAMPS-OK',posts.geometry.attributes.position.count/36,bulbs.count);
 
-// MAYOR-099: actual round-headed header spans the gate depth, not a front-only trim.
+// MAYOR-187: actual pointed header spans the gate depth, not a front-only trim.
 {
 const gate=d.layer.getObjectByName('civita-porta-santa-maria'),passage=walks.passages[0];
 assert.equal(gate.userData.openPassage,true);
@@ -59,8 +59,12 @@ const ray=(x,y)=>new THREE.Raycaster(gate.localToWorld(new THREE.Vector3(x,y,4))
 const w=passage.width_m/2,crown=passage.arch_top_above_ground_m,spring=crown-w;
 assert.equal(ray(0,crown-.08),0,'crown open');
 assert.equal(ray(w*.9,spring-.08),0,'jamb opening clear');
-assert.ok(ray(w*.9,spring+w*.65)>0,'round shoulder is solid through the depth');
+assert.ok(ray(w*.9,spring+w*.65)>0,'pointed shoulder is solid through the depth');
 assert.ok(ray(0,crown+.15)>0,'above crown is masonry');
+assert.equal(gate.userData.archProfile,'ogival-interpretive');
+assert.ok(gate.getObjectByName('gate-ogival-frame'));
+assert.ok(ray(w*.5,crown-w*.20)>0,'ogival shoulder differs from prior round opening');
+assert.equal(ray(w*.5,crown-w*.40),0,'usable mid-width opening remains clear');
 header.geometry.computeBoundingBox();assert.ok(Math.abs(header.geometry.boundingBox.max.z-header.geometry.boundingBox.min.z-3.2)<1e-6);
 for(const pier of piers){
  assert.equal(pier.userData.terrainSamplesFinite,true);

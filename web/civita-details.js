@@ -1,3 +1,4 @@
+import {gateOgivalHeight} from './civita-buildings.js?v=mayor187-ogival';
 import {partitionStaticInstances} from './civita-spatial-instances.js?v=mayor141';
 /* MAYOR-082 — what makes Civita more than boxes on a hill.
  * MEASURED (Regione Lazio DBGT): retaining and boundary walls, single trees, wood outlines, bridge deck edges and levels.
@@ -610,12 +611,22 @@ function buildOpenGate(THREE,layer,heightAt,passage,wallMap=null){
   pier.name='gate-side-pier';pier.userData={terrainSamples:ground.length,terrainSamplesFinite:finite};
   samples.push({side:sx,bottom,finite});
  }
- const head=new THREE.Shape();head.moveTo(-w,spring);head.absarc(0,spring,w,Math.PI,0,true);
+ const head=new THREE.Shape();head.moveTo(-w,spring);
+ for(let i=1;i<=16;i++){const x=-w+2*w*i/16;head.lineTo(x,gateOgivalHeight(x,w,crown));}
  head.lineTo(w,H);head.lineTo(-w,H);head.closePath();
  const header=new THREE.Mesh(new THREE.ExtrudeGeometry(head,{depth:D,bevelEnabled:false,curveSegments:32}),tufa);
  header.name='gate-arched-header';header.position.z=-D/2;header.castShadow=header.receiveShadow=true;g.add(header);
  g.userData.passageCrownM=crown;g.userData.pierGroundSamples=samples;
- arch(THREE,g,stone,null,open,crown,0,0,D/2);
+ // Open-bottom stone trim follows the actual header's 16 segments.
+ const trim=new THREE.Shape(),fw=w+.34;
+ trim.moveTo(-fw,0);trim.lineTo(-fw,spring);
+ for(let i=1;i<=16;i++){const x=-fw+2*fw*i/16;trim.lineTo(x,gateOgivalHeight(x,fw,crown+.34));}
+ trim.lineTo(fw,0);trim.lineTo(w,0);trim.lineTo(w,spring);
+ for(let i=15;i>=0;i--){const x=-w+2*w*i/16;trim.lineTo(x,gateOgivalHeight(x,w,crown));}
+ trim.lineTo(-w,0);trim.closePath();
+ const frame=new THREE.Mesh(new THREE.ExtrudeGeometry(trim,{depth:.22,bevelEnabled:false}),stone);
+ frame.name='gate-ogival-frame';frame.position.z=D/2-.04;frame.castShadow=frame.receiveShadow=true;g.add(frame);
+ g.userData.archProfile='ogival-interpretive';
  for(const ax2 of [-1.5,0,1.5])arch(THREE,g,stone,dark,.8,1.6,ax2,H-2.5,D/2);
  for(const sx of [-1.15,1.15]){
   box(THREE,g,stone,.95,.55,.5,sx,6.8,D/2+.2);
