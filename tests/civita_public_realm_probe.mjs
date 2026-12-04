@@ -102,3 +102,32 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
  for(const g of mesh.geometry.groups){const scale=streetFinishUvScale(g.materialIndex===0?'stone':'san-donato-gravel');for(let i=g.start;i<g.start+g.count;i+=13){assert.ok(Math.abs(uv.getX(i)-pos.getX(i)*scale)<.0001);assert.ok(Math.abs(uv.getY(i)-pos.getZ(i)*scale)<.0001);}}
  console.log('CIVITA-SURFACE-VISUAL-SCALE-OK',{gravelM2:gravelCells.length*.25,range:[Math.min(...tones),Math.max(...tones)],stoneRepeatM:1/streetFinishUvScale('stone')});
 }
+
+// MAYOR-179: local mapped lanes remain connected, bounded, and clear.
+{
+ const {planLocalLaneCoverage}=await import('../web/civita-public-realm.js');
+ const seed={x:0,z:0,kind:'lane',finish:'stone',heights:Array(9).fill(.028)};
+ const source={id:'way/fixture',name:null,kind:'service',points:[[-2,.25],[2,.25]]};
+ const d={volumes:[],paths:[source],retaining_walls:[],boundary_walls:[],scarps:[]};
+ const out=planLocalLaneCoverage(d,{},()=>0,[seed]);assert.ok(out.length>0);
+ assert.deepEqual(out,planLocalLaneCoverage(d,{},()=>0,[seed]));
+ assert.equal(planLocalLaneCoverage(d,{},()=>0,[]).length,0);
+ assert.equal(planLocalLaneCoverage({...d,paths:[{...source,kind:'path'}]}, {},()=>0,[seed]).length,0);
+ assert.equal(planLocalLaneCoverage({...d,paths:[{...source,name:'Via Fixture'}]}, {},()=>0,[seed]).length,0);
+ assert.equal(planLocalLaneCoverage(d,{},(x,z)=>x+z,[seed]).length,0);
+ const blocked=planLocalLaneCoverage({...d,boundary_walls:[[[.49,-2],[.49,2]]]}, {},()=>0,[seed]);
+ assert.ok(!blocked.some(q=>q.x>=.5&&q.z===0));
+ const base=new Set(result.plan.cells.filter(q=>!q.localLaneSourceId).map(q=>q.x+','+q.z));
+ const local=result.plan.cells.filter(q=>q.localLaneSourceId);
+ const byRing=new Map(local.map(q=>[q.x+','+q.z,q.localLaneRing]));
+ assert.equal(result.counts.localLaneCells,local.length);
+ assert.equal(result.counts.localLaneM2,local.length*.25);
+ for(const q of local){
+  assert.equal(q.kind,'lane');assert.equal(q.finish,'stone');
+  assert.ok(data.paths.some(p=>p.id===q.localLaneSourceId&&!p.name&&['service','pedestrian','footway','residential'].includes(p.kind)));
+  assert.ok(q.localLaneRing===1||q.localLaneRing===2);
+  assert.ok([[-.5,0],[.5,0],[0,-.5],[0,.5]].some(([dx,dz])=>{const k=(q.x+dx)+','+(q.z+dz);return q.localLaneRing===1?base.has(k):byRing.get(k)===1;}));
+  assert.ok(Math.max(...q.heights)-Math.min(...q.heights)<=.250000001);
+ }
+ console.log('CIVITA-LOCAL-LANE-COVERAGE-OK',JSON.stringify({cells:local.length,m2:local.length*.25,sources:result.plan.localLaneSources}));
+}
