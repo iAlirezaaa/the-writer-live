@@ -123,6 +123,15 @@ async function sourceCensus(){
     try{
      let q=await state();assert.equal(q.paused,true,'Capture must park the actual render loop');
      assert.ok(q.frame>1&&q.triangles>1000,'The real city must have rendered');
+     let pavingVisibility=null;
+     if(label==='piazza'){
+      pavingVisibility=await page.evaluate(()=>window.__civitaQAControl.pavingVisibility());
+      assert.ok(pavingVisibility&&pavingVisibility.meshRestored,'Actual plaza paving visibility diagnostic restored the real scene');
+      assert.equal(pavingVisibility.pixels,5760);
+      assert.ok(Number.isFinite(pavingVisibility.meanAbsoluteRgbDelta)&&pavingVisibility.changed>=0&&pavingVisibility.changed<=5760);
+      q=await state();
+      console.log('CIVITA-PAVING-VISIBILITY',JSON.stringify({device:name,...pavingVisibility}));
+     }
      const layout=await viewportState();
      session.captureAttempt={label,state:q,layout};await persist();
      let file=name+'-'+label+'.png',captureMethod='page-screenshot',fullPageScreenshotError=null;
@@ -162,7 +171,7 @@ async function sourceCensus(){
       }
      }
      if(name==='mobile' && label==='piazza') assert.ok(distance(q.target,[10.44,3.4,-7.575])<.1,'Portrait piazza must target the combined church frontage');
-     session.captures.push({label,file,state:q,layout,captureMethod,fullPageScreenshotError});delete session.captureAttempt;await persist();
+     session.captures.push({label,file,state:q,layout,captureMethod,fullPageScreenshotError,pavingVisibility});delete session.captureAttempt;await persist();
      console.log('CIVITA-CAPTURE',JSON.stringify({device:name,view:label,captureMethod,triangles:q.triangles,drawCalls:q.drawCalls,frames:q.frames}));
      assertViewport(layout);
      if(['building','overview','groundfloor'].includes(q.view))assert.ok(q.furnishing.ivyHomeCutHidden>0,'Home exterior ivy must clear the room cutaway');

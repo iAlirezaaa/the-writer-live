@@ -3024,6 +3024,25 @@ Object.defineProperty(window,"__civitaQA",{value:()=>{
   return {ready:b.buildingStatus==="ready"&&b.publicRealmStatus==="ready"&&writerPlacementReady,writerPlacementReady,buildingStatus:b.buildingStatus??null,fallbackMassingCount:b.fallbackMassingCount||0,publicRealmStatus:b.publicRealmStatus??null,detailStatus:b.detailStatus??null,populationStatus:b.populationStatus??null,buildings:b.measuredBuildingCount||0,paving:b.publicRealmCounts??null,details:b.detailCounts??null,furnishing:b.furnishingCounts??null,walkers:b.ambientPedestrianCount||0,facadeRecesses:b.facadeRecesses??null,gardens:b.gardenCounts??null,gardenStatus:b.gardenStatus??null,view:sceneSpace,moving:camMoving,previewHour,frame:renderer.info.render.frame,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,camera:camera.position.toArray(),target:controls.target.toArray(),paused:qaPaused,lighting,renderCountersIncludeShadows:false,frames:{...frameTiming},tour:{active:Boolean(cityTour),id:cityTour?.tour.spec.id??null,progress:cityTour?cityTour.distance/cityTour.tour.total:null}};
 }});
 Object.defineProperty(window,"__civitaQAControl",{value:Object.freeze({
+  // MAYOR-182: scene-only A/B visibility diagnostic; restore every changed flag.
+  pavingVisibility(){
+    if(!qaPaused||sceneSpace!=="piazza")return null;
+    const mesh=town.group.getObjectByName("civita-paved-lanes-and-squares");
+    if(!mesh?.visible)return null;
+    const sample=document.createElement("canvas");sample.width=160;sample.height=90;
+    const ctx=sample.getContext("2d",{willReadFrequently:true});
+    if(!ctx)return null;
+    const read=()=>{renderer.render(scene,camera);ctx.clearRect(0,0,160,90);ctx.drawImage(renderer.domElement,0,0,160,90);return ctx.getImageData(0,0,160,90).data;};
+    const before=read();let after;
+    try{mesh.visible=false;after=read();}
+    finally{mesh.visible=true;renderer.render(scene,camera);}
+    let pixels=0,changed=0,delta=0;
+    for(let y=45;y<90;y++)for(let x=16;x<144;x++){
+      const i=(y*160+x)*4,d=(Math.abs(before[i]-after[i])+Math.abs(before[i+1]-after[i+1])+Math.abs(before[i+2]-after[i+2]))/3;
+      pixels++;delta+=d;if(d>=8)changed++;
+    }
+    return {pixels,changed,meanAbsoluteRgbDelta:delta/pixels,meshRestored:mesh.visible,region:"lower-middle viewport",comparison:"paving visible vs hidden; same camera"};
+  },
   pause(){qaPaused=true;if(animationFrame!==null)cancelAnimationFrame(animationFrame);animationFrame=null;renderer.render(scene,camera);return true;},
   resume(){if(!qaPaused)return false;qaPaused=false;const pausedSeconds=clock.getDelta();clock.elapsedTime-=pausedSeconds;animationFrame=requestAnimationFrame(animate);return true;}
 })});
