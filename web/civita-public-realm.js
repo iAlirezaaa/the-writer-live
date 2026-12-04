@@ -72,6 +72,47 @@ export function planLocalLaneCoverage(data,walks,heightAt,baseCells,reservedKeys
  }
  return out;
 }
+// MAYOR-189: source-bounded gate cut and axis surface continuity.
+// Interpretive stone only; never modify elevations, routes or source geometry.
+export function planGateSurfaceCoverage(data,walks,heightAt,baseCells){
+ const gate=walks?.passages?.find(p=>p.name==='Porta Santa Maria');
+ const cut=gate?.volumes?.find(c=>c.volume==='VT334_0000036755-260'&&c.soffit?.length&&c.pieces?.length);
+ const none={cells:[],steep:0,blocked:0,unconnected:0};
+ if(!cut||!data.volumes.some(v=>v.id===cut.volume)||!Number.isFinite(gate.width_m)||gate.width_m<=0||gate.width_m>6||!(gate.axis?.length>=2))return none;
+ const axis=gate.axis;
+ if(!axis.every(p=>p.length>=2&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return none;
+ const segments=axis.slice(1).map((b,i)=>[axis[i],b]).filter(([a,b])=>Math.hypot(a[0]-b[0],a[1]-b[1])>.01);
+ if(!segments.length)return none;
+ const cutContains=(x,z)=>cut.soffit.some(r=>inside(x,z,r));
+ const nearAxis=(x,z)=>segments.some(([a,b])=>dist(x,z,a,b)<=gate.width_m/2);
+ const ordinary=realmSolidIndex(data.volumes),solid=realmPavingSolidIndex(data.volumes,walks.passages);
+ const points=[...axis,...cut.soffit.flat()],xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
+ const pad=gate.width_m/2,box=[Math.min(...xs)-pad,Math.min(...zs)-pad,Math.max(...xs)+pad,Math.max(...zs)+pad];
+ const barriers=[];
+ for(const line of [...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[])])for(let i=1;i<line.length;i++){
+  const a=line[i-1],b=line[i];if(![a[0],a[1],b[0],b[1]].every(Number.isFinite))continue;
+  if(Math.max(a[0],b[0])<box[0]-1||Math.min(a[0],b[0])>box[2]+1||Math.max(a[1],b[1])<box[1]-1||Math.min(a[1],b[1])>box[3]+1)continue;
+  barriers.push([a,b]);
+ }
+ const key=(x,z)=>x+','+z,seen=new Set(baseCells.map(q=>key(q.x,q.z))),eligible=new Map();
+ let steep=0,blocked=0;
+ for(let ix=Math.floor(box[0]/CELL);ix<=Math.ceil(box[2]/CELL);ix++)for(let iz=Math.floor(box[1]/CELL);iz<=Math.ceil(box[3]/CELL);iz++){
+  const x=ix*CELL,z=iz*CELL,k=key(x,z);
+  if(seen.has(k)||!inArea(x+CELL/2,z+CELL/2))continue;
+  const probes=[];for(const a of [0,.5,1])for(const b of [0,.5,1])probes.push([x+a*CELL,z+b*CELL]);
+  if(!probes.every(([a,b])=>cutContains(a,b)||nearAxis(a,b)))continue;
+  if(probes.some(q=>solid(...q))||(!probes.every(q=>cutContains(...q))&&barriers.some(([a,b])=>dist(x+CELL/2,z+CELL/2,a,b)<.51))){blocked++;continue;}
+  const h=probes.map(q=>heightAt(...q));
+  if(h.some(y=>!Number.isFinite(y))||Math.max(...h)-Math.min(...h)>.48){steep++;continue;}
+  eligible.set(k,{x,z,kind:'lane',finish:'stone',heights:h.map(y=>y+LIFT),gateSurfaceCoverage:true,...(probes.some(q=>ordinary(...q))?{gatePassage:true}:{})});
+ }
+ // Face-connected cells only, seeded by an existing accepted lane.
+ const queue=baseCells.filter(q=>q.kind==='lane'&&q.x>=box[0]-CELL&&q.x<=box[2]+CELL&&q.z>=box[1]-CELL&&q.z<=box[3]+CELL),out=[];
+ for(let i=0;i<queue.length;i++){const q=queue[i];for(const [a,b] of [[-.5,0],[.5,0],[0,-.5],[0,.5]]){
+  const k=key(q.x+a,q.z+b),cell=eligible.get(k);if(!cell)continue;eligible.delete(k);queue.push(cell);out.push(cell);
+ }}
+ return {cells:out,steep,blocked,unconnected:eligible.size};
+}
 export function planPublicPaving(data,walks,heightAt){
  const cells=new Map(),gravelCells=new Set(),solid=realmPavingSolidIndex(data.volumes,walks?.passages),originalSolid=realmSolidIndex(data.volumes),key=(i,j)=>i+','+j;
  const add=(i,j,kind)=>{const x=(i+.5)*CELL,z=(j+.5)*CELL;if(!inArea(x,z))return;const k=key(i,j);if(!cells.has(k)||kind==='square')cells.set(k,kind);};
@@ -129,7 +170,8 @@ export function planPublicPaving(data,walks,heightAt){
  const reserved=new Set([...cells.keys()].map(k=>k.split(',').map(n=>Number(n)*CELL).join(',')));
  const localLanes=planLocalLaneCoverage(data,walks,heightAt,output,reserved);
  output.push(...localLanes);
- return {cells:output,rejected,squareSources,localLaneCells:localLanes.length,localLaneSources:[...new Set(localLanes.map(q=>q.localLaneSourceId))].sort(),sourceSegments:unique.size,streetExtensionCells:extension.length,streetExtensionSources:[...new Set(extension.map(q=>q.extensionSourceId))].sort(),gatePassageCells:output.filter(q=>q.gatePassage).length,cellSize:CELL,lift:LIFT,interpretive:true};
+ const gateCoverage=planGateSurfaceCoverage(data,walks,heightAt,output);output.push(...gateCoverage.cells);
+ return {gateSurfaceAddedCells:gateCoverage.cells.length,gateSurfaceSteep:gateCoverage.steep,gateSurfaceBlocked:gateCoverage.blocked,gateSurfaceUnconnected:gateCoverage.unconnected,cells:output,rejected,squareSources,localLaneCells:localLanes.length,localLaneSources:[...new Set(localLanes.map(q=>q.localLaneSourceId))].sort(),sourceSegments:unique.size,streetExtensionCells:extension.length,streetExtensionSources:[...new Set(extension.map(q=>q.extensionSourceId))].sort(),gatePassageCells:output.filter(q=>q.gatePassage).length,cellSize:CELL,lift:LIFT,interpretive:true};
 }
 export function planVenuePlaques(data,doors,windows,walks,heightAt){
  const solid=realmSolidIndex(data.volumes),used=new Set(),out=[],[dx,dz]=walks?.osm_offset||[0,0];
@@ -313,5 +355,5 @@ export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[
   for(const side of [-1,1]){const face=new THREE.Mesh(new THREE.PlaneGeometry(.57,.39),mat);face.rotation.y=side*Math.PI/2;face.position.set(side*.033,-.02,.44);g.add(face);}
   layer.add(g);
  }
- parent.add(layer);return {layer,counts:{venueBladeSigns:bladeSigns.length,pavingCells:plan.cells.length,pavingM2:plan.cells.length*CELL*CELL,squareSources:plan.squareSources,gatePassageCells:plan.gatePassageCells,gatePassageM2:plan.gatePassageCells*CELL*CELL,sanDonatoGravelCells:plan.cells.filter(q=>q.finish==='san-donato-gravel').length,venuePlaques:plaques.length,streetExtensionCells:plan.streetExtensionCells,streetExtensionM2:plan.streetExtensionCells*CELL*CELL,streetExtensionSources:plan.streetExtensionSources,localLaneCells:plan.localLaneCells,localLaneM2:plan.localLaneCells*CELL*CELL,localLaneSources:plan.localLaneSources,rejectedPavingCells:plan.rejected},plan,plaques,bladeSigns};
+ parent.add(layer);return {layer,counts:{gateSurfaceAddedCells:plan.gateSurfaceAddedCells,gateSurfaceAddedM2:plan.gateSurfaceAddedCells*CELL*CELL,gateSurfaceSteep:plan.gateSurfaceSteep,gateSurfaceBlocked:plan.gateSurfaceBlocked,gateSurfaceUnconnected:plan.gateSurfaceUnconnected,venueBladeSigns:bladeSigns.length,pavingCells:plan.cells.length,pavingM2:plan.cells.length*CELL*CELL,squareSources:plan.squareSources,gatePassageCells:plan.gatePassageCells,gatePassageM2:plan.gatePassageCells*CELL*CELL,sanDonatoGravelCells:plan.cells.filter(q=>q.finish==='san-donato-gravel').length,venuePlaques:plaques.length,streetExtensionCells:plan.streetExtensionCells,streetExtensionM2:plan.streetExtensionCells*CELL*CELL,streetExtensionSources:plan.streetExtensionSources,localLaneCells:plan.localLaneCells,localLaneM2:plan.localLaneCells*CELL*CELL,localLaneSources:plan.localLaneSources,rejectedPavingCells:plan.rejected},plan,plaques,bladeSigns};
 }
