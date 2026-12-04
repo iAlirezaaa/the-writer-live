@@ -13,7 +13,7 @@ const dir=path.resolve(process.env.CIVITA_QA_ARTIFACTS||path.join(root,'civita-b
 const smoke=process.env.CIVITA_QA_PROFILE==='smoke';
 const device=process.env.CIVITA_QA_DEVICE||'all';
 const shard=process.env.CIVITA_QA_SHARD||'full';
-const desktopViews={full:['piazza','palazzo','gate','bridge','east','home','building','overview'],west:['piazza','palazzo','gate','bridge'],east:['east','home'],interior:['building','overview'],tours:[]};
+const desktopViews={full:['piazza','palazzo','gate','bridge','east','home','north','vescovile','building','groundfloor','overview'],west:['piazza','palazzo','gate','bridge'],east:['east','home','north','vescovile'],interior:['building','groundfloor','overview'],tours:[]};
 assert.ok(Object.hasOwn(desktopViews,shard),'Unknown CIVITA_QA_SHARD');
 assert.ok(shard==='full'||device==='desktop','Shards apply only to desktop');
 assert.ok(['all','desktop','mobile'].includes(device),'Unknown CIVITA_QA_DEVICE');
@@ -46,6 +46,18 @@ async function sourceCensus(){
 
 (async()=>{
  await fs.mkdir(dir,{recursive:true});
+ // Fail before launching Chromium when an entrypoint and the navigation registry drift.
+ const registry=await fs.readFile(path.join(root,'web/observer-ui.js'),'utf8');
+ const groups=registry.slice(registry.indexOf('const SCENE_GROUPS='),registry.indexOf('const HINT_KEY='));
+ const grouped=[...groups.matchAll(/ids:\[([^\]]+)\]/g)].flatMap(m=>[...m[1].matchAll(/"([^"]+)"/g)].map(x=>x[1]));
+ for(const entry of ['index.html','web/index.html']){
+  let html;try{html=await fs.readFile(path.join(root,entry),'utf8');}catch(e){if(entry==='index.html'&&e.code==='ENOENT')continue;throw e;}
+  const actual=[...html.matchAll(/<button\b[^>]*data-view="([^"]+)"/g)].map(m=>m[1]);
+  assert.equal(new Set(actual).size,actual.length,entry+' duplicate view ID');
+  assert.deepEqual([...actual].sort(),[...grouped].sort(),entry+' observer view parity');
+ }
+
+
  const report={schema:2,profile:smoke?'smoke':'full',device,shard,startedAt:new Date().toISOString(),sourceCoverage:await sourceCensus(),sessions:[],failures:[]};
  async function persist(){
   await fs.writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2));
@@ -114,7 +126,7 @@ async function sourceCensus(){
      const layout=await viewportState();
      session.captureAttempt={label,state:q,layout};await persist();
      let file=name+'-'+label+'.png',captureMethod='page-screenshot',fullPageScreenshotError=null;
-     try{await page.screenshot({path:path.join(dir,file),timeout:['building','overview'].includes(label)?90000:60000,animations:'disabled',caret:'hide'});}
+     try{await page.screenshot({path:path.join(dir,file),timeout:['building','overview','groundfloor'].includes(label)?90000:60000,animations:'disabled',caret:'hide'});}
      catch(e){
       if(!/Timeout/i.test(String(e)))throw e;
       fullPageScreenshotError=String(e);
@@ -153,7 +165,7 @@ async function sourceCensus(){
      session.captures.push({label,file,state:q,layout,captureMethod,fullPageScreenshotError});delete session.captureAttempt;await persist();
      console.log('CIVITA-CAPTURE',JSON.stringify({device:name,view:label,captureMethod,triangles:q.triangles,drawCalls:q.drawCalls,frames:q.frames}));
      assertViewport(layout);
-     if(['building','overview'].includes(q.view))assert.ok(q.furnishing.ivyHomeCutHidden>0,'Home exterior ivy must clear the room cutaway');
+     if(['building','overview','groundfloor'].includes(q.view))assert.ok(q.furnishing.ivyHomeCutHidden>0,'Home exterior ivy must clear the room cutaway');
      else assert.equal(q.furnishing.ivyHomeCutHidden,0,'Exterior views and tours restore all home ivy');
      return q;
     }finally{await page.evaluate(async()=>{await window.__civitaQAControl.resume();});}
@@ -208,7 +220,7 @@ async function sourceCensus(){
      session.interactions.push({type:'startup-view-parity',cameraDistance:distance(first.camera,reselected.camera),targetDistance:distance(first.target,reselected.target)});
     });
     if(!smoke){
-     for(const view of name==='desktop'?desktopViews[shard]:['piazza','palazzo','bridge','east','home','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
+     for(const view of name==='desktop'?desktopViews[shard]:['piazza','palazzo','bridge','east','home','north','vescovile','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
      if(name==='desktop'&&(shard==='full'||shard==='tours')){
       for(const [i,id] of ['bridge','historic','north','east'].entries())await attempt('tour:'+id,()=>tourCheck(i,id,id==='historic'));
       await attempt('view:piazza-night',async()=>{

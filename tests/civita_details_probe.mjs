@@ -402,3 +402,12 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){const group=d.layer.getObjectByName(name);assert.equal(group.userData.instanceCount,d.counts.trees);assert.equal(group.children.reduce((s,m)=>s+m.count,0),d.counts.trees);for(const m of group.children){assert.equal(m.geometry.attributes.position.count,p.count);assert.equal(m.material.flatShading,false);assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));}}
  console.log('CIVITA-TREE-CANOPY-STUDY-OK',{trees:d.counts.trees,min,max,trianglesPerCrown:p.count/3});
 }
+
+// MAYOR-173: independent original relief, no measured iconography claim.
+{
+ const g=d.layer.getObjectByName('civita-san-donato-facade'),r=g.getObjectByName('san-donato-ceramic-group-study');
+ assert.ok(r&&r.userData.interpretive&&!r.userData.measured);assert.equal(r.children.length,3);
+ assert.equal(r.children.filter(o=>o.name==='san-donato-central-devotional-study').length,1);
+ for(const figure of r.children){assert.ok(figure.position.toArray().every(Number.isFinite));figure.traverse(m=>{if(!m.isMesh)return;m.geometry.computeBoundingBox();assert.ok(figure.position.z+m.position.z+m.geometry.boundingBox.max.z*m.scale.z<=.8);assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));});}
+ console.log('CIVITA-SAN-DONATO-CERAMIC-STUDY-OK',r.children.length);
+}
