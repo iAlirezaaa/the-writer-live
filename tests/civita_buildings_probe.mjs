@@ -467,6 +467,6 @@ console.log('MAYOR-184 narrow-stoop and tabletop checks passed');
  assert.deepEqual(planWesternFrontage(f,roof,[],flat,()=>true),[]);
  assert.deepEqual(planWesternFrontage({...f,id:'unlisted'},roof,[],flat),[]);
  const opening={x:5,z:0,y:2.8,yaw:Math.PI,w:2,h:3};
- assert.ok(planWesternFrontage(f,roof,[opening],flat,deny).filter(r=>r.edge===0).every(r=>r.r<=3.56||r.l>=6.44||r.y+r.scale[1]/2<=2.42||r.y-r.scale[1]/2>=6.26));
+ assert.ok(planWesternFrontage(f,roof,[opening],flat,deny).filter(r=>r.edge===0).every(r=>r.r<=3.56+1e-9||r.l>=6.44-1e-9||r.y+r.scale[1]/2<=2.42+1e-9||r.y-r.scale[1]/2>=6.26-1e-9));
  console.log('CIVITA-WESTERN-FRONTAGE-OK',JSON.stringify({candidateVolumes:ids.length,installedVolumes:[...new Set(records.map(r=>r.volumeId))],belts:records.filter(r=>r.kind==='belt').length,quoins:records.filter(r=>r.kind==='quoin').length}));
 }
