@@ -1,6 +1,6 @@
 /* MAYOR-089: unit/terrain regressions for interpretive furniture support and chimney roof contact. */
 import assert from 'node:assert/strict';
-import {cafeFootGround,planCafeTerrace,cafeParasolSupport,cafeCanopyRadius,cafeEaveRadius,flagAttachment} from '../web/civita-street-furnishing.js';
+import {cafeFootGround,planCafeTerrace,cafeParasolSupport,cafeCanopyRadius,cafeEaveRadius,flagAttachment,planNarrowStoop,planCafeTableDressing} from '../web/civita-street-furnishing.js';
 import {chimneyStackSpan,anchorWriterHome} from '../web/civita-writer-home.js';
 import {decodeDem,createHeightSampler} from '../web/civita-measured-terrain.js';
 import {readFileSync} from 'node:fs';
@@ -78,3 +78,22 @@ const gable={...eaveFixture,eave_y:1,roof:{ridge:[2,2,1,0],dmax:2,slope:.8}};
 assert.ok(cafeEaveRadius({x:-1.5,z:2,y:0},[gable],1.42)<1.42);
 assert.ok(cafeEaveRadius({x:2,z:-3,y:0},[eaveFixture],3)<3);
 console.log('CIVITA-EAVE-AND-FLAG-OK');
+
+// MAYOR-184: broad cross-grade fails but a contained narrower flight fits.
+const door184={y:0,yaw:0},steps184=Array.from({length:3},(_,i)=>({x:0,z:.5+i*.32,y:-.08-i*.13,yaw:0,sx:1.5+i*.2,sy:.14,sz:.34}));
+const grade184=(x,z)=>Math.abs(x)>.57?.3:-.35;
+const narrow184=planNarrowStoop(grade184,door184,steps184);
+assert.ok(narrow184);assert.ok(narrow184.width<=1.02);
+let previous184=.13;
+for(const t of narrow184.treads){assert.ok(t.top<=previous184+1e-9&&previous184-t.top<=.19+1e-9);assert.ok(t.covered&&!t.buried);previous184=t.top;}
+assert.ok(narrow184.outerDropMax<=.19+1e-9);
+assert.equal(planNarrowStoop(()=>.3,door184,steps184),null);
+assert.equal(planNarrowStoop(()=>NaN,door184,steps184),null);
+assert.equal(planNarrowStoop(grade184,door184,steps184,()=>true),null);
+const table184={x:10,z:20,y:2};
+for(const yaw of [0,.4,Math.PI/2]){
+ const settings=planCafeTableDressing([table184],yaw);assert.equal(settings.length,2);
+ for(const v of settings){assert.ok(Math.hypot(v.x-table184.x,v.z-table184.z)+.073<.36);assert.equal(v.y,table184.y+.02);}
+ assert.ok(Math.hypot(settings[0].x-settings[1].x,settings[0].z-settings[1].z)>.146);
+}
+console.log('MAYOR-184 narrow-stoop and tabletop checks passed');

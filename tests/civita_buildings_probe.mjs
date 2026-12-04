@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildCivitaBuildings,planGateVault,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,streetRoofUV,streetChimneySupported,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE,planPriestFront,planPriestBatter,PRIEST_FRONT_STUDY,masonryStyleForEdge,weatheredWall} from '../web/civita-buildings.js';
-import {routeClearanceIndex} from '../web/civita-street-furnishing.js';
+import {routeClearanceIndex,planNarrowStoop,planCafeTableDressing} from '../web/civita-street-furnishing.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,terrainInnerHole,terrainGeometry,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
@@ -411,3 +411,22 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  const v=byId.get('VT334_0000036773-293'),roof=resolveRoof(v);assert.deepEqual(planNorthArticulation(v,roof,[],()=>NaN,()=>false,CENTRAL_ARTICULATION_PROFILES),[]);assert.deepEqual(planNorthArticulation(v,roof,[],()=>v.base_y,()=>true,CENTRAL_ARTICULATION_PROFILES),[]);
  console.log('CIVITA-CENTRAL-ARTICULATION-OK',JSON.stringify({records:records.length,volumes:[...new Set(records.map(r=>r.volumeId))]}));
 }
+
+// MAYOR-184: broad cross-grade fails but a contained narrower flight fits.
+const door184={y:0,yaw:0},steps184=Array.from({length:3},(_,i)=>({x:0,z:.5+i*.32,y:-.08-i*.13,yaw:0,sx:1.5+i*.2,sy:.14,sz:.34}));
+const grade184=(x,z)=>Math.abs(x)>.57?.3:-.35;
+const narrow184=planNarrowStoop(grade184,door184,steps184);
+assert.ok(narrow184);assert.ok(narrow184.width<=1.02);
+let previous184=.13;
+for(const t of narrow184.treads){assert.ok(t.top<=previous184+1e-9&&previous184-t.top<=.19+1e-9);assert.ok(t.covered&&!t.buried);previous184=t.top;}
+assert.ok(narrow184.outerDropMax<=.19+1e-9);
+assert.equal(planNarrowStoop(()=>.3,door184,steps184),null);
+assert.equal(planNarrowStoop(()=>NaN,door184,steps184),null);
+assert.equal(planNarrowStoop(grade184,door184,steps184,()=>true),null);
+const table184={x:10,z:20,y:2};
+for(const yaw of [0,.4,Math.PI/2]){
+ const settings=planCafeTableDressing([table184],yaw);assert.equal(settings.length,2);
+ for(const v of settings){assert.ok(Math.hypot(v.x-table184.x,v.z-table184.z)+.073<.36);assert.equal(v.y,table184.y+.02);}
+ assert.ok(Math.hypot(settings[0].x-settings[1].x,settings[0].z-settings[1].z)>.146);
+}
+console.log('MAYOR-184 narrow-stoop and tabletop checks passed');
