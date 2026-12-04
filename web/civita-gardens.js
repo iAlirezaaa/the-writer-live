@@ -87,6 +87,20 @@ export function planCivitaGardens(source,data,walks,heightAt){
   const base=Math.min(...ys)-.012,top=Math.max(...ys)+h;
   tufts.push({x:px,z:pz,y:base,height:top-base,tone,yaw});
  }
+ // MAYOR-183: mixed-height planting study on already admitted roots.
+ // Mapped outline does not establish species or actual planting positions.
+ const midX=(bounds[0]+bounds[2])/2,midZ=(bounds[1]+bounds[3])/2;
+ const accents=[];
+ for(let quadrant=0;quadrant<4;quadrant++){
+  const candidates=plants.filter(p=>((p.x>=midX?1:0)+(p.z>=midZ?2:0))===quadrant)
+    .sort((a,b)=>b.r-a.r||a.x-b.x||a.z-b.z);
+  let count=0;
+  for(const p of candidates){
+   if(count>=4)break;
+   if(accents.some(a=>Math.hypot(a.x-p.x,a.z-p.z)<1.45))continue;
+   p.h=.95+.25*p.tone;p.accent=true;accents.push(p);count++;
+  }
+ }
  const center=[ring.slice(0,-1).reduce((n,p)=>n+p[0],0)/(ring.length-1),ring.slice(0,-1).reduce((n,p)=>n+p[1],0)/(ring.length-1)];
  return {ring,bounds,plants,tufts,rejectedPlants,areaM2:area(ring),center:{x:center[0],z:center[1],y:heightAt(...center)},sourceId:'way/'+source.feature.source_id,sourceVersion:source.feature.version,interpretivePlanting:true};
 }
@@ -128,7 +142,7 @@ export function gardenHerbGeometry(THREE){
 export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
  const plan=planCivitaGardens(source,data,walks,heightAt);if(!plan)return null;
  const layer=new THREE.Group();layer.name='civita-giardino-del-poeta';
- layer.userData={sourceId:plan.sourceId,version:plan.sourceVersion,sourceURL:source.source.feature_url,license:'ODbL-1.0',terrainSource:'Regione Lazio DBGT 2014, CC BY 4.0',outlineMapped:true,plantingInterpretive:true,groundcoverPolicy:'retain-source-terrain',physicalCollider:false};
+ layer.userData={sourceId:plan.sourceId,version:plan.sourceVersion,sourceURL:source.source.feature_url,license:'ODbL-1.0',terrainSource:'Regione Lazio DBGT 2014, CC BY 4.0',outlineMapped:true,plantingInterpretive:true,canopyHeightInterpretive:true,groundcoverPolicy:'retain-source-terrain',physicalCollider:false};
  // Keep the original textured, smoothly shaded terrain visible. An opaque
  // patch with independent flat normals looked like a raised terrace even
  // though raycasts put it only 18–20 mm above the ground. The mapped outline
@@ -154,6 +168,6 @@ export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
   c.setRGB(.10+it.tone*.08,.19+it.tone*.12,.045+it.tone*.04);
  });
  parent.add(layer);
- const counts={gardenSources:1,gardenAreaM2:plan.areaM2,groundcoverM2:0,groundcoverPolicy:'retain-source-terrain',lowPlants:plan.plants.length,flowerHeads:blooms.length,rootedTufts:plan.tufts.length,groundcoverBlades:blades.length,herbLeaves:blades.length*5,rejectedPlants:plan.rejectedPlants,crownLobes:6,groundcoverSpacingM:GROUND_COVER_SPACING};
+ const counts={gardenSources:1,gardenAreaM2:plan.areaM2,groundcoverM2:0,groundcoverPolicy:'retain-source-terrain',lowPlants:plan.plants.length,mediumHeightPlants:plan.plants.filter(p=>p.accent).length,flowerHeads:blooms.length,rootedTufts:plan.tufts.length,groundcoverBlades:blades.length,herbLeaves:blades.length*5,rejectedPlants:plan.rejectedPlants,crownLobes:6,groundcoverSpacingM:GROUND_COVER_SPACING};
  return {layer,counts,plan,dispose(){parent.remove(layer);const geometries=new Set(),materials=new Set();layer.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)materials.add(m);});for(const g of geometries)g.dispose();for(const m of materials)m.dispose();}};
 }
