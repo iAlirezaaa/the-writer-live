@@ -114,7 +114,7 @@ async function sourceCensus(){
      const layout=await viewportState();
      session.captureAttempt={label,state:q,layout};await persist();
      let file=name+'-'+label+'.png',captureMethod='page-screenshot',fullPageScreenshotError=null;
-     try{await page.screenshot({path:path.join(dir,file),timeout:['building','overview'].includes(label)?90000:60000,animations:'disabled',caret:'hide'});}
+     try{await page.screenshot({path:path.join(dir,file),timeout:['building','overview','groundfloor'].includes(label)?90000:60000,animations:'disabled',caret:'hide'});}
      catch(e){
       if(!/Timeout/i.test(String(e)))throw e;
       fullPageScreenshotError=String(e);
@@ -208,7 +208,7 @@ async function sourceCensus(){
      session.interactions.push({type:'startup-view-parity',cameraDistance:distance(first.camera,reselected.camera),targetDistance:distance(first.target,reselected.target)});
     });
     if(!smoke){
-     for(const view of name==='desktop'?desktopViews[shard]:['piazza','palazzo','bridge','east','home','north','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
+     for(const view of name==='desktop'?desktopViews[shard]:['piazza','palazzo','bridge','east','home','north','vescovile','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
      if(name==='desktop'&&(shard==='full'||shard==='tours')){
       for(const [i,id] of ['bridge','historic','north','east'].entries())await attempt('tour:'+id,()=>tourCheck(i,id,id==='historic'));
       await attempt('view:piazza-night',async()=>{

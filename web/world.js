@@ -1916,8 +1916,8 @@ function setView(name) {
   celestial.shadow.camera.updateProjectionMatrix();
   // Only outdoor geographic views need city-scale visibility. Restore the
   // original interior fog without touching author-room geometry or content.
-  scene.fog.near = name === "civita" ? 95 : name === "town" ? 56 : 38;
-  scene.fog.far = name === "civita" ? 680 : name === "town" ? 270 : 115;
+  scene.fog.near = name === "civita" ? 95 : ["town","north"].includes(name) ? 56 : 38;
+  scene.fog.far = name === "civita" ? 680 : ["town","north"].includes(name) ? 270 : 115;
   camera.updateProjectionMatrix();
   // Both city views frame the real Civita map: the dome and stars must cover it.
   // Room views keep the original 120/100 radii and 95-unit celestial distance.
@@ -1950,6 +1950,8 @@ function setView(name) {
     // In portrait, see the palace above the northern roofs instead of backing
     // an eye-height camera into those buildings to fit its long frontage.
     if (name === "palazzo" && camera.aspect < 1) camGoal.pos.set(-21, 24, -44);
+    // Portrait framing for all four survey candidate volumes; validate actual occlusion separately.
+    if (name === "vescovile" && camera.aspect < 1) camGoal.pos.sub(camGoal.target).multiplyScalar(Math.max(1, .83 / camera.aspect)).add(camGoal.target);
     if (name === "civita") camGoal.pos.sub(camGoal.target).multiplyScalar(Math.max(1,1.45/Math.max(.68,camera.aspect))).add(camGoal.target);
     // The orbit limits must admit the selected composition. Previously the gate's
     // upward angle and portrait aerial distance were clamped before ever settling.
