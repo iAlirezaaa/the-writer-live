@@ -181,7 +181,11 @@ export function sanDonatoGravelTone(x,z){
  // Coherent, non-periodic mottling over metres, visible even in wide views.
  const hash=(i,j)=>{const v=Math.sin(i*127.1+j*311.7)*43758.5453;return v-Math.floor(v);};
  const noise=(u,v)=>{const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,s=a*a*(3-2*a),t=b*b*(3-2*b);return (hash(i,j)*(1-s)+hash(i+1,j)*s)*(1-t)+(hash(i,j+1)*(1-s)+hash(i+1,j+1)*s)*t;};
- return .76+.22*noise(x*.31,z*.31)+.06*noise(x*1.17+8,z*1.17-5);
+ // Broad compacted/drier patches stay visible when fine grains mipmap away.
+ // Coordinates are continuous across the mapped gravel cells, with no added
+ // paving, inferred path, new geometry, or claim of measured wear.
+ const broad=noise(x*.18+11,z*.18-7),medium=noise(x*.58-4,z*.58+2);
+ return .57+.32*broad+.10*medium+.04*noise(x*1.43+8,z*1.43-5);
 }
 // Independent world-scale mottling and original relief: no new surface geometry.
 // Interpretive tile scale; physical road and square geometry stay unchanged.
@@ -223,7 +227,14 @@ function pavingTexture(THREE){
 function gravelTexture(THREE){
  if(typeof document==='undefined')return null;
  const c=document.createElement('canvas');c.width=c.height=512;
- const g=c.getContext('2d'),r=seeded(144);g.fillStyle='#b6a18a';g.fillRect(0,0,512,512);
+ const g=c.getContext('2d'),r=seeded(144);g.fillStyle='#ac9980';g.fillRect(0,0,512,512);
+ // Original aggregate, larger than the previous subpixel-only finish.
+ // Wrapped scatter keeps the 2m tile seam continuous.
+ for(let i=0;i<320;i++){
+  const x=r()*512,y=r()*512,w=3+r()*10,h=2+r()*6,v=90+Math.floor(r()*68);
+  g.fillStyle='rgba('+v+','+(v-11)+','+(v-24)+',.38)';
+  for(const dx of [-512,0,512])for(const dy of [-512,0,512])g.fillRect(x+dx,y+dy,w,h);
+ }
  for(let i=0;i<2300;i++){
   const x=r()*512,y=r()*512,w=2+r()*7,h=1+r()*4,v=145+Math.floor(r()*75);
   g.fillStyle='rgba('+v+','+(v-15)+','+(v-33)+',.26)';g.fillRect(x,y,w,h);
