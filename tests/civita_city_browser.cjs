@@ -13,7 +13,7 @@ const dir=path.resolve(process.env.CIVITA_QA_ARTIFACTS||path.join(root,'civita-b
 const smoke=process.env.CIVITA_QA_PROFILE==='smoke';
 const device=process.env.CIVITA_QA_DEVICE||'all';
 const shard=process.env.CIVITA_QA_SHARD||'full';
-const desktopViews={full:['piazza','palazzo','gate','bridge','east','home','building','overview'],west:['piazza','palazzo','gate','bridge'],east:['east','home'],interior:['building','overview'],tours:[]};
+const desktopViews={full:['piazza','palazzo','gate','bridge','east','home','north','vescovile','building','groundfloor','overview'],west:['piazza','palazzo','gate','bridge'],east:['east','home','north','vescovile'],interior:['building','groundfloor','overview'],tours:[]};
 assert.ok(Object.hasOwn(desktopViews,shard),'Unknown CIVITA_QA_SHARD');
 assert.ok(shard==='full'||device==='desktop','Shards apply only to desktop');
 assert.ok(['all','desktop','mobile'].includes(device),'Unknown CIVITA_QA_DEVICE');
@@ -153,7 +153,7 @@ async function sourceCensus(){
      session.captures.push({label,file,state:q,layout,captureMethod,fullPageScreenshotError});delete session.captureAttempt;await persist();
      console.log('CIVITA-CAPTURE',JSON.stringify({device:name,view:label,captureMethod,triangles:q.triangles,drawCalls:q.drawCalls,frames:q.frames}));
      assertViewport(layout);
-     if(['building','overview'].includes(q.view))assert.ok(q.furnishing.ivyHomeCutHidden>0,'Home exterior ivy must clear the room cutaway');
+     if(['building','overview','groundfloor'].includes(q.view))assert.ok(q.furnishing.ivyHomeCutHidden>0,'Home exterior ivy must clear the room cutaway');
      else assert.equal(q.furnishing.ivyHomeCutHidden,0,'Exterior views and tours restore all home ivy');
      return q;
     }finally{await page.evaluate(async()=>{await window.__civitaQAControl.resume();});}
@@ -208,7 +208,7 @@ async function sourceCensus(){
      session.interactions.push({type:'startup-view-parity',cameraDistance:distance(first.camera,reselected.camera),targetDistance:distance(first.target,reselected.target)});
     });
     if(!smoke){
-     for(const view of name==='desktop'?desktopViews[shard]:['piazza','palazzo','bridge','east','home','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
+     for(const view of name==='desktop'?desktopViews[shard]:['piazza','palazzo','bridge','east','home','north','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
      if(name==='desktop'&&(shard==='full'||shard==='tours')){
       for(const [i,id] of ['bridge','historic','north','east'].entries())await attempt('tour:'+id,()=>tourCheck(i,id,id==='historic'));
       await attempt('view:piazza-night',async()=>{

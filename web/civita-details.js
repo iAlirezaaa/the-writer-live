@@ -415,6 +415,28 @@ function buildSanDonato(THREE,layer,data,surfaceHeightAt){
  for(const x of [-C/2+.20,C/2-.20])named('san-donato-upper-pilaster',trim,.28,H-L,.15,x,(H+L)/2,.53);
  const peak=H+C*.20,tri=new THREE.Shape();tri.moveTo(-C/2,H);tri.lineTo(C/2,H);tri.lineTo(0,peak);tri.closePath();
  const pediment=new THREE.Mesh(new THREE.ExtrudeGeometry(tri,{depth:.64,bevelEnabled:false}),plaster);pediment.position.z=-.12;pediment.name='san-donato-pediment';pediment.castShadow=true;g.add(pediment);
+ // The guide documents a small ceramic devotional group in the tympanum
+ // (Bower 2019, p.4). Original low-relief study, not a scan or a reproduction.
+ const ceramic=new THREE.MeshStandardMaterial({color:0xd8cabb,roughness:.72});
+ const robe=new THREE.MeshStandardMaterial({color:0xb7a594,roughness:.79});
+ const relief=new THREE.Group();relief.name='san-donato-ceramic-group-study';
+ relief.userData={interpretive:true,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',sourcePage:4,measured:false};
+ // Bound each silhouette inside the actual triangular model. No projecting
+ // geometry beyond the established .80 m facade envelope.
+ for(const [i,x] of [-C*.22,0,C*.22].entries()){
+  const central=i===1,available=peak-H-2*(peak-H)*Math.abs(x)/C;
+  const h=Math.min(central?.68:.46,available*.72);
+  if(h<=.12)continue;
+  const y=H+.07,figure=new THREE.Group();figure.name=central?'san-donato-central-devotional-study':'san-donato-attendant-study';
+  figure.position.set(x,y,.54);relief.add(figure);
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(h*.11,h*.24,h*.63,8),robe);body.position.set(0,h*.35,.05);body.scale.z=.34;figure.add(body);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(h*.125,10,8),ceramic);head.position.set(0,h*.78,.07);head.scale.z=.55;figure.add(head);
+  if(!central)for(const sign of [-1,1]){
+   const wing=new THREE.Mesh(new THREE.SphereGeometry(h*.24,10,8),ceramic);wing.scale.set(.46,1,.16);wing.rotation.z=sign*.5;wing.position.set(sign*h*.21,h*.46,.03);figure.add(wing);
+  }
+  figure.traverse(m=>{if(m.isMesh){m.castShadow=true;m.receiveShadow=true;}});
+ }
+ g.add(relief);
  const cornice=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],m=named('san-donato-pediment-cornice',trim,Math.hypot(dx,dy),.22,.26,(a[0]+b[0])/2,(a[1]+b[1])/2,.56);m.rotation.z=Math.atan2(dy,dx);};
  cornice([-C/2,H],[C/2,H]);cornice([-C/2,H],[0,peak]);cornice([0,peak],[C/2,H]);
  for(const [i,x] of portalCenters.entries()){
