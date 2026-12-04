@@ -952,8 +952,10 @@ export function planVescovileClimbers(v,openings,surfaceHeightAt,occluded=()=>fa
 
 // MAYOR-175: source-ID-specific upper-wall architectural study. No historic identity or measured ornament claim.
 export const NORTH_ARTICULATION_PROFILES=Object.freeze({"VT334_0000036770-282":{"edges":[0,1,2],"levels":[0.36,0.71],"quoin":0.34},"VT334_0000036770-283":{"edges":[0,4],"levels":[0.55],"quoin":0.26},"VT334_0000036770-284":{"edges":[4,0,1],"levels":[0.34,0.69],"quoin":0.42},"VT334_0000036770-285":{"edges":[11,4],"levels":[0.6],"quoin":0.28}});
-export function planNorthArticulation(v,roof,openings,surfaceHeightAt,occluded=()=>false){
- const p=NORTH_ARTICULATION_PROFILES[v.id];if(!p)return [];
+// MAYOR-176: independent central source-envelope study; exact ornament/parcel identity remains unverified.
+export const CENTRAL_ARTICULATION_PROFILES=Object.freeze({"VT334_0000036773-290":{"edges":[0,2,5],"levels":[0.72],"quoin":0.25},"VT334_0000036773-291":{"edges":[1,3],"levels":[0.72],"quoin":0.28},"VT334_0000036773-292":{"edges":[1,3],"levels":[0.68],"quoin":0.26},"VT334_0000036773-293":{"edges":[0,3],"levels":[0.43,0.76],"quoin":0.32},"VT334_0000036773-294":{"edges":[0,1,4],"levels":[0.7],"quoin":0.3},"VT334_0000036776-299":{"edges":[4,5,6,7,8],"levels":[0.38,0.69],"quoin":0.38},"VT334_0000036776-301":{"edges":[0,1,2,4,5],"levels":[0.42,0.73],"quoin":0.33}});
+export function planNorthArticulation(v,roof,openings,surfaceHeightAt,occluded=()=>false,profiles=NORTH_ARTICULATION_PROFILES){
+ const p=profiles[v.id];if(!p)return [];
  const result=[];
  for(const edge of p.edges){
   const a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length],wall=v.walls[edge];if(!a||!b||!wall||wall[2]!=null)continue;
@@ -1000,7 +1002,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const homeVolume=home?data.volumes.find(v=>v.id===home.volumeId):null;
  const walls=new Batch(),roofs=new Batch(),trim=new Batch(),reveals=new Batch(),batter=new Batch(),batterRecords=[],openings=[],extras={chimneys:[],caps:[],pipes:[]};
  const climbers=[],masonryRecords=[],construction={batch:new Batch(),records:[],ventRecords:[]};extras.ventPosts=[];
- const northArticulation=[];
+ const northArticulation=[],centralArticulation=[];
  const facadeCounts={volumes:0,windows:0,doors:0},streetRows={volumes:0,aligned:0,added:0,interpretive:true};
  const support={volumes:0,lowered:0,samples:0,missing:0,maxLowering:0,missingCentre:0,incompleteVolumes:[]};
  const supportVolume=v=>{
@@ -1050,6 +1052,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   const plans=village?planFacadeRecesses(v,roof,volumeOpenings,.22,occluded):[];
   if(plans.length){facadeCounts.volumes++;for(const p of plans)facadeCounts[p.opening.kind==='window'?'windows':'doors']++;}
   northArticulation.push(...planNorthArticulation(v,roof,volumeOpenings,surfaceHeightAt,occluded));
+  centralArticulation.push(...planNorthArticulation(v,roof,volumeOpenings,surfaceHeightAt,occluded,CENTRAL_ARTICULATION_PROFILES).map(r=>({...r,color:r.kind==='course'?0xb4a28b:0x95836c})));
   const styleForEdge=edge=>masonryStyleForEdge(v,edge);
   for(let edge=0;edge<v.ring.length;edge++){const style=styleForEdge(edge);if(style){const a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length];masonryRecords.push({volumeId:v.id,edge,style,lengthM:Math.hypot(b[0]-a[0],b[1]-a[1])});}}
   addWalls(walls,v,roof,null,{THREE,plans,reveals,styleForEdge});addRoof(THREE,roofs,v,roof);
@@ -1179,6 +1182,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  return {windows,doors};
  };
  const {windows,doors}=dress(layer,openings,extras,trim);
+ if(centralArticulation.length){const m=instanced(THREE,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.96}),centralArticulation,'civita-central-articulation');m.castShadow=true;m.userData={interpretive:true,identityVerified:false,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',records:centralArticulation};layer.add(m);}
  if(northArticulation.length){const m=instanced(THREE,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xa7977b,roughness:.96}),northArticulation,'civita-north-articulation');m.castShadow=true;m.receiveShadow=true;m.userData={interpretive:true,identityVerified:false,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',records:northArticulation};layer.add(m);}
  if(climbers.length){const mesh=instanced(THREE,new THREE.IcosahedronGeometry(1,0),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),climbers,'civita-vescovile-climbers');mesh.userData={...VESCOVILE_COURTYARD_STUDY,volumeCount:new Set(climbers.map(i=>i.volumeId)).size,leafCount:climbers.length};layer.add(mesh);}
  const palaceVolume=volumes.find(v=>v.id===ALEMANNI_FACADE_REFERENCE.volumeId);
