@@ -131,9 +131,14 @@ export function planVenueBladeSigns(data,plaques,doors,windows,heightAt){
 // A world-continuous low-frequency variation for the sourced gravel square;
 // not a copy of a photograph or an alteration of the surveyed surface.
 export function sanDonatoGravelTone(x,z){
- return .92+.045*Math.sin(x*.31+z*.12)+.025*Math.sin(z*.53-x*.17)+.01*Math.cos(x*.91+z*.67);
+ // Coherent, non-periodic mottling over metres, visible even in wide views.
+ const hash=(i,j)=>{const v=Math.sin(i*127.1+j*311.7)*43758.5453;return v-Math.floor(v);};
+ const noise=(u,v)=>{const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,s=a*a*(3-2*a),t=b*b*(3-2*b);return (hash(i,j)*(1-s)+hash(i+1,j)*s)*(1-t)+(hash(i,j+1)*(1-s)+hash(i+1,j+1)*s)*t;};
+ return .76+.22*noise(x*.31,z*.31)+.06*noise(x*1.17+8,z*1.17-5);
 }
 // Independent world-scale mottling and original relief: no new surface geometry.
+// Interpretive tile scale; physical road and square geometry stay unchanged.
+export function streetFinishUvScale(finish){return finish==='stone'?1/1.35:1/2;}
 export function streetStoneTone(x,z){return .93+.045*Math.sin(x*.23+z*.37)+.025*Math.cos(z*.71-x*.49);}
 function seeded(seed){let s=seed>>>0;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
 // MAYOR-164: a periodic hand-laid stone study. No copied source pixels or
@@ -147,15 +152,15 @@ export function streetPavingBlocks(){
 function pavingTexture(THREE){
  if(typeof document==='undefined')return null;
  const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d'),r=seeded(139);
- g.fillStyle='#72695e';g.fillRect(0,0,512,512);
+ g.fillStyle='#81786b';g.fillRect(0,0,512,512);
  for(const {x,y,w,h} of streetPavingBlocks()){
-  const v=119+Math.floor(r()*43),j=2+r()*3,k=2+r()*3;
+  const v=125+Math.floor(r()*37),j=1.5+r()*2,k=1.5+r()*2;
   // Generate the irregular polygon and surface marks once, then repeat the
   // exact same tile on the wrapped edge, never new random marks.
   const marks=Array.from({length:Math.round(w/4)},()=>({x:5+r()*(w-12),y:5+r()*52,w:2+r()*4,h:1+r()*3,dark:r()<.5}));
   for(const shift of [-512,0,512]){
    const a=x+shift;if(a+w<0||a>=512)continue;
-   g.beginPath();g.moveTo(a+j,y+3);g.lineTo(a+w-3,y+k);g.lineTo(a+w-k,y+h-3);g.lineTo(a+3,y+h-j);g.closePath();
+   g.beginPath();g.moveTo(a+j,y+2);g.lineTo(a+w-2,y+k);g.lineTo(a+w-k,y+h-2);g.lineTo(a+2,y+h-j);g.closePath();
    g.fillStyle='rgb('+v+','+(v-8)+','+(v-17)+')';g.fill();
    g.save();g.clip();g.strokeStyle='rgba(245,224,194,.23)';g.lineWidth=2;g.stroke();
    for(const m of marks){g.fillStyle=m.dark?'rgba(40,32,25,.16)':'rgba(234,217,194,.15)';g.fillRect(a+m.x,y+m.y,m.w,m.h);}g.restore();
@@ -219,7 +224,7 @@ export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[
  for(const q of plan.cells){if(q.finish!==finish)continue;const col=q.kind==='square'?1:.93;
   for(let i=0;i<2;i++)for(let j=0;j<2;j++){
    const a=i*3+j,b=(i+1)*3+j,c=i*3+j+1,d=(i+1)*3+j+1;
-   for(const k of [a,c,b,b,c,d]){const x=q.x+Math.floor(k/3)*CELL/2,z=q.z+(k%3)*CELL/2;positions.push(x,q.heights[k],z);uv.push(x/2,z/2);const tone=finish==='san-donato-gravel'?sanDonatoGravelTone(x,z):col*streetStoneTone(x,z);colors.push(tone,tone,tone);}
+   for(const k of [a,c,b,b,c,d]){const x=q.x+Math.floor(k/3)*CELL/2,z=q.z+(k%3)*CELL/2;positions.push(x,q.heights[k],z);const uvScale=streetFinishUvScale(finish);uv.push(x*uvScale,z*uvScale);const tone=finish==='san-donato-gravel'?sanDonatoGravelTone(x,z):col*streetStoneTone(x,z);colors.push(tone,tone,tone);}
   }
  }
  const count=positions.length/3-start;if(count)groups.push({start,count,materialIndex:finish==='stone'?0:1});}
@@ -228,7 +233,7 @@ export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[
  const gravel=gravelTexture(THREE),gravelMaterial=new THREE.MeshStandardMaterial({color:gravel?0xffffff:0xb6a18a,map:gravel,vertexColors:true,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
  // Bump uses the original procedural pattern in linear space, not photo pixels.
  // Separate sampler preserves the sRGB albedo and gives joints/fine gravel relief.
- for(const [m,tex,scale] of [[material,map,.024],[gravelMaterial,gravel,.011]])if(tex){const bump=tex.clone();bump.colorSpace=THREE.NoColorSpace;bump.needsUpdate=true;m.bumpMap=bump;m.bumpScale=scale;}
+ for(const [m,tex,scale] of [[material,map,.016],[gravelMaterial,gravel,.011]])if(tex){const bump=tex.clone();bump.colorSpace=THREE.NoColorSpace;bump.needsUpdate=true;m.bumpMap=bump;m.bumpScale=scale;}
  const mesh=new THREE.Mesh(geo,[material,gravelMaterial]);mesh.name='civita-paved-lanes-and-squares';mesh.receiveShadow=true;layer.add(mesh);
  const plaques=planVenuePlaques(data,doors,windows,walks,heightAt);
  for(const p of plaques){const board=new THREE.Group();board.name='civita-venue-plaque-'+p.sourceId;board.position.set(p.x,p.y,p.z);board.rotation.y=p.yaw;board.userData={sourceId:p.sourceId,placementInterpretive:true,name:p.name,offsetM:p.offsetM};
