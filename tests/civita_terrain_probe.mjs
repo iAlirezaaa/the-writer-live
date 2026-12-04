@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {buildSurveyMassingFallback,stageSurveyBuildings} from '../web/town-civita.js';
-import {terrainMaterial} from '../web/civita-measured-terrain.js';
+import {terrainMaterial,cliffSectorStudy} from '../web/civita-measured-terrain.js';
 import {readFileSync} from 'node:fs';
 import {sampleCivitaTerrain,applyCivitaTerrainToMap,CIVITA_TERRAIN_ATTRIBUTION} from '../web/civita-terrain.js';
 import {MAP_TILES,MAP_ZOOM,mapTileRect,tileLon,tileLat,CIVITA_ORIGIN,civitaToGeo,geoToCivita} from '../web/civita-geo.mjs';
@@ -115,3 +115,17 @@ console.log('CIVITA-SURVEY-RECOVERY-OK',JSON.stringify({noWalks:noWalks.children
 
 // The garden fixture must execute in the existing city data-regression gate.
 await import('./civita_gardens_probe.mjs');
+
+// MAYOR-178: bounded reference-driven appearance weights, not surveyed geology.
+{
+ assert.equal(cliffSectorStudy(-78,0).capDepth,3);
+ assert.equal(cliffSectorStudy(65,0).capDepth,24.5);
+ assert.equal(cliffSectorStudy(0,-40).layered,1);
+ assert.equal(cliffSectorStudy(0,40).layered,0);
+ assert.equal(cliffSectorStudy(-300,0).weight,0);
+ assert.equal(cliffSectorStudy(0,300).weight,0);
+ assert.equal(cliffSectorStudy(NaN,0).weight,0);
+ for(let x=-200;x<=200;x+=5)for(let z=-150;z<=150;z+=5){const a=cliffSectorStudy(x,z);assert.ok(a.weight>=0&&a.weight<=1&&a.capDepth>=3&&a.capDepth<=24.5&&a.layered>=0&&a.layered<=1);}
+ assert.ok(shader.fragmentShader.includes('float sectorWeight=')&&shader.fragmentShader.includes('float northLayered=')&&shader.fragmentShader.includes('float capMix='));
+ console.log('CIVITA-CLIFF-SECTOR-STUDY-OK');
+}

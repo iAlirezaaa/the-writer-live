@@ -12,7 +12,7 @@ import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-f
 import {bridgeEdges} from './civita-details.js?v=mayor177-san-donato-finish';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
-import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor170-landscape';
+import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor179-cliff';
 import {buildCivitaBuildings} from './civita-buildings.js?v=mayor177-central-release';
 import {buildCivitaDetails} from './civita-details.js?v=mayor177-san-donato-finish';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor168-surface';

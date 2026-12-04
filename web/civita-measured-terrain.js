@@ -95,6 +95,15 @@ export function terrainGeometry(THREE,g,hole=null){
 
 /* Cliffs are nearly vertical, so a top-down image smears on them. Steep ground is coloured in the shader
  * by its height instead, in bands, and every surface gets fine grain so it holds up close. */
+// MAYOR-178: visual sector weights only. Di Buduo field report p.10,13
+// and Lemaire et al. 2025 Fig.10 suggest a thin western cap and distinct
+// northern layered / southern massive exposures. This is NOT a mapped formation.
+export function cliffSectorStudy(x,z){
+ const s=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
+ if(!Number.isFinite(x)||!Number.isFinite(z))return {weight:0,capDepth:26,layered:0};
+ return {weight:s(-150,-105,x)*(1-s(110,155,x))*s(-115,-75,z)*(1-s(70,115,z)),
+  capDepth:3+21.5*s(-78,65,x),layered:1-s(-22,22,z)};
+}
 export function terrainMaterial(THREE,streetY){
  const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0});
  material.onBeforeCompile=shader=>{
@@ -127,12 +136,23 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  vec3 pyro=mix(vec3(.38,.32,.24),vec3(.61,.50,.36),vertical);
  vec3 clay=mix(vec3(.42,.39,.32),vec3(.65,.60,.50),broad);
  vec3 rock=mix(clay,pyro,smoothstep(-97.0,-65.0,h+region*6.0));
- rock=mix(rock,tuff,smoothstep(-36.0,-16.0,h+region*5.0));
+ // Local interpretation, not calibrated strata boundaries: keep the global
+ // transition outside this town envelope, and avoid copying survey pixels.
+ float sectorWeight=smoothstep(-150.0,-105.0,cliffXZ.x)*(1.0-smoothstep(110.0,155.0,cliffXZ.x))*smoothstep(-115.0,-75.0,cliffXZ.y)*(1.0-smoothstep(70.0,115.0,cliffXZ.y));
+ float capDepth=mix(3.0,24.5,smoothstep(-78.0,65.0,cliffXZ.x));
+ float capMix=mix(smoothstep(-36.0,-16.0,h+region*5.0),smoothstep(-capDepth-3.5,-capDepth+3.5,h+(region-.5)*2.0),sectorWeight);
+ rock=mix(rock,tuff,capMix);
  // MAYOR-170: world XYZ erosion faces and smaller mineral fragments, interpretive only.
  float cliffFace=civitaNoise(cliffXZ*.55+vec2(h*.17,-h*.13));
  float fineFace=civitaNoise(cliffXZ*1.8+vec2(h*.8,-h*.61));
  float seams=smoothstep(.72,.88,civitaNoise(cliffXZ*.32+vec2(h*.045,-h*.027)));
  rock*= (.75+eroded*.28+grainRock*.12+cliffFace*.20)*(1.0-fissure*.29)*(1.0-seams*.23)*(.92+fineFace*.15)*(.96+beds*.08);
+ // Northern exposure has interrupted bedding; southern exposure reads as
+ // more massive, with longer vertical fracture faces. No continuous stripes.
+ float northLayered=1.0-smoothstep(-22.0,22.0,cliffXZ.y);
+ float ledge=smoothstep(.65,.88,civitaNoise(vec2(cliffXZ.x*.055+cliffXZ.y*.03,h*.34+vertical*.85)))*smoothstep(.3,.75,broad);
+ float massive=smoothstep(.65,.86,civitaNoise(cliffXZ*.34+vec2(h*.018,-h*.012)));
+ rock*=1.0-sectorWeight*capMix*mix(massive*.20,ledge*.23,northLayered);
  float steep=smoothstep(.1,.32,1.0-vCivitaNormal.y);
  // Scrub holds on the ledges where the slope eases.
  float scrub=smoothstep(.56,.74,civitaNoise(vCivitaPos.xz*.16+h*.05))*(1.0-smoothstep(.3,.62,1.0-vCivitaNormal.y));
