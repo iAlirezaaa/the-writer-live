@@ -324,3 +324,27 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  assert.ok(actual.minClearance>=2.4);
  console.log('CIVITA-GATE-VAULT-OK',JSON.stringify({triangles:actual.triangles.length,skirtPanels:actual.skirts.length,minimumSampledClearance:actual.minClearance,interpretive:true}));
 }
+
+// MAYOR-169: original roof construction study, measured footprint unchanged.
+{
+ const {planStreetEave,planVentedChimney}=await import('../web/civita-buildings.js');
+ const study=model.layer.userData.roofConstructionStudy;
+ assert.ok(study.interpretive&&study.volumeCount>0&&study.edges.length>0);
+ const mesh=model.layer.getObjectByName('civita-roof-construction');
+ assert.ok(mesh&&mesh.userData.interpretive);
+ const sourceById=new Map(data.volumes.map(v=>[v.id,v]));
+ let tiles=0,edgeM=0;
+ for(const rec of study.edges){const v=sourceById.get(rec.volumeId);assert.ok(v&&streetRowEligible(v));assert.equal(v.walls[rec.edge][2],null);assert.ok(rec.lengthM>0);assert.ok(Number.isInteger(rec.tiles)&&rec.tiles>=0);tiles+=rec.tiles;edgeM+=rec.lengthM;}
+ assert.ok(tiles>0);
+ // Two quads per segment plus two quads for each of four tile-profile steps.
+ assert.equal(mesh.geometry.attributes.position.count,12*study.edges.length+48*tiles);
+ for(const p of mesh.geometry.attributes.position.array)assert.ok(Number.isFinite(p));
+ for(const v of data.volumes)for(let i=0;i<v.ring.length;i++){const roof=resolveRoof(v),plans=planStreetEave(v,roof,i);assert.deepEqual(plans,planStreetEave(v,roof,i));if(v.walls[i][2]!=null||!streetRowEligible(v))assert.equal(plans.length,0);}
+ const vent=planVentedChimney(3,10,4,.73,.7);assert.equal(vent.posts.length,4);
+ for(const p of vent.posts){assert.ok(p.y-p.scale[1]/2<10);assert.ok(p.y+p.scale[1]/2>=vent.cap.y-vent.cap.scale[1]/2);}
+ assert.equal(planVentedChimney(3,10,4,0,.5),null);
+ assert.equal(model.layer.getObjectByName('civita-chimney-vent-posts').count,4*study.vents.length);
+ assert.equal(homed.homeLayer.getObjectByName('civita-chimney-vent-posts').count,0);
+ assert.equal(homed.homeLayer.getObjectByName('civita-roof-construction'),undefined);
+ console.log('CIVITA-ROOF-CONSTRUCTION-OK',JSON.stringify({volumes:study.volumeCount,edgeSegments:study.edges.length,edgeM,tiles,ventedStacks:study.vents.length,vertices:mesh.geometry.attributes.position.count}));
+}
