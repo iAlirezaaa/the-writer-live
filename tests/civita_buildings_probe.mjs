@@ -516,6 +516,7 @@ await import('./civita_alemanni_probe.mjs');
   const withPoint={...v,roof_point_y:v.eave_y+3};
   assert.ok(Math.abs(resolveRoof(withPoint).slope-Math.min(.55,Math.max(.14,3/v.roof.dmax)))<1e-8);
  }
+ assert.deepEqual(changed.map(v=>v.id),['VT334_0000036765-276','VT334_0000036766-277','VT334_0000036774-295','VT334_0000036775-297','VT334_0000036776-299']);
  assert.equal(changed.length,5);
  const protectedHome=data.volumes.find(v=>v.id==='VT334_0000036750-253');assert.ok(protectedHome);assert.equal(resolveRoof(protectedHome).slope,protectedHome.roof.slope);
  for(const v of data.volumes.filter(v=>!BROAD_ROOF_STUDY_IDS.includes(v.id)&&v.id!=='VT334_0000034072-003')){
