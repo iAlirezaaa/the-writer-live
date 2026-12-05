@@ -551,10 +551,11 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  // No original measured cellar section is available. Use the existing masonry bay only.
  // Surface faces inward/down; never cut the 6x6 room, arch, joists, or doorway.
  const vaultPositions=[],vaultUV=[],vx0=-2.90,vx1=-.08,vz0=-2.90,vz1=-1.51;
- const vaultSpring=y0+2.08,vaultCrown=-.32,vaultN=16;
+ const vaultSpring=y0+2.08,vaultCrown=-.60,vaultN=16;
  const vaultPoint=(i,z)=>{const t=i/vaultN;return [vx0+(vx1-vx0)*t,vaultSpring+(vaultCrown-vaultSpring)*Math.sin(Math.PI*t),z];};
  const vaultVertex=p=>{vaultPositions.push(...p);vaultUV.push((p[0]-vx0)/1.2,(p[2]-vz0)/1.2);};
- if(vaultCrown>vaultSpring&&vaultCrown<-.285){
+ // Keep the entire stone ceiling below the retained joist underside (-.52).
+ if(vaultCrown>vaultSpring&&vaultCrown<-.52){
   for(let i=0;i<vaultN;i++){
    const a=vaultPoint(i,vz0),c=vaultPoint(i+1,vz0),d=vaultPoint(i+1,vz1),e=vaultPoint(i,vz1);
    for(const v of [a,c,d,a,d,e])vaultVertex(v);
