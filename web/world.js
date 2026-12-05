@@ -5,7 +5,7 @@ import { openExplorer } from "./explorer.js?v=graph-structure-v1";
 import { initObjects, inspect, closeInspect, setTHREE } from "./objects.js?v=city-districts-20261108-v1";
 import { buildNotebook } from "./nb3d.js";
 import { initPanels } from "./panels.js";
-import { buildTown, nightLighting, STREET_Y } from "./town.js?v=mayor203-roofs";
+import { buildTown, nightLighting, STREET_Y } from "./town.js?v=mayor204-cliff-cellar";
 import {clampCivitaTarget} from "./civita-geo.mjs?v=mayor139";
 import {CITY_TOURS,createStreetTour} from "./civita-street-tour.js?v=mayor140";
 import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor201-cellar";
@@ -1909,7 +1909,7 @@ function setView(name) {
   controls.maxDistance = name === "civita" ? 370 : name === "town" ? 370 : EYE_VIEWS.has(name) ? 320 : 140;
   controls.maxPolarAngle = (name==="town" || name==="civita") ? 1.08 : EYE_VIEWS.has(name) ? 1.72 : Math.PI*0.49;
   camera.far = CITY_CAMERAS.has(name) ? 2600 : 200;
-  camera.fov = name === "cellar" ? 70 : camera.aspect < 1 ? (name === "piazza" ? 78 : ["palazzo", "home", "vescovile"].includes(name) ? 64 : 40) : 40;
+  camera.fov = name === "cellar" ? (camera.aspect < 1 ? 88 : 70) : camera.aspect < 1 ? (name === "piazza" ? 78 : ["palazzo", "home", "vescovile"].includes(name) ? 64 : 40) : 40;
   const shadowHalf = EYE_VIEWS.has(name) ? 130 : CITY_CAMERAS.has(name) ? 290 : 6;
   celestial.shadow.camera.left = -shadowHalf; celestial.shadow.camera.right = shadowHalf;
   celestial.shadow.camera.top = shadowHalf; celestial.shadow.camera.bottom = -shadowHalf;
@@ -1932,6 +1932,12 @@ function setView(name) {
   document.getElementById("writer-block-map-view")?.setAttribute("aria-pressed",String(name==="civita"));
   if (name !== "follow") {
     camGoal = { pos: new THREE.Vector3(...VIEWS[name].pos), target: new THREE.Vector3(...VIEWS[name].target) };
+    // Portrait: stand just outside the cellar arch and frame its contents, not only the vault.
+    // Both points are in the existing authored lower-floor frame; no geometry is moved.
+    if (name === "cellar" && camera.aspect < 1) {
+      camGoal.pos.set(-1.5,-1.85,-.55);
+      camGoal.target.set(-1.5,-1.95,-2.4);
+    }
     // Room view coordinates describe the writer's local 6x6 floor.
     // The entire live room is now grounded at STREET_Y, not above the city.
     if (!OUTDOOR_VIEWS.includes(name)) {
