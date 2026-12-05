@@ -292,6 +292,23 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
   vine.push([x,beamY+.13+ar()*.07,zz]);
  }
  leaves(THREE,arbor,vine);arbor.children.at(-1).name='arbor-vine-leaves';
+ // MAYOR-208: the Institute terrace photo shows woody vine branches, not
+ // disconnected foliage. Original geometry limited to existing support posts
+ // and roof beams; no measured vine age, species or house identity claim.
+ const woody=new THREE.Group();woody.name='writer-terrace-vine-stems';g.add(woody);
+ const vineBark=new THREE.MeshStandardMaterial({color:0x67513a,roughness:.99});
+ const branch=(points,radius)=>{
+  const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+  const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,16,radius,6,false),vineBark);
+  mesh.name='writer-vine-branch';mesh.castShadow=mesh.receiveShadow=true;woody.add(mesh);
+ };
+ for(const [x,sign] of [[x0,1],[x1,-1]]){
+  branch([[x,postY+.02,frontZ+.037],[x+sign*.032,postY+.52,frontZ+.044],[x-sign*.03,postY+1.02,frontZ+.04],[x,beamY+.06,frontZ]],.034);
+  branch([[x,beamY+.06,frontZ],[x+sign*span*.19,beamY+.12,frontZ-.04],[x+sign*span*.43,beamY+.15,frontZ-.09]],.025);
+  branch([[x,beamY+.06,frontZ],[x+sign*.035,beamY+.14,(frontZ+wallZ)/2],[x+sign*.06,beamY+.12,wallZ+.10]],.021);
+ }
+ woody.userData={interpretive:true,source:'https://www.civitainstitute.org/496/lo-studio.html',photo:'https://www.civitainstitute.org/images/medium/233.jpg',physicalCollider:false,branches:woody.children.length};
+
  arbor.userData={interpretive:true,source:WRITER_HOME_PLAN.source,leafCount:vine.length,physicalCollider:false};
  // Doors.
  const doorX=lc,entrance=townDoor(THREE,g,b,K,doorX,y0,z,'civita-writer-front-door');

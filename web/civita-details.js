@@ -121,6 +121,15 @@ export function treeRenderBase(x,z,sourceY,surfaceHeightAt){
  const y=surfaceHeightAt(x,z);
  return Number.isFinite(y)?y:sourceY;
 }
+// MAYOR-208: low woodland silhouette study, not a measured crown/species inventory.
+// The 2024 aerial reference shows a continuous irregular canopy in the valleys.
+// Keep source points and horizontal extent; lower only algorithmic woodland outside the village.
+export function treeCanopyProfile({measured,village,cypress,h,r}){
+ const woodland=!measured&&!village&&!cypress;
+ return {woodland,mainY:h*(woodland?.52:cypress?.56:.62),mainHeight:h*(woodland?.48:cypress?.56:.42),
+ sideY:h*(woodland?.39:cypress?.3:.5),sideOffset:r*(woodland?.46:.62),
+ sideRadius:cypress?.01:r*(woodland?.78:.68),sideHeight:cypress?.01:h*(woodland?.36:.3)};
+}
 function buildTrees(THREE,layer,data,surfaceHeightAt){
  const all=[...data.trees_measured.map(t=>[...t,1]),...data.trees_scattered.map(t=>[...t,0])];
  const random=rng(82),count=all.length;
@@ -136,10 +145,11 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
   e.set(0,random()*6.28,0);q.setFromEuler(e);
   const trunkTop=h*(cypress?.4:.41),rootDepth=.08;
   p.set(x,y+(trunkTop-rootDepth)/2,z);s.set(cypress?.7:1+r*.12,trunkTop+rootDepth,cypress?.7:1+r*.12);m.compose(p,q,s);trunk.setMatrixAt(i,m);
-  p.set(x,y+h*(cypress?.56:.62),z);s.set(r,h*(cypress?.56:.42),r);m.compose(p,q,s);crown.setMatrixAt(i,m);
+  const profile=treeCanopyProfile({measured,village,cypress,h,r});
+  p.set(x,y+profile.mainY,z);s.set(r,profile.mainHeight,r);m.compose(p,q,s);crown.setMatrixAt(i,m);
   if(cypress)c.setRGB(.05+random()*.03,.1+random()*.04,.05+random()*.02);else c.setRGB(.1+random()*.08,.17+random()*.1,.06+random()*.04);crown.setColorAt(i,c);
   // A second, offset mass breaks the lollipop outline.
-  const a=random()*6.28,k=r*.62;p.set(x+Math.cos(a)*k,y+h*(cypress?.3:.5),z+Math.sin(a)*k);s.set(cypress?.01:r*.68,cypress?.01:h*.3,cypress?.01:r*.68);m.compose(p,q,s);side.setMatrixAt(i,m);
+  const a=random()*6.28,k=profile.sideOffset;p.set(x+Math.cos(a)*k,y+profile.sideY,z+Math.sin(a)*k);s.set(profile.sideRadius,profile.sideHeight,profile.sideRadius);m.compose(p,q,s);side.setMatrixAt(i,m);
   c.multiplyScalar(.8+random()*.3);side.setColorAt(i,c);
  });
  for(const mesh of [trunk,crown,side]){mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=true;mesh.frustumCulled=false;}

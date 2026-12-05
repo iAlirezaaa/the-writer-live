@@ -767,3 +767,14 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  }
  console.log('CIVITA-CELLAR-TIMBER-CLEARANCE-OK',{crown,underside});
 }
+
+// MAYOR-208: six original vine branches supported by the existing arbor envelope.
+{
+ const woody=facade.group.getObjectByName('writer-terrace-vine-stems');
+ assert.ok(woody&&woody.userData.interpretive&&woody.userData.physicalCollider===false);
+ assert.equal(woody.children.length,6);assert.equal(woody.userData.branches,6);
+ const bb=bounds(woody);assert.ok(bb.min.y>=.95&&bb.max.y<=2.85);
+ assert.ok(bb.min.x>=-3.16&&bb.max.x<=-.04&&bb.min.z>=3.2&&bb.max.z<=4.95);
+ for(const mesh of woody.children){assert.equal(mesh.name,'writer-vine-branch');assert.ok(mesh.geometry.attributes.position.count>0&&mesh.geometry.attributes.position.array.every(Number.isFinite));}
+ console.log('CIVITA-WRITER-WOODY-VINE-OK',woody.children.length);
+}
