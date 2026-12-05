@@ -501,3 +501,27 @@ await import('./civita_alemanni_probe.mjs');
  const v=byId.get(ids[0]),roof=resolveRoof(v);assert.deepEqual(planWesternFrontage(v,roof,[],()=>NaN,()=>false,CENTRAL_NORTH_FRONTAGE_PROFILES),[]);assert.deepEqual(planWesternFrontage(v,roof,[],()=>v.base_y,()=>true,CENTRAL_NORTH_FRONTAGE_PROFILES),[]);
  console.log('CIVITA-CENTRAL-NORTH-FRONTAGE-OK',JSON.stringify({targetVolumes:ids.length,installedVolumes:[...new Set(records.map(r=>r.volumeId))],belts:records.filter(r=>r.kind==='belt').length,quoins:records.filter(r=>r.kind==='quoin').length}));
 }
+
+// MAYOR-203: change only the unmeasured fallback pitch of allowlisted volumes.
+{
+ const {BROAD_ROOF_STUDY_IDS,BROAD_ROOF_FALLBACK_RISE}=await import('../web/civita-buildings.js');
+ const changed=[];
+ for(const id of BROAD_ROOF_STUDY_IDS){
+  const v=data.volumes.find(o=>o.id===id);assert.ok(v,id);
+  const prior=v.roof.slope*v.roof.dmax,r=resolveRoof(v),after=r.slope*r.dmax;
+  assert.deepEqual(r.ridge,v.roof.ridge);assert.deepEqual(r.halves,v.roof.halves);
+  assert.ok(after<=prior+1e-8&&after<=BROAD_ROOF_FALLBACK_RISE+1e-8);
+  assert.ok(r.slope>0);assert.equal(v.roof.slope,.36);
+  if(prior>after+1e-8)changed.push({id,prior,after,area:v.area_m2});
+  const withPoint={...v,roof_point_y:v.eave_y+3};
+  assert.ok(Math.abs(resolveRoof(withPoint).slope-Math.min(.55,Math.max(.14,3/v.roof.dmax)))<1e-8);
+ }
+ assert.equal(changed.length,5);
+ const protectedHome=data.volumes.find(v=>v.id==='VT334_0000036750-253');assert.ok(protectedHome);assert.equal(resolveRoof(protectedHome).slope,protectedHome.roof.slope);
+ for(const v of data.volumes.filter(v=>!BROAD_ROOF_STUDY_IDS.includes(v.id)&&v.id!=='VT334_0000034072-003')){
+  const rise=v.roof_point_y==null?null:v.roof_point_y-v.eave_y;
+  const expected=rise!==null&&rise>.5&&rise<5&&v.roof.dmax>.5?Math.min(.55,Math.max(.14,rise/v.roof.dmax)):v.roof.slope;
+  assert.equal(resolveRoof(v).slope,expected);
+ }
+ console.log('CIVITA-BROAD-ROOF-SILHOUETTE-STUDY-OK',JSON.stringify(changed));
+}
