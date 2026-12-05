@@ -470,3 +470,17 @@ console.log('MAYOR-184 narrow-stoop and tabletop checks passed');
  assert.ok(planWesternFrontage(f,roof,[opening],flat,deny).filter(r=>r.edge===0).every(r=>r.r<=3.56+1e-9||r.l>=6.44-1e-9||r.y+r.scale[1]/2<=2.42+1e-9||r.y-r.scale[1]/2>=6.26-1e-9));
  console.log('CIVITA-WESTERN-FRONTAGE-OK',JSON.stringify({candidateVolumes:ids.length,installedVolumes:[...new Set(records.map(r=>r.volumeId))],belts:records.filter(r=>r.kind==='belt').length,quoins:records.filter(r=>r.kind==='quoin').length}));
 }
+
+// MAYOR-194: actual surveyed campanile polygon; crown is a visual study, not survey data.
+{
+ const {planBellRoof,agedRoofTileColor,BELL_ROOF_ID}=await import('../web/civita-buildings.js');
+ const v=data.volumes.find(q=>q.id===BELL_ROOF_ID),p=planBellRoof(v);
+ assert.ok(p&&p.interpretive);assert.equal(p.outer.length,v.ring.length);
+ assert.equal(resolveRoof(v).slope,0);assert.ok(p.apex>v.eave_y&&p.apex-v.eave_y<1.2);
+ assert.ok(p.wallTop>v.eave_y&&p.wallTop<p.apex);
+ const area=r=>Math.abs(r.reduce((n,a,i)=>{let b=r[(i+1)%r.length];return n+a[0]*b[1]-b[0]*a[1];},0))/2;
+ assert.ok(Math.abs(area(p.outer)/area(v.ring)-1.08**2)<1e-8);
+ for(const q of data.volumes)if(q!==v)assert.equal(planBellRoof(q),null);
+ for(let i=0;i<=20;i++)for(let j=0;j<=20;j++){const c=agedRoofTileColor(i/20,j/20);assert.ok(c.every(x=>x>=0&&x<=255));assert.ok(c[0]-c[1]<=35&&c[1]>=c[2]);}
+ console.log('CIVITA-BELL-HIP-ROOF-AND-AGED-PALETTE-OK',{sourceVolume:v.id,faces:p.outer.length,roofArea:area(p.outer)});
+}
