@@ -204,3 +204,31 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
  }
  console.log('CIVITA-GATE-SURFACE-CONTINUITY',JSON.stringify({added:added.length,m2:added.length*.25,steep:result.plan.gateSurfaceSteep,blocked:result.plan.gateSurfaceBlocked,unconnected:result.plan.gateSurfaceUnconnected}));
 }
+
+
+// MAYOR-197 — actual bridge-head approach: steep finish is source-bounded,
+// outside solid volumes, connected, and never a change of survey elevations.
+{
+ const {planBridgeApproachFinish}=await import('../web/civita-public-realm.js');
+ const d={volumes:[]},w={hubs:[{name:'Bridge head'},{name:'Porta Santa Maria'}],routes:[{a:0,b:1,length:4,points:[[-2,0,2],[2,0,2]]}],passages:[{name:'Porta Santa Maria',width_m:3.2,axis:[[2,0],[3,0]]}]};
+ const seed=[{x:0,z:0,kind:'lane',finish:'stone'}],slope=x=>1.2*x;
+ const p=planBridgeApproachFinish(d,w,slope,seed);
+ assert.ok(p.cells.length>0);assert.deepEqual(p,planBridgeApproachFinish(d,w,slope,seed));
+ assert.equal(planBridgeApproachFinish(d,w,()=>0,[]).cells.length,0);
+ assert.equal(planBridgeApproachFinish(d,{...w,routes:[]},()=>0,seed).cells.length,0);
+ assert.equal(planBridgeApproachFinish(d,w,x=>4*x,seed).cells.length,0);
+ assert.ok(!planBridgeApproachFinish({...d,boundary_walls:[[[.49,-4],[.49,4]]]},w,slope,seed).cells.some(q=>q.x>=.5));
+ const added=result.plan.cells.filter(q=>q.approachAdded),finished=result.plan.cells.filter(q=>q.approachFinish);
+ assert.equal(result.counts.approachAddedCells,added.length);assert.equal(result.counts.approachAddedM2,added.length*.25);
+ assert.equal(result.counts.approachFinishCells,finished.length);assert.equal(result.counts.approachFinishM2,finished.length*.25);
+ assert.ok(added.length>50,'Actual survey approach needs substantial additional finish');
+ assert.ok(result.counts.approachLengthM>40&&result.counts.approachLengthM<50);
+ const reached=new Set(finished.filter(q=>!q.approachAdded).map(q=>q.x+','+q.z));
+ for(const q of added){
+  assert.equal(q.kind,'lane');assert.equal(q.finish,'stone');assert.equal(q.gatePassage,undefined);
+  assert.ok(Math.max(...q.heights)-Math.min(...q.heights)<=.850000001);
+  assert.ok([[-.5,0],[.5,0],[0,-.5],[0,.5]].some(([x,z])=>reached.has((q.x+x)+','+(q.z+z))));
+  reached.add(q.x+','+q.z);
+ }
+ console.log('CIVITA-BRIDGE-APPROACH-FINISH-OK',{added:added.length,addedM2:added.length*.25,finishedM2:finished.length*.25,lengthM:result.counts.approachLengthM,steep:result.counts.approachSteep,blocked:result.counts.approachBlocked,unconnected:result.counts.approachUnconnected});
+}
