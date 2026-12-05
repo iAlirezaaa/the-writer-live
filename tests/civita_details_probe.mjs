@@ -466,3 +466,28 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  assert.ok(roots>1000,'actual rendered source trees checked');
  console.log('CIVITA-TREE-ROOTS-OK',roots);
 }
+
+// MAYOR-208: source points and instance budget stay fixed; woodland crown profile is interpretive.
+{
+ const {treeCanopyProfile}=await import('../web/civita-details.js');
+ const legacy=treeCanopyProfile({measured:true,village:false,cypress:false,h:6,r:3});
+ const woods=treeCanopyProfile({measured:false,village:false,cypress:false,h:6,r:3});
+ const town=treeCanopyProfile({measured:false,village:true,cypress:false,h:6,r:3});
+ assert.deepEqual(town,legacy);assert.equal(woods.woodland,true);
+ assert.ok(woods.mainY<legacy.mainY&&woods.mainHeight>legacy.mainHeight);
+ assert.ok(woods.mainY+woods.mainHeight<=legacy.mainY+legacy.mainHeight+1e-8);
+ assert.ok(woods.sideOffset+woods.sideRadius<=legacy.sideOffset+legacy.sideRadius+1e-8);
+ assert.ok(woods.mainY-woods.mainHeight>=0&&woods.sideY-woods.sideHeight>=0);
+ const sample=data.trees_scattered.find(([x,z])=>!(x>-135&&x<175&&z>-115&&z<75));
+ assert.ok(sample);
+ const findInstance=name=>{
+  const group=d.layer.getObjectByName(name),m=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();let hit;
+  group.traverse(o=>{if(!o.isInstancedMesh||hit)return;for(let i=0;i<o.count;i++){o.getMatrixAt(i,m);m.decompose(p,q,s);if(Math.abs(p.x-sample[0])<.003&&Math.abs(p.z-sample[1])<.003){hit={p:p.clone(),s:s.clone()};break;}}});
+  assert.ok(hit,name);return hit;
+ };
+ const trunk=findInstance('civita-tree-trunks'),crown=findInstance('civita-tree-crowns');
+ const h=(trunk.s.y-.08)/.41,base=trunk.p.y-trunk.s.y/2+.08;
+ assert.ok(Math.abs(crown.p.y-base-h*.52)<.035);
+ assert.ok(Math.abs(crown.s.y-h*.48)<.01);
+ console.log('CIVITA-WOODLAND-PROFILE-OK',{sourcePoint:sample.slice(0,2),measuredPreserved:true,instanceCount:d.counts.trees});
+}
