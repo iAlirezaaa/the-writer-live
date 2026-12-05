@@ -199,10 +199,14 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  diffuseColor.rgb=mix(base,rock,steep);
  // Continuous canopy-like material between sparse interpretive tree meshes.
  // Only the colour layer changes; surveyed DEM and every tree position remain intact.
- if(woodland>.001){
+ // Plan-view colour cannot locate vegetation on a near-vertical face.
+ // Use actual triangle orientation (fallback to interpolated normal for degenerate fragments).
+ float woodlandUp=length(faceCross)>.00001?abs(faceNormal.y):abs(vCivitaNormal.y);
+ float woodlandFaceSupport=smoothstep(.26,.70,woodlandUp);
+ if(woodland>.001&&woodlandFaceSupport>.001){
   float crownClumps=.68*civitaNoise(vCivitaPos.xz*.44)+.32*civitaNoise(vCivitaPos.xz*1.6);
   vec3 forestCover=mix(vec3(.035,.065,.018),vec3(.14,.23,.065),crownClumps);
-  diffuseColor.rgb=mix(diffuseColor.rgb,forestCover,woodland*(.58+.28*clumps));
+  diffuseColor.rgb=mix(diffuseColor.rgb,forestCover,woodland*woodlandFaceSupport*(.58+.28*clumps));
  }
  // The drape marks lanes and squares in neutral grey; in the village they are grey basalt cobbles.
  float grey=step(abs(base.r-base.b),.1)*step(.1,base.r)*step(base.r,.42)*(1.0-leafy);
@@ -308,6 +312,7 @@ export function woodlandImageSampler(image,extent){
  return (x,z)=>{const u=(x-extent[0])/(extent[2]-extent[0]),v=(z-extent[1])/(extent[3]-extent[1]);
   if(u<0||u>1||v<0||v>1||!Number.isFinite(u+v))return 0;
   const i=4*(Math.min(canvas.height-1,Math.floor(v*canvas.height))*canvas.width+Math.min(canvas.width-1,Math.floor(u*canvas.width)));
+  if(pixels[i+3]!==255)return 0; // transparent/no-data pixels must not create shrubs
   return drapeWoodlandWeight(srgb(pixels[i]),srgb(pixels[i+1]),srgb(pixels[i+2]));
  };
 }

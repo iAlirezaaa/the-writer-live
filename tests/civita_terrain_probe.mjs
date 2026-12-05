@@ -185,3 +185,15 @@ await import('./civita_gardens_probe.mjs');
  const blocked=woodlandUnderstoryPlan(grid,yes,flat,{volumes:[{ring:[[-400,-100],[-220,-100],[-220,100],[-400,100]]}]});assert.equal(blocked.length,0);
  console.log('CIVITA-WOODLAND-UNDERSTORY-PLAN-OK',full.length);
  }
+
+// MAYOR-212: projected woodland cannot be blindly smeared up exposed cliff triangles.
+{
+ const shader={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>'};
+ terrainMaterial(THREE,-3).onBeforeCompile(shader);
+ const f=shader.fragmentShader;
+ assert.ok(f.includes('woodlandUp=length(faceCross)>.00001?abs(faceNormal.y):abs(vCivitaNormal.y)'));
+ assert.ok(f.includes('woodland*woodlandFaceSupport*(.58+.28*clumps)'));
+ const support=y=>{const t=Math.max(0,Math.min(1,(y-.26)/(.70-.26)));return t*t*(3-2*t);};
+ assert.equal(support(0),0);assert.equal(support(.26),0);assert.equal(support(.70),1);assert.equal(support(1),1);assert.ok(support(.5)>0&&support(.5)<1);
+ console.log('CIVITA-WOODLAND-CLIFF-FACE-SUPPORT-OK');
+}
