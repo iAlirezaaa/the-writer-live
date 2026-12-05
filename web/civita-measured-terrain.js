@@ -122,6 +122,10 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
    .replace('#include <color_fragment>',`#include <color_fragment>
 {
  float h=vCivitaPos.y-civitaStreetY;
+ // Real rendered triangle orientation, not an invented cliff displacement.
+ vec3 faceCross=cross(dFdx(vCivitaPos),dFdy(vCivitaPos));
+ vec3 faceNormal=faceCross/max(length(faceCross),.00001);
+ faceNormal*=dot(faceNormal,vCivitaNormal)<0.0?-1.0:1.0;
  // MAYOR-157: suppress continuous horizontal stripes with world-space erosion columns.
  // The geological succession is retained as a broad colour transition, not invented strata geometry.
  vec2 cliffXZ=vCivitaPos.xz;
@@ -165,6 +169,10 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  float fracture=mix(fractureX,fractureZ,faceWeight);
  float fractureEdge=1.0-smoothstep(.028,.11,abs(fracture-.50));
  rock*= (.91+.25*fracture)*(1.0-.24*fractureEdge);
+ // MAYOR-204: bounded, interpretive mineral variation by actual triangle aspect.
+ // Keep flat ground and the outlying DEM unaffected; no change to vertex positions.
+ float mineralAspect=abs(dot(faceNormal,vec3(.7071,0.0,.7071)));
+ rock*=mix(1.0,mix(.78,1.08,mineralAspect),sectorWeight*capMix*steep);
  // Scrub holds on the ledges where the slope eases.
  float scrub=smoothstep(.56,.74,civitaNoise(vCivitaPos.xz*.16+h*.05))*(1.0-smoothstep(.3,.62,1.0-vCivitaNormal.y));
  rock=mix(rock,vec3(.11,.17,.06),scrub*.75);
@@ -215,6 +223,10 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
 {
  float st=smoothstep(.1,.32,1.0-vCivitaNormal.y);
+ // Evaluate derivatives before the non-uniform steep-surface branch.
+ vec3 faceCrossN=cross(dFdx(vCivitaPos),dFdy(vCivitaPos));
+ vec3 faceNormalN=faceCrossN/max(length(faceCrossN),.00001);
+ faceNormalN*=dot(faceNormalN,vCivitaNormal)<0.0?-1.0:1.0;
  if(st>0.0){
  float h=vCivitaPos.y-civitaStreetY;
  vec2 p=vCivitaPos.xz*.38+vec2(h*.025,-h*.018);
@@ -226,6 +238,10 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  float dzR=civitaNoise(detailP+vec2(0.,.18))-d0;
  float dyR=civitaNoise(detailP+vec2(.13,-.10))-d0;
  vec3 slope=(viewMatrix*vec4(bx-a+dxR*.38,dyR*.25,bz-a+dzR*.38,0.)).xyz;
+ vec2 q=vCivitaPos.xz;
+ float localCliff=smoothstep(-150.0,-105.0,q.x)*(1.0-smoothstep(110.0,155.0,q.x))*smoothstep(-115.0,-75.0,q.y)*(1.0-smoothstep(70.0,115.0,q.y));
+ vec3 geometricViewNormal=mat3(viewMatrix)*faceNormalN;
+ if(length(faceCrossN)>.00001)normal=normalize(mix(normal,geometricViewNormal,st*localCliff*.34));
  normal=normalize(normal+(slope-normal*dot(normal,slope))*st*.70);
  }
 }`);

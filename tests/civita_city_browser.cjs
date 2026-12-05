@@ -13,7 +13,7 @@ const dir=path.resolve(process.env.CIVITA_QA_ARTIFACTS||path.join(root,'civita-b
 const smoke=process.env.CIVITA_QA_PROFILE==='smoke';
 const device=process.env.CIVITA_QA_DEVICE||'all';
 const shard=process.env.CIVITA_QA_SHARD||'full';
-const desktopViews={full:['piazza','palazzo','gate','bridge','east','home','north','vescovile','building','groundfloor','cellar','overview'],west:['piazza','palazzo','gate','bridge'],east:['east','home','north','vescovile'],interior:['building','groundfloor','cellar','overview'],tours:[]};
+const desktopViews={full:['piazza','palazzo','gate','bridge','east','home','north','vescovile','building','groundfloor','cellar','overview'],west:['piazza','palazzo','gate','bridge','cliffs'],east:['east','home','north','vescovile'],interior:['building','groundfloor','cellar','overview'],tours:[]};
 assert.ok(Object.hasOwn(desktopViews,shard),'Unknown CIVITA_QA_SHARD');
 assert.ok(shard==='full'||device==='desktop','Shards apply only to desktop');
 assert.ok(['all','desktop','mobile'].includes(device),'Unknown CIVITA_QA_DEVICE');
@@ -174,6 +174,10 @@ async function sourceCensus(){
       await fs.writeFile(path.join(dir,file),Buffer.from(url.slice(url.indexOf(',')+1),'base64'));
       q=await state();
       }
+     }
+     if(name==='mobile' && label==='cellar'){
+      assert.ok(Math.abs(q.camera[1]-q.target[1])<.25,'Portrait cellar camera must not aim predominantly at the ceiling');
+      assert.ok(distance(q.camera,q.target)>1.7&&distance(q.camera,q.target)<2.1,'Portrait cellar camera frames through the existing arch');
      }
      if(name==='mobile' && label==='piazza') assert.ok(distance(q.target,[10.44,3.4,-7.575])<.1,'Portrait piazza must target the combined church frontage');
      if(label==='gate'){
