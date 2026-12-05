@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {ALEMANNI_FACADE_REFERENCE,buildCivitaBuildings,planOpenings,planAlemanniFacade} from '../web/civita-buildings.js';
+import {ALEMANNI_FACADE_REFERENCE,buildCivitaBuildings,planOpenings,planAlemanniFacade,planBellRoof,BELL_ROOF_ID} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler} from '../web/civita-measured-terrain.js';
 
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8')).toString('base64'));
@@ -28,8 +28,13 @@ const measured=()=>JSON.stringify(data.volumes.map(v=>[v.id,v.ring,v.base_y,v.ea
 const measuredBefore=measured();
 const model=buildCivitaBuildings(THREE,new THREE.Group(),data,heightAt,{home:{volumeId:'VT334_0000036750-253',facade:{a:[0,0],ox:0,oz:1}},passages:walks.passages||[],surfaceHeightAt});
 assert.equal(measured(),measuredBefore,'survey geometry and roof specification remain unchanged');
+// MAYOR-194 intentionally replaced only the campanile's roof. The prior full-city
+// hash was 417681a017edf70e0f8a3cf9fee897158a374178446aff55df8a8c613b3de1e1.
+// Retain the strict digest, advancing it for this explicit one-volume geometry change.
+assert.deepEqual(data.volumes.filter(v=>planBellRoof(v)).map(v=>v.id),[BELL_ROOF_ID]);
+assert.equal(planBellRoof(volume),null,'Alemanni roof must not use the campanile override');
 const roofPositions=model.layer.getObjectByName('civita-building-roofs').geometry.getAttribute('position').array;
-assert.equal(hash(new Uint8Array(roofPositions.buffer,roofPositions.byteOffset,roofPositions.byteLength)),'417681a017edf70e0f8a3cf9fee897158a374178446aff55df8a8c613b3de1e1','actual roof vertices remain byte-identical');
+assert.equal(hash(new Uint8Array(roofPositions.buffer,roofPositions.byteOffset,roofPositions.byteLength)),'007405bc3f676e2e86a59cc254fa281ff014b4af375a180a22b51b1d46bdaea0','actual roof vertices match the reviewed MAYOR-194 full-city baseline');
 
 model.layer.updateMatrixWorld(true);
 const openings=[...model.windows,...model.doors].filter(o=>o.facadeLandmark==='palazzo-alemanni');
@@ -88,4 +93,4 @@ for(const c of profile.courses)for(const t of [.06,.24,.43,.64,.87]){
  assert.ok(hit&&Math.abs(hit.distance-(.65-c.out))<.006,'the sill course and cornice project continuously along the frontage');courseRays++;
 }
 assert.equal(model.homeLayer.getObjectByName('civita-recessed-timber-frames').count,0,'protected writer-home facade keeps its separate contract');
-console.log('CIVITA-ALEMANNI-OK',JSON.stringify({volumeId:volume.id,tiers:3,principalWindows:principal.length,atticWindows:attic.length,groundWindows:6,doors:doors.length,apertureRays,leafRays,revealRays,courseRays,unchangedOtherOpenings:true,unchangedRoofVertices:true}));
+console.log('CIVITA-ALEMANNI-OK',JSON.stringify({volumeId:volume.id,tiers:3,principalWindows:principal.length,atticWindows:attic.length,groundWindows:6,doors:doors.length,apertureRays,leafRays,revealRays,courseRays,unchangedOtherOpenings:true,roofBaseline:'MAYOR-194',campanileOverrideOnly:true}));
