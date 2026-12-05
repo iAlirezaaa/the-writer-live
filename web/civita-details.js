@@ -126,42 +126,65 @@ export function treeRenderBase(x,z,sourceY,surfaceHeightAt){
 // Keep source points and horizontal extent; lower only algorithmic woodland outside the village.
 export function treeCanopyProfile({measured,village,cypress,h,r}){
  const woodland=!measured&&!village&&!cypress;
- return {woodland,mainY:h*(woodland?.52:cypress?.56:.62),mainHeight:h*(woodland?.48:cypress?.56:.42),
+ // Wider asymmetric primary mass inside the prior maximum 1.24r side-crown envelope.
+ return {woodland,mainWidth:r*(woodland?1.18:1),mainDepth:r*(woodland?1.06:1),mainY:h*(woodland?.52:cypress?.56:.62),mainHeight:h*(woodland?.48:cypress?.56:.42),
  sideY:h*(woodland?.39:cypress?.3:.5),sideOffset:r*(woodland?.46:.62),
  sideRadius:cypress?.01:r*(woodland?.78:.68),sideHeight:cypress?.01:h*(woodland?.36:.3)};
 }
+// MAYOR-209: source rows are retained; reject only procedural tree roots inside
+// surveyed building footprints, never a measured ALBERO point. Coordinates and
+// per-tree RNG sequence remain stable. BOSCO polygons are 2014 woodland bounds,
+// not an individual tree survey (see build_civita_dbt.py scatter_woods).
+export function treeBuildingExclusions(data){
+ const buildings=(data.volumes||[]).map(({id,ring})=>({id,ring,x0:Math.min(...ring.map(p=>p[0])),x1:Math.max(...ring.map(p=>p[0])),z0:Math.min(...ring.map(p=>p[1])),z1:Math.max(...ring.map(p=>p[1]))}));
+ const hits=[];
+ for(const [index,[x,z]] of (data.trees_scattered||[]).entries()){
+  for(const {id,ring,x0,x1,z0,z1} of buildings){
+   if(x<x0||x>x1||z<z0||z>z1)continue;
+   let inside=false;
+   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const a=ring[i],b=ring[j];
+    if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+   }
+   if(inside){hits.push({index,building:id,x,z});break;}
+  }
+ }
+ return hits;
+}
 function buildTrees(THREE,layer,data,surfaceHeightAt){
  const all=[...data.trees_measured.map(t=>[...t,1]),...data.trees_scattered.map(t=>[...t,0])];
- const random=rng(82),count=all.length;
+ const random=rng(82),excluded=treeBuildingExclusions(data),omittedIndices=new Set(excluded.map(e=>e.index+data.trees_measured.length)),count=all.length-excluded.length;
+ let installed=0;
  const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.2,1,5),new THREE.MeshStandardMaterial({color:0x4a3a2a,roughness:1}),count);
  const crown=new THREE.InstancedMesh(treeCanopyGeometry(THREE),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.94,flatShading:false}),count);
  const side=new THREE.InstancedMesh(crown.geometry,crown.material,count);
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),s=new THREE.Vector3(),p=new THREE.Vector3(),c=new THREE.Color();
- all.forEach(([x,z,sourceY],i)=>{
+ all.forEach(([x,z,sourceY],sourceIndex)=>{
+  const omitted=omittedIndices.has(sourceIndex),i=installed;
   const y=treeRenderBase(x,z,sourceY,surfaceHeightAt);
   // Surveyed trees in and beside the village are often cypresses; the rest are low, broad oaks and scrub.
-  const measured=all[i][3]===1,village=x>-135&&x<175&&z>-115&&z<75,cypress=measured&&village&&random()<.4;
+  const measured=all[sourceIndex][3]===1,village=x>-135&&x<175&&z>-115&&z<75,cypress=measured&&village&&random()<.4;
   const h=cypress?8+random()*5:3.6+random()*4.6,r=cypress?.62+random()*.3:1.9+random()*2.1;
   e.set(0,random()*6.28,0);q.setFromEuler(e);
   const trunkTop=h*(cypress?.4:.41),rootDepth=.08;
-  p.set(x,y+(trunkTop-rootDepth)/2,z);s.set(cypress?.7:1+r*.12,trunkTop+rootDepth,cypress?.7:1+r*.12);m.compose(p,q,s);trunk.setMatrixAt(i,m);
+  p.set(x,y+(trunkTop-rootDepth)/2,z);s.set(cypress?.7:1+r*.12,trunkTop+rootDepth,cypress?.7:1+r*.12);m.compose(p,q,s);if(!omitted)trunk.setMatrixAt(i,m);
   const profile=treeCanopyProfile({measured,village,cypress,h,r});
-  p.set(x,y+profile.mainY,z);s.set(r,profile.mainHeight,r);m.compose(p,q,s);crown.setMatrixAt(i,m);
-  if(cypress)c.setRGB(.05+random()*.03,.1+random()*.04,.05+random()*.02);else c.setRGB(.1+random()*.08,.17+random()*.1,.06+random()*.04);crown.setColorAt(i,c);
+  p.set(x,y+profile.mainY,z);s.set(profile.mainWidth,profile.mainHeight,profile.mainDepth);m.compose(p,q,s);if(!omitted)crown.setMatrixAt(i,m);
+  if(cypress)c.setRGB(.05+random()*.03,.1+random()*.04,.05+random()*.02);else c.setRGB(.1+random()*.08,.17+random()*.1,.06+random()*.04);if(!omitted)crown.setColorAt(i,c);
   // A second, offset mass breaks the lollipop outline.
-  const a=random()*6.28,k=profile.sideOffset;p.set(x+Math.cos(a)*k,y+profile.sideY,z+Math.sin(a)*k);s.set(profile.sideRadius,profile.sideHeight,profile.sideRadius);m.compose(p,q,s);side.setMatrixAt(i,m);
-  c.multiplyScalar(.8+random()*.3);side.setColorAt(i,c);
+  const a=random()*6.28,k=profile.sideOffset;p.set(x+Math.cos(a)*k,y+profile.sideY,z+Math.sin(a)*k);s.set(profile.sideRadius,profile.sideHeight,profile.sideRadius);m.compose(p,q,s);if(!omitted)side.setMatrixAt(i,m);
+  c.multiplyScalar(.8+random()*.3);if(!omitted){side.setColorAt(i,c);installed++;}
  });
- for(const mesh of [trunk,crown,side]){mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=true;mesh.frustumCulled=false;}
+ for(const mesh of [trunk,crown,side]){mesh.count=installed;mesh.userData.sourceTreeRows=all.length;mesh.userData.excludedProceduralRoots=excluded.length;mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=true;mesh.frustumCulled=false;}
  crown.instanceColor.needsUpdate=true;side.instanceColor.needsUpdate=true;trunk.name='civita-tree-trunks';crown.name='civita-tree-crowns';side.name='civita-tree-side-crowns';
- // Keep all surveyed and scattered tree positions, seeded transforms and colours.
+ // Keep source positions and seeded transforms/colours of all admitted trees.
  // The former world-wide batches forced 1.29M tree triangles through every
  // camera, even when most of the forest was behind it or beyond the frustum.
  for(const mesh of [trunk,crown,side]){
   layer.add(partitionStaticInstances(THREE,mesh));
   mesh.dispose(); // Release only the unused instance buffers, not shared assets.
  }
- return count;
+ return installed;
 }
 
 function arcResample(line,n){
