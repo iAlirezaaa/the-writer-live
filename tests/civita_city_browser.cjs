@@ -128,7 +128,7 @@ async function sourceCensus(){
     try{
      let q=await state();assert.equal(q.paused,true,'Capture must park the actual render loop');
      assert.ok(q.frame>1&&q.triangles>1000,'The real city must have rendered');
-     let pavingVisibility=null;
+     let pavingVisibility=null,gateSurfaceHits=null;
      if(label==='piazza'){
       pavingVisibility=await page.evaluate(()=>window.__civitaQAControl.pavingVisibility());
       assert.ok(pavingVisibility&&pavingVisibility.meshRestored,'Actual plaza paving visibility diagnostic restored the real scene');
@@ -176,7 +176,13 @@ async function sourceCensus(){
       }
      }
      if(name==='mobile' && label==='piazza') assert.ok(distance(q.target,[10.44,3.4,-7.575])<.1,'Portrait piazza must target the combined church frontage');
-     session.captures.push({label,file,state:q,layout,captureMethod,fullPageScreenshotError,pavingVisibility});delete session.captureAttempt;await persist();
+     if(label==='gate'){
+       gateSurfaceHits=await page.evaluate(()=>window.__civitaQAControl.gateSurfaceHits());
+       assert.ok(gateSurfaceHits?.view==='gate'&&gateSurfaceHits.testedMeshes.length>0&&gateSurfaceHits.hits.length===20,'Gate must report actual selected-mesh screen rays');
+       assert.ok(gateSurfaceHits.hits.every(h=>h.point===null||h.point.length===3&&h.point.every(Number.isFinite)),'Gate hit coordinates must be finite');
+       console.log('CIVITA-GATE-SURFACE-HITS',JSON.stringify({device:name,...gateSurfaceHits}));
+     }
+     session.captures.push({label,file,state:q,layout,captureMethod,fullPageScreenshotError,pavingVisibility,gateSurfaceHits});delete session.captureAttempt;await persist();
      console.log('CIVITA-CAPTURE',JSON.stringify({device:name,view:label,captureMethod,triangles:q.triangles,drawCalls:q.drawCalls,frames:q.frames}));
      assertViewport(layout);
      if(['cellar','building','overview','groundfloor'].includes(q.view))assert.ok(q.furnishing.ivyHomeCutHidden>0,'Home exterior ivy must clear the room cutaway');
