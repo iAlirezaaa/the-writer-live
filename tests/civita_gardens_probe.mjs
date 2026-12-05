@@ -11,6 +11,20 @@ assert.equal(await loadCivitaGardens(async()=>{throw Error('offline');}),null);
 assert.equal(await loadCivitaGardens(async()=>({ok:false})),null);
 assert.equal(await loadCivitaGardens(async()=>({ok:true,json:async()=>({})})),null);
 assert.deepEqual(await loadCivitaGardens(async()=>({ok:true,json:async()=>source})),source);
+
+ // Transient failures may retry the exact same local URL, but invalid source data must fail closed.
+ {
+  let calls=0;const diagnostics=[],requests=[];
+  const result=await loadCivitaGardens(async(url,opts)=>{requests.push([url.href,opts.cache]);if(++calls===1)throw new TypeError('transport');return {ok:true,json:async()=>source};},s=>diagnostics.push(s));
+  assert.equal(result,source);assert.equal(calls,2);assert.equal(requests[0][0],requests[1][0]);assert.deepEqual(requests.map(r=>r[1]),['default','reload']);
+  assert.deepEqual(diagnostics,[{attempt:1,reason:'transport',retrying:true},{attempt:2,reason:'ready',retrying:false}]);
+ }
+ for(const code of [408,429,503]){let calls=0;assert.equal(await loadCivitaGardens(async()=>++calls===1?{ok:false,status:code}:{ok:true,json:async()=>source}),source);assert.equal(calls,2);}
+ for(const code of [400,403,404]){let calls=0;assert.equal(await loadCivitaGardens(async()=>{calls++;return {ok:false,status:code};}),null);assert.equal(calls,1);}
+ {let calls=0;assert.equal(await loadCivitaGardens(async()=>{calls++;return {ok:true,json:async()=>({})};}),null);assert.equal(calls,1);}
+ {let calls=0;assert.equal(await loadCivitaGardens(async()=>{calls++;return {ok:true,json:async()=>{throw new SyntaxError('bad JSON');}};}),null);assert.equal(calls,1);}
+ {let calls=0;assert.equal(await loadCivitaGardens(async()=>{calls++;throw new Error('offline');}),null);assert.equal(calls,2);}
+
 assert.equal(planCivitaGardens(null,data,walks,()=>0),null);
 const grid=g=>{const b=readFileSync(file(g.file));return decodeDem(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),g,data.dem.encoding);};
 const inner=grid(data.dem.inner),outer=grid(data.dem.outer),heightAt=createTerrainSurfaceSampler(inner,outer);

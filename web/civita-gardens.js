@@ -24,8 +24,32 @@ export function validateCivitaGardens(data){
  if(area(local)<10||area(local)>3000)throw new TypeError('Garden outline area is implausible');
  return data;
 }
-export async function loadCivitaGardens(fetcher=globalThis.fetch){
- try{const response=await fetcher(new URL('./data/civita-gardens.json',import.meta.url));return response.ok?validateCivitaGardens(await response.json()):null;}catch{return null;}
+// MAYOR-198: a transient local asset failure must not silently erase the mapped garden.
+// One retry for transport/temporary HTTP errors only; never bypass source validation.
+export async function loadCivitaGardens(fetcher=globalThis.fetch,onStatus=()=>{}){
+ const url=new URL('./data/civita-gardens.json',import.meta.url);
+ for(let attempt=1;attempt<=2;attempt++){
+  const fail=reason=>onStatus({attempt,reason,retrying:attempt===1});
+  let response;
+  try{response=await fetcher(url,{cache:attempt===1?'default':'reload',signal:AbortSignal.timeout(10000)});}
+  catch(error){fail(error?.name==='TimeoutError'?'timeout':'transport');if(attempt===1)continue;return null;}
+  if(!response.ok){
+   const status=response.status;
+   if(status===408||status===429||status>=500&&status<=599){fail('HTTP '+status);if(attempt===1)continue;}
+   else onStatus({attempt,reason:'HTTP '+(status??'unavailable'),retrying:false});
+   return null;
+  }
+  let source;
+  try{source=await response.json();}
+  catch(error){
+   if(error instanceof SyntaxError){onStatus({attempt,reason:'invalid JSON',retrying:false});return null;}
+   fail('body transport');if(attempt===1)continue;return null;
+  }
+  try{validateCivitaGardens(source);}
+  catch{onStatus({attempt,reason:'invalid source',retrying:false});return null;}
+  onStatus({attempt,reason:'ready',retrying:false});return source;
+ }
+ return null;
 }
 export function gardenClearance(data,walks){
  const buckets=new Map(),seen=new Set(),key=(x,z)=>x+','+z;

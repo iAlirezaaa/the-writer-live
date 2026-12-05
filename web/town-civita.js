@@ -16,7 +16,7 @@ import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor192
 import {buildCivitaBuildings} from './civita-buildings.js?v=mayor194-roof';
 import {buildCivitaDetails} from './civita-details.js?v=mayor188-facade';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor197-approach';
-import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor183-garden-canopy';
+import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor198-garden';
 
 // MAYOR-157: emergency visual envelope from the already licensed Lazio volumes.
  // No proxy roofs or doors, and never a collider. Exclude known passage volumes
@@ -273,7 +273,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    };
    measuredLayer=new THREE.Group();measuredLayer.name='civita-measured-world';group.add(measuredLayer);
    const walksReady=fetch(new URL('./data/civita-walks.json',import.meta.url),{cache:'default',signal:AbortSignal.timeout(15000)}).then(r=>r.ok?r.json():null).catch(()=>null);
-   const gardensReady=loadCivitaGardens(url=>fetch(url,{signal:AbortSignal.timeout(10000)}));
+   const gardensReady=loadCivitaGardens(globalThis.fetch.bind(globalThis),status=>{group.userData.cityBuild.gardenLoad=status;});
    void Promise.all([loadCivitaMeasuredTerrain(THREE,measuredLayer,{streetY,onStatus:message=>{group.userData.cityBuild.terrainStatus=message;}}),walksReady,gardensReady]).then(([result,walkData,gardenData])=>{
      walks=walkData;measuredWorld=result;gardenSource=gardenData;
      sourceRelief={heightAtLocal:result.heightAt};
