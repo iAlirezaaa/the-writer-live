@@ -1038,8 +1038,11 @@ export function planNorthArticulation(v,roof,openings,surfaceHeightAt,occluded=(
 // MAYOR-190: Western source-volume frontage study. Surveyed shell/edge only;
 // course positions, block sizes and finish are interpretive, not parcel-level evidence.
 export const WEST_FRONTAGE_PROFILES=Object.freeze({"VT334_0000036753-258":{"edges":[0,2],"levels":[0.42,0.76],"quoin":0.32},"VT334_0000036754-259":{"edges":[1,3],"levels":[0.65],"quoin":0.24},"VT334_0000036755-261":{"edges":[0,1,3],"levels":[0.44,0.77],"quoin":0.38},"VT334_0000036757-264":{"edges":[1,2,4],"levels":[0.63],"quoin":0.28},"VT334_0000036757-265":{"edges":[2,4],"levels":[0.36,0.69],"quoin":0.4},"VT334_0000036757-266":{"edges":[0,2],"levels":[0.37,0.68],"quoin":0.24},"VT334_0000036757-267":{"edges":[0,5],"levels":[0.47,0.78],"quoin":0.36},"VT334_0000036757-268":{"edges":[0,1,7],"levels":[0.42,0.74],"quoin":0.4},"VT334_0000036758-269":{"edges":[0,6,7],"levels":[0.68],"quoin":0.34},"VT334_0000036771-286":{"edges":[0,2,3],"levels":[0.63],"quoin":0.24},"VT334_0000036771-287":{"edges":[1,9],"levels":[0.42,0.72],"quoin":0.31},"VT334_0000036771-288":{"edges":[3,4],"levels":[0.65],"quoin":0.28},"VT334_0000036777-303":{"edges":[0,1,2,3],"levels":[0.43,0.76],"quoin":0.32},"VT334_0000036777-304":{"edges":[0,2],"levels":[0.68],"quoin":0.22}});
-export function planWesternFrontage(v,roof,openings,surfaceHeightAt,occluded=()=>false){
- const profile=WEST_FRONTAGE_PROFILES[v.id];if(!profile)return [];
+// MAYOR-200: separate central/north architectural study on measured free edges.
+// Exact decorative details, finish and floor levels are interpretive, not measured.
+export const CENTRAL_NORTH_FRONTAGE_PROFILES=Object.freeze({"VT334_0000036752-255":{"edges":[0,1,2,3,5],"levels":[0.38,0.72],"quoin":0.33},"VT334_0000036752-256":{"edges":[0,1,3],"levels":[0.41,0.76],"quoin":0.29},"VT334_0000036765-276":{"edges":[0,11,12],"levels":[0.57,0.78],"quoin":0.35},"VT334_0000036766-277":{"edges":[1,3,4,9,13,15,16],"levels":[0.44,0.77],"quoin":0.42},"VT334_0000036768-279":{"edges":[3,4,8],"levels":[0.62],"quoin":0.35},"VT334_0000036774-295":{"edges":[0,2,4,6,11,18,19],"levels":[0.42,0.74],"quoin":0.38},"VT334_0000036775-296":{"edges":[0,1,2,5],"levels":[0.59],"quoin":0.28},"VT334_0000036777-305":{"edges":[0,2,4,8],"levels":[0.39,0.73],"quoin":0.36},"VT334_0000036777-306":{"edges":[0,1,7],"levels":[0.64],"quoin":0.27},"VT334_0000040709-484":{"edges":[1,2],"levels":[0.39,0.72],"quoin":0.36},"VT334_0000040709-485":{"edges":[2,6],"levels":[0.44,0.73],"quoin":0.32},"VT334_0000040709-486":{"edges":[5,8],"levels":[0.38,0.69],"quoin":0.42},"VT334_0000040709-487":{"edges":[10,18],"levels":[0.42,0.74],"quoin":0.33}});
+export function planWesternFrontage(v,roof,openings,surfaceHeightAt,occluded=()=>false,profiles=WEST_FRONTAGE_PROFILES){
+ const profile=profiles[v.id];if(!profile)return [];
  const records=[];
  for(const edge of profile.edges){
   const a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length],wall=v.walls[edge];
@@ -1094,7 +1097,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const walls=new Batch(),roofs=new Batch(),trim=new Batch(),reveals=new Batch(),batter=new Batch(),batterRecords=[],openings=[],extras={chimneys:[],caps:[],pipes:[]};
  const climbers=[],masonryRecords=[],construction={batch:new Batch(),records:[],ventRecords:[]};extras.ventPosts=[];
  const northArticulation=[],centralArticulation=[];
- const westernFrontage=[];
+ const westernFrontage=[],centralNorthFrontage=[];
  const facadeCounts={volumes:0,windows:0,doors:0},streetRows={volumes:0,aligned:0,added:0,interpretive:true};
  const support={volumes:0,lowered:0,samples:0,missing:0,maxLowering:0,missingCentre:0,incompleteVolumes:[]};
  const supportVolume=v=>{
@@ -1145,7 +1148,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   if(plans.length){facadeCounts.volumes++;for(const p of plans)facadeCounts[p.opening.kind==='window'?'windows':'doors']++;}
   northArticulation.push(...planNorthArticulation(v,roof,volumeOpenings,surfaceHeightAt,occluded));
   centralArticulation.push(...planNorthArticulation(v,roof,volumeOpenings,surfaceHeightAt,occluded,CENTRAL_ARTICULATION_PROFILES).map(r=>({...r,color:r.kind==='course'?0xb4a28b:0x95836c})));
-  if(village)westernFrontage.push(...planWesternFrontage(v,roof,volumeOpenings,surfaceHeightAt,occluded));
+  if(village){westernFrontage.push(...planWesternFrontage(v,roof,volumeOpenings,surfaceHeightAt,occluded));centralNorthFrontage.push(...planWesternFrontage(v,roof,volumeOpenings,surfaceHeightAt,occluded,CENTRAL_NORTH_FRONTAGE_PROFILES));}
   const styleForEdge=edge=>masonryStyleForEdge(v,edge);
   for(let edge=0;edge<v.ring.length;edge++){const style=styleForEdge(edge);if(style){const a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length];masonryRecords.push({volumeId:v.id,edge,style,lengthM:Math.hypot(b[0]-a[0],b[1]-a[1])});}}
   addWalls(walls,v,roof,null,{THREE,plans,reveals,styleForEdge});addRoof(THREE,roofs,v,roof);
@@ -1164,6 +1167,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  if(construction.records.length){const edgeMesh=new THREE.Mesh(construction.batch.geometry(THREE),new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.91,side:THREE.DoubleSide}));edgeMesh.name='civita-roof-construction';edgeMesh.castShadow=edgeMesh.receiveShadow=true;edgeMesh.userData={interpretive:true,records:construction.records,sourceUrl:'https://www.civitainstitute.org/496/lo-studio.html'};layer.add(edgeMesh);}
  if(batterRecords.length){const mesh=new THREE.Mesh(batter.geometry(THREE),streetWallMat);mesh.name='civita-priest-battered-base';mesh.castShadow=mesh.receiveShadow=true;layer.add(mesh);}
  if(westernFrontage.length){const m=instanced(THREE,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.96}),westernFrontage,'civita-western-frontage');m.castShadow=true;m.receiveShadow=true;m.userData={interpretive:true,identityVerified:false,sourceUrl:'https://commons.wikimedia.org/wiki/Category:Civita_di_Bagnoregio',records:westernFrontage};layer.add(m);}
+ if(centralNorthFrontage.length){const m=instanced(THREE,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.96}),centralNorthFrontage,'civita-central-north-frontage');m.castShadow=true;m.receiveShadow=true;m.userData={interpretive:true,identityVerified:false,sourceUrl:'https://dati.lazio.it/dataset/2014-carta-tecnica-regionale-numerica-scala-1-5-000-provincia-di-viterbo',records:centralNorthFrontage};layer.add(m);}
  const revealMesh=new THREE.Mesh(reveals.geometry(THREE),new THREE.MeshStandardMaterial({color:0x726c60,roughness:.97,side:THREE.DoubleSide}));
  revealMesh.name='civita-facade-reveals';revealMesh.receiveShadow=true;layer.add(revealMesh);
  let homeLayer=null,homeCounts={windows:[],doors:[]};
