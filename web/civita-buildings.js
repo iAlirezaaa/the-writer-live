@@ -24,6 +24,32 @@ export const ALEMANNI_FACADE_REFERENCE=Object.freeze({
 
 function rng(seed){let s=seed>>>0||1;return ()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
 
+// MAYOR-194: San Donato's square campanile has a low hipped tiled crown in aerial views.
+// Pro Loco confirms square plan. Exact pitch and overhang remain interpretive; retain surveyed eave and ring.
+export const BELL_ROOF_ID='VT334_0000034072-003';
+export function planBellRoof(v){
+ if(v.id!==BELL_ROOF_ID||v.ring.length<3)return null;
+ const ring=v.ring,c=ring.reduce((s,p)=>[s[0]+p[0]/ring.length,s[1]+p[1]/ring.length],[0,0]);
+ const signed=ring.map((a,i)=>{const b=ring[(i+1)%ring.length];return (a[0]-c[0])*(b[1]-c[1])-(a[1]-c[1])*(b[0]-c[0]);});
+ if(!signed.every(s=>s>1e-6)&&!signed.every(s=>s< -1e-6))return null;
+ const scale=1.08,rise=1.05,eave=v.eave_y+.04;
+ const outer=ring.map(p=>[c[0]+(p[0]-c[0])*scale,c[1]+(p[1]-c[1])*scale]);
+ return {outer,center:c,eave,apex:eave+rise,wallTop:eave+rise*(1-1/scale),interpretive:true};
+}
+function addBellRoof(batch,v,plan){
+ const {outer,center,eave,apex,wallTop}=plan,peak=[center[0],apex,center[1]],uv=p=>[(p[0]-center[0])/1.6,(p[2]-center[1])/1.6];
+ for(let i=0;i<outer.length;i++){
+  const j=(i+1)%outer.length,a=outer[i],b=outer[j],A=[a[0],eave,a[1]],B=[b[0],eave,b[1]];
+  const cross=(b[0]-a[0])*(center[1]-a[1])-(b[1]-a[1])*(center[0]-a[0]);
+  if(cross<0)batch.tri(A,B,peak,uv(A),uv(B),uv(peak));else batch.tri(B,A,peak,uv(B),uv(A),uv(peak));
+  const p=v.ring[i],q=v.ring[j],P=[p[0],wallTop,p[1]],Q=[q[0],wallTop,q[1]];
+  // Seal the eave against the original flat-topped survey wall; no generic gable, ridge or chimney.
+  batch.quad([p[0],v.eave_y,p[1]],[q[0],v.eave_y,q[1]],Q,P,[0,0],[1,0],[1,1],[0,1]);
+  batch.quad(A,B,[b[0],eave-.12,b[1]],[a[0],eave-.12,a[1]],[0,0],[1,0],[1,1],[0,1]);
+  batch.quad([a[0],eave-.12,a[1]],[b[0],eave-.12,b[1]],[q[0],v.eave_y,q[1]],[p[0],v.eave_y,p[1]],[0,0],[1,0],[1,1],[0,1]);
+ }
+}
+
 export function roofHeightAt(roof,eave,x,z){
  const [cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx;
  const d=Math.abs((x-cx)*nx+(z-cz)*nz);
@@ -33,6 +59,7 @@ export function roofHeightAt(roof,eave,x,z){
 /* A measured point on the roof fixes the ridge, when one exists; otherwise the usual pitch stands. */
 export function resolveRoof(volume){
  const roof={...volume.roof};
+ if(planBellRoof(volume)){roof.slope=0;return roof;}
  const rise=volume.roof_point_y==null?null:volume.roof_point_y-volume.eave_y;
  if(rise!==null&&rise>.5&&rise<5&&roof.dmax>.5)roof.slope=Math.min(.55,Math.max(.14,rise/roof.dmax));
  return roof;
@@ -190,6 +217,7 @@ export function streetChimneySupported(ring,x,z,w){
  return ring.every((a,i)=>nearSegment(x,z,a,ring[(i+1)%ring.length])>=radius);
 }
 function addRoof(THREE,batch,v,roof){
+ const bell=planBellRoof(v);if(bell){addBellRoof(batch,v,bell);return;}
  const [cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx;
  for(const half of roof.halves){
   const contour=half.map(([x,z])=>new THREE.Vector2(x,z));
@@ -637,6 +665,13 @@ export function streetTimberTint(opening,kind='door'){
  const h=(Math.imul(x,73856093)^Math.imul(z,19349663)^Math.imul(y,83492791))>>>0;
  return palette[h%palette.length];
 }
+// MAYOR-194: original weathered clay palette study, informed by aerial roof views.
+// No image pixels sampled/copied; each roof's actual material and weathering remain unknown.
+export function agedRoofTileColor(t,fade){
+ if(fade<.37)return [145+t*30,132+t*28,114+t*26];
+ if(fade<.53)return [122+t*22,111+t*22,98+t*20];
+ return [157+t*34,128+t*31,102+t*30];
+}
 export function drawTiles(g,w,h){
  const r=seeded(23);
  g.fillStyle='#4e3a2c';g.fillRect(0,0,w,h);
@@ -644,8 +679,7 @@ export function drawTiles(g,w,h){
  const cols=12,cw=w/cols,rows=7,rh=h/rows;
  for(let y=-1;y<rows;y++)for(let x=0;x<cols;x++){
   const t=r(),px=x*cw,py=y*rh+(x%2?rh*.5:0),fade=r();
-  let R=150+t*44,G=98+t*34,B=68+t*26;
-  if(fade<.26){R=132+t*24;G=118+t*20;B=102+t*18;}else if(fade<.4){R=112+t*18;G=82+t*14;B=62+t*12;}
+  const [R,G,B]=agedRoofTileColor(t,fade);
   const grad=g.createLinearGradient(px,0,px+cw,0);
   grad.addColorStop(0,`rgb(${R-62|0},${G-46|0},${B-34|0})`);grad.addColorStop(.42,`rgb(${R+12|0},${G+10|0},${B+8|0})`);grad.addColorStop(1,`rgb(${R-70|0},${G-52|0},${B-38|0})`);
   g.fillStyle=grad;g.fillRect(px+.6,py,cw-1.2,rh*1.12);
@@ -867,6 +901,7 @@ export function planVentedChimney(x,y,z,yaw,w){
  return {posts,cap:{x,y:y+.275,z,yaw,scale:[w+.26,.12,w*1.2+.26]}};
 }
 function addRoofDetail(roofs,trim,v,roof,extras,construction=null){
+ if(planBellRoof(v))return;
  if(v.height_m<2.2)return;
  const r=rng(v.seed^0x77a1),[cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx,ring=v.ring,big=v.height_m>=8&&v.area_m2>=110;
  trim.tint=[1,1,1];
