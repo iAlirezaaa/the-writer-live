@@ -316,19 +316,32 @@ export function woodlandImageSampler(image,extent){
   return drapeWoodlandWeight(srgb(pixels[i]),srgb(pixels[i+1]),srgb(pixels[i+2]));
  };
 }
+// Each lobe follows its local rendered terrain rather than the lowest corner
+// of an entire sloping patch. Keep the old horizontal envelope and instance cap.
+export function woodlandLobes(p,heightAt){
+ const a=p.tone*Math.PI*2,out=[];
+ for(let k=0;k<2;k++){
+  const off=k?.7:-.7,x=p.x+Math.cos(a)*off,z=p.z+Math.sin(a)*off,ground=heightAt(x,z);
+  if(!Number.isFinite(ground))return [];
+  out.push({x,z,y:ground+.65,ground,yaw:a+k*.9,sy:1.35+p.tone*.65});
+ }
+ return out;
+}
 function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
- const sample=woodlandImageSampler(texture.image,grid.extent);if(!sample)return;
- const plan=woodlandUnderstoryPlan(grid,sample,heightAt,data);if(!plan.length)return;
+ const sample=woodlandImageSampler(texture.image,grid.extent);
+ if(!sample){layer.userData.understoryStatus='no-sampler';return;}
+ const plan=woodlandUnderstoryPlan(grid,sample,heightAt,data).map(p=>({...p,lobes:woodlandLobes(p,heightAt)})).filter(p=>p.lobes.length===2);
+ layer.userData.understoryStatus=plan.length?'ready':'empty';
+ if(!plan.length)return;
  const geometry=new THREE.IcosahedronGeometry(1,0),material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
  const mesh=new THREE.InstancedMesh(geometry,material,plan.length*2);
  mesh.name='civita-woodland-understory-study';mesh.userData={interpretive:true,source:'2014 DBGT colour drape proxy',patches:plan.length,geometryBudget:plan.length*40,physicalCollider:false};
  const dummy=new THREE.Object3D(),color=new THREE.Color();
  plan.forEach((p,i)=>{
-  const a=p.tone*Math.PI*2;
   for(let k=0;k<2;k++){
-   const off=k?.7:-.7;
-   dummy.position.set(p.x+Math.cos(a)*off,p.y+.65,p.z+Math.sin(a)*off);
-   dummy.rotation.set(0,a+k*.9,0);dummy.scale.set(2.65,1.35+p.tone*.65,2.45);
+   const l=p.lobes[k];
+   dummy.position.set(l.x,l.y,l.z);
+   dummy.rotation.set(0,l.yaw,0);dummy.scale.set(2.65,l.sy,2.45);
    dummy.updateMatrix();mesh.setMatrixAt(i*2+k,dummy.matrix);
    color.setRGB(.055+p.tone*.035,.115+p.tone*.065,.028+p.tone*.023).multiplyScalar(k?.85:1);
    mesh.setColorAt(i*2+k,color);
@@ -351,7 +364,7 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  const heightAt=createHeightSampler(inner,outer),surfaceHeightAt=createTerrainSurfaceSampler(inner,outer);
  const loader=new THREE.TextureLoader();
  const layer=new THREE.Group();layer.name='civita-measured-terrain';
- layer.userData={source:CIVITA_DBT_ATTRIBUTION,measured:true,scale:'1:5000',surveyYear:2014};
+ layer.userData={source:CIVITA_DBT_ATTRIBUTION,measured:true,scale:'1:5000',surveyYear:2014,understoryStatus:'pending'};
  const hole=terrainInnerHole(inner);
  for(const [grid,cut,name] of [[outer,hole,'outer'],[inner,null,'inner']]){
   const material=terrainMaterial(THREE,streetY);
@@ -361,8 +374,8 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
   layer.add(mesh);
   loader.load(dataUrl(grid.texture).href,texture=>{
    texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;material.map=texture;material.needsUpdate=true;
-   if(name==='inner')try{attachWoodlandUnderstory(THREE,layer,grid,texture,surfaceHeightAt,data);}catch{onStatus('مطالعهٔ پوشش گیاهی افزوده بارگذاری نشد');}
-  },undefined,()=>onStatus('تصویر پوشش زمین بارگذاری نشد'));
+   if(name==='inner')try{attachWoodlandUnderstory(THREE,layer,grid,texture,surfaceHeightAt,data);}catch{layer.userData.understoryStatus='error';onStatus('مطالعهٔ پوشش گیاهی افزوده بارگذاری نشد');}
+  },undefined,()=>{if(name==='inner')layer.userData.understoryStatus='texture-error';onStatus('تصویر پوشش زمین بارگذاری نشد');});
  }
  // Past the survey window the land continues as a plain ring that the haze swallows, so the map has no edge.
  const horizon=new THREE.Mesh(new THREE.RingGeometry(900,6000,64),new THREE.MeshStandardMaterial({color:0x4c5a3c,roughness:1}));
