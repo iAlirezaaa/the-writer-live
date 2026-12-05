@@ -166,3 +166,22 @@ await import('./civita_gardens_probe.mjs');
  assert.ok(!shader.fragmentShader.includes('float scrub='),'unmapped random scrub removed');
  console.log('CIVITA-WOODLAND-DRAPE-PALETTE-OK');
 }
+
+
+ // MAYOR-211: conservative 25-sample drape coverage, not a new survey.
+ {
+ const {woodlandUnderstoryPlan}=await import('../web/civita-measured-terrain.js');
+ const grid={extent:[-400,-100,-220,100]},flat=()=>-30,yes=()=>1;
+ const full=woodlandUnderstoryPlan(grid,yes,flat);
+ assert.ok(full.length>0&&full.length<=480);
+ assert.deepEqual(full,woodlandUnderstoryPlan(grid,yes,flat));
+ assert.equal(woodlandUnderstoryPlan(grid,()=>NaN,flat).length,0);
+ assert.equal(woodlandUnderstoryPlan(grid,()=>.5,flat).length,0);
+ assert.equal(woodlandUnderstoryPlan(grid,yes,(x,z)=>x).length,0);
+ const partial=woodlandUnderstoryPlan(grid,(x,z)=>x<-300?1:0,flat,{paths:[{points:[[-400,0],[-220,0]]}]});
+ assert.ok(partial.length>0&&partial.length<full.length);
+ for(const p of partial){assert.ok(p.x+p.radius<-300);assert.ok(Math.abs(p.z)>=p.radius+3);}
+ const empty=woodlandUnderstoryPlan({extent:[-100,-90,150,60]},yes,flat);assert.equal(empty.length,0);
+ const blocked=woodlandUnderstoryPlan(grid,yes,flat,{volumes:[{ring:[[-400,-100],[-220,-100],[-220,100],[-400,100]]}]});assert.equal(blocked.length,0);
+ console.log('CIVITA-WOODLAND-UNDERSTORY-PLAN-OK',full.length);
+ }

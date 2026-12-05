@@ -270,6 +270,68 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  return material;
 }
 
+
+// MAYOR-211: conservative low woodland volume from the already licensed 2014
+// colour drape. Not a surveyed canopy mask, species, or individual plant map.
+// Never create cover from missing pixels, and keep the core/paths/bridge clear.
+const UNDERSTORY_SPACING=7,UNDERSTORY_RADIUS=3.4,UNDERSTORY_LIMIT=480;
+export function woodlandUnderstoryPlan(grid,weightAt,heightAt,data={}){
+ const [x0,z0,x1,z1]=grid.extent,r=UNDERSTORY_RADIUS;
+ const boxes=(data.volumes||[]).map(({ring})=>[Math.min(...ring.map(p=>p[0]))-r-1,Math.min(...ring.map(p=>p[1]))-r-1,Math.max(...ring.map(p=>p[0]))+r+1,Math.max(...ring.map(p=>p[1]))+r+1]);
+ const paths=[...(data.paths||[]).map(p=>p.points),...(data.bridge_edges||[])].filter(Array.isArray);
+ const segments=paths.flatMap(line=>line.slice(1).map((b,i)=>[line[i],b]));
+ const near=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<r+3;};
+ const candidates=[];
+ for(let ix=Math.ceil((x0+r)/UNDERSTORY_SPACING);ix*UNDERSTORY_SPACING<=x1-r;ix++)for(let iz=Math.ceil((z0+r)/UNDERSTORY_SPACING);iz*UNDERSTORY_SPACING<=z1-r;iz++){
+  const x=ix*UNDERSTORY_SPACING,z=iz*UNDERSTORY_SPACING;
+  if(x>-140-r&&x<180+r&&z>-115-r&&z<80+r)continue;
+  if(boxes.some(b=>x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3])||segments.some(([a,b])=>near(x,z,a,b)))continue;
+  const heights=[];let supported=true;
+  for(let i=-2;i<=2&&supported;i++)for(let j=-2;j<=2;j++){
+   const px=x+i*r/2,pz=z+j*r/2,w=weightAt(px,pz),h=heightAt(px,pz);
+   if(!Number.isFinite(w)||w<.85||!Number.isFinite(h)){supported=false;break;}
+   heights.push(h);
+  }
+  if(!supported||Math.max(...heights)-Math.min(...heights)>2.0)continue;
+  const hash=(Math.imul(ix,73856093)^Math.imul(iz,19349663))>>>0;
+  candidates.push({x,z,y:Math.min(...heights),radius:r,tone:(hash%997)/997,hash});
+ }
+ // Stable spatially distributed cap, independent of loop traversal.
+ return candidates.sort((a,b)=>a.hash-b.hash||a.x-b.x||a.z-b.z).slice(0,UNDERSTORY_LIMIT);
+}
+export function woodlandImageSampler(image,extent){
+ if(!image||!image.width||!image.height||typeof document==='undefined')return null;
+ const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+ const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)return null;
+ ctx.drawImage(image,0,0);const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+ const srgb=v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};
+ return (x,z)=>{const u=(x-extent[0])/(extent[2]-extent[0]),v=(z-extent[1])/(extent[3]-extent[1]);
+  if(u<0||u>1||v<0||v>1||!Number.isFinite(u+v))return 0;
+  const i=4*(Math.min(canvas.height-1,Math.floor(v*canvas.height))*canvas.width+Math.min(canvas.width-1,Math.floor(u*canvas.width)));
+  return drapeWoodlandWeight(srgb(pixels[i]),srgb(pixels[i+1]),srgb(pixels[i+2]));
+ };
+}
+function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
+ const sample=woodlandImageSampler(texture.image,grid.extent);if(!sample)return;
+ const plan=woodlandUnderstoryPlan(grid,sample,heightAt,data);if(!plan.length)return;
+ const geometry=new THREE.IcosahedronGeometry(1,0),material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
+ const mesh=new THREE.InstancedMesh(geometry,material,plan.length*2);
+ mesh.name='civita-woodland-understory-study';mesh.userData={interpretive:true,source:'2014 DBGT colour drape proxy',patches:plan.length,geometryBudget:plan.length*40,physicalCollider:false};
+ const dummy=new THREE.Object3D(),color=new THREE.Color();
+ plan.forEach((p,i)=>{
+  const a=p.tone*Math.PI*2;
+  for(let k=0;k<2;k++){
+   const off=k?.7:-.7;
+   dummy.position.set(p.x+Math.cos(a)*off,p.y+.65,p.z+Math.sin(a)*off);
+   dummy.rotation.set(0,a+k*.9,0);dummy.scale.set(2.65,1.35+p.tone*.65,2.45);
+   dummy.updateMatrix();mesh.setMatrixAt(i*2+k,dummy.matrix);
+   color.setRGB(.055+p.tone*.035,.115+p.tone*.065,.028+p.tone*.023).multiplyScalar(k?.85:1);
+   mesh.setColorAt(i*2+k,color);
+  }
+ });
+ mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();mesh.receiveShadow=true;layer.add(mesh);
+}
+
 export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatus=()=>{}}={}){
  const response=await fetch(dataUrl('civita-dbt.json'),{cache:'default'});
  if(!response.ok)throw new Error('Survey HTTP '+response.status);
@@ -294,6 +356,7 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
   layer.add(mesh);
   loader.load(dataUrl(grid.texture).href,texture=>{
    texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;material.map=texture;material.needsUpdate=true;
+   if(name==='inner')try{attachWoodlandUnderstory(THREE,layer,grid,texture,surfaceHeightAt,data);}catch{onStatus('مطالعهٔ پوشش گیاهی افزوده بارگذاری نشد');}
   },undefined,()=>onStatus('تصویر پوشش زمین بارگذاری نشد'));
  }
  // Past the survey window the land continues as a plain ring that the haze swallows, so the map has no edge.
