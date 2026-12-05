@@ -43,6 +43,7 @@ const VIEW_CONTEXT=Object.freeze({
   home:{panel:"p-status",title:"جلوی خانه"},
   building:{panel:"p-care",title:"برش خانه"},
   groundfloor:{panel:"p-inner",title:"طبقهٔ پایین"},
+  cellar:{panel:"p-inner",title:"سرداب سنگی — مطالعه"},
   overview:{panel:"p-status",title:"اتاق بالا"},
   follow:{panel:"p-status",title:"همراه نویسنده"},
   desk:{panel:"p-stories",title:"میز نوشتن"},
@@ -51,7 +52,7 @@ const VIEW_CONTEXT=Object.freeze({
 });
 const SCENE_GROUPS=[
   {name:"شهر",ids:["town","civita","piazza","palazzo","north","vescovile","gate","bridge","cliffs","east"]},
-  {name:"خانهٔ نویسنده",ids:["home","building","groundfloor","overview","desk","library","window","follow"]},
+  {name:"خانهٔ نویسنده",ids:["home","building","groundfloor","cellar","overview","desk","library","window","follow"]},
   {name:"جاهای دیگر",ids:["publisher","bookstore"]}
 ];
 const HINT_KEY="the-writer-hint-seen-v1";

@@ -484,3 +484,6 @@ console.log('MAYOR-184 narrow-stoop and tabletop checks passed');
  for(let i=0;i<=20;i++)for(let j=0;j<=20;j++){const c=agedRoofTileColor(i/20,j/20);assert.ok(c.every(x=>x>=0&&x<=255));assert.ok(c[0]-c[1]<=35&&c[1]>=c[2]);}
  console.log('CIVITA-BELL-HIP-ROOF-AND-AGED-PALETTE-OK',{sourceVolume:v.id,faces:p.outer.length,roofArea:area(p.outer)});
 }
+
+// MAYOR-195: exercise the exact roof/facade deployment guard before review, not only on Pages.
+await import('./civita_alemanni_probe.mjs');

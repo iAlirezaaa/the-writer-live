@@ -13,7 +13,7 @@ const dir=path.resolve(process.env.CIVITA_QA_ARTIFACTS||path.join(root,'civita-b
 const smoke=process.env.CIVITA_QA_PROFILE==='smoke';
 const device=process.env.CIVITA_QA_DEVICE||'all';
 const shard=process.env.CIVITA_QA_SHARD||'full';
-const desktopViews={full:['piazza','palazzo','gate','bridge','east','home','north','vescovile','building','groundfloor','overview'],west:['piazza','palazzo','gate','bridge'],east:['east','home','north','vescovile'],interior:['building','groundfloor','overview'],tours:[]};
+const desktopViews={full:['piazza','palazzo','gate','bridge','east','home','north','vescovile','building','groundfloor','cellar','overview'],west:['piazza','palazzo','gate','bridge'],east:['east','home','north','vescovile'],interior:['building','groundfloor','cellar','overview'],tours:[]};
 assert.ok(Object.hasOwn(desktopViews,shard),'Unknown CIVITA_QA_SHARD');
 assert.ok(shard==='full'||device==='desktop','Shards apply only to desktop');
 assert.ok(['all','desktop','mobile'].includes(device),'Unknown CIVITA_QA_DEVICE');
@@ -47,6 +47,7 @@ async function sourceCensus(){
 (async()=>{
  await fs.mkdir(dir,{recursive:true});
  // Fail before launching Chromium when an entrypoint and the navigation registry drift.
+ try{
  const registry=await fs.readFile(path.join(root,'web/observer-ui.js'),'utf8');
  const groups=registry.slice(registry.indexOf('const SCENE_GROUPS='),registry.indexOf('const HINT_KEY='));
  const grouped=[...groups.matchAll(/ids:\[([^\]]+)\]/g)].flatMap(m=>[...m[1].matchAll(/"([^"]+)"/g)].map(x=>x[1]));
@@ -55,6 +56,10 @@ async function sourceCensus(){
   const actual=[...html.matchAll(/<button\b[^>]*data-view="([^"]+)"/g)].map(m=>m[1]);
   assert.equal(new Set(actual).size,actual.length,entry+' duplicate view ID');
   assert.deepEqual([...actual].sort(),[...grouped].sort(),entry+' observer view parity');
+ }
+ }catch(e){
+  await fs.writeFile(path.join(dir,'preflight-error.json'),JSON.stringify({phase:'navigation-parity',error:String(e),stack:e.stack},null,2));
+  throw e;
  }
 
 
@@ -123,7 +128,7 @@ async function sourceCensus(){
     try{
      let q=await state();assert.equal(q.paused,true,'Capture must park the actual render loop');
      assert.ok(q.frame>1&&q.triangles>1000,'The real city must have rendered');
-     let pavingVisibility=null;
+     let pavingVisibility=null,gateSurfaceHits=null;
      if(label==='piazza'){
       pavingVisibility=await page.evaluate(()=>window.__civitaQAControl.pavingVisibility());
       assert.ok(pavingVisibility&&pavingVisibility.meshRestored,'Actual plaza paving visibility diagnostic restored the real scene');
@@ -135,7 +140,7 @@ async function sourceCensus(){
      const layout=await viewportState();
      session.captureAttempt={label,state:q,layout};await persist();
      let file=name+'-'+label+'.png',captureMethod='page-screenshot',fullPageScreenshotError=null;
-     try{await page.screenshot({path:path.join(dir,file),timeout:['building','overview','groundfloor'].includes(label)?90000:60000,animations:'disabled',caret:'hide'});}
+     try{await page.screenshot({path:path.join(dir,file),timeout:['cellar','building','overview','groundfloor'].includes(label)?90000:60000,animations:'disabled',caret:'hide'});}
      catch(e){
       if(!/Timeout/i.test(String(e)))throw e;
       fullPageScreenshotError=String(e);
@@ -171,10 +176,16 @@ async function sourceCensus(){
       }
      }
      if(name==='mobile' && label==='piazza') assert.ok(distance(q.target,[10.44,3.4,-7.575])<.1,'Portrait piazza must target the combined church frontage');
-     session.captures.push({label,file,state:q,layout,captureMethod,fullPageScreenshotError,pavingVisibility});delete session.captureAttempt;await persist();
+     if(label==='gate'){
+       gateSurfaceHits=await page.evaluate(()=>window.__civitaQAControl.gateSurfaceHits());
+       assert.ok(gateSurfaceHits?.view==='gate'&&gateSurfaceHits.testedMeshes.length>0&&gateSurfaceHits.hits.length===20,'Gate must report actual selected-mesh screen rays');
+       assert.ok(gateSurfaceHits.hits.every(h=>h.point===null||h.point.length===3&&h.point.every(Number.isFinite)),'Gate hit coordinates must be finite');
+       console.log('CIVITA-GATE-SURFACE-HITS',JSON.stringify({device:name,...gateSurfaceHits}));
+     }
+     session.captures.push({label,file,state:q,layout,captureMethod,fullPageScreenshotError,pavingVisibility,gateSurfaceHits});delete session.captureAttempt;await persist();
      console.log('CIVITA-CAPTURE',JSON.stringify({device:name,view:label,captureMethod,triangles:q.triangles,drawCalls:q.drawCalls,frames:q.frames}));
      assertViewport(layout);
-     if(['building','overview','groundfloor'].includes(q.view))assert.ok(q.furnishing.ivyHomeCutHidden>0,'Home exterior ivy must clear the room cutaway');
+     if(['cellar','building','overview','groundfloor'].includes(q.view))assert.ok(q.furnishing.ivyHomeCutHidden>0,'Home exterior ivy must clear the room cutaway');
      else assert.equal(q.furnishing.ivyHomeCutHidden,0,'Exterior views and tours restore all home ivy');
      return q;
     }finally{await page.evaluate(async()=>{await window.__civitaQAControl.resume();});}
@@ -229,7 +240,7 @@ async function sourceCensus(){
      session.interactions.push({type:'startup-view-parity',cameraDistance:distance(first.camera,reselected.camera),targetDistance:distance(first.target,reselected.target)});
     });
     if(!smoke){
-     for(const view of name==='desktop'?desktopViews[shard]:['piazza','palazzo','bridge','east','home','north','vescovile','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
+     for(const view of name==='desktop'?desktopViews[shard]:['piazza','palazzo','bridge','east','home','north','vescovile','cellar','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
      if(name==='desktop'&&(shard==='full'||shard==='tours')){
       for(const [i,id] of ['bridge','historic','north','east'].entries())await attempt('tour:'+id,()=>tourCheck(i,id,id==='historic'));
       await attempt('view:piazza-night',async()=>{
