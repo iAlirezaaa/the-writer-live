@@ -527,6 +527,25 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  for(let i=0;i<3;i++){b.cyl(.13,.17,.32,K.leafDark,-2.55+i*.34,y0+.17,-1.72,'cantina-demijohn');b.cyl(.03,.05,.14,K.leafDark,-2.55+i*.34,y0+.395,-1.72,'cantina-demijohn-neck');}
  const cantinaHit=b.box(1.45,2.1,.1,new THREE.MeshBasicMaterial({visible:false}),-1.5,y0+1.05,-1.14,'cantina-target');cantinaHit.castShadow=false;
  targets.push([cantinaHit,'p-care','سردابِ سنگی: بایگانی خانه']);
+ // MAYOR-191: reversible vaulted ceiling study in the already authored lower cellar.
+ // No original measured cellar section is available. Use the existing masonry bay only.
+ // Surface faces inward/down; never cut the 6x6 room, arch, joists, or doorway.
+ const vaultPositions=[],vaultUV=[],vx0=-2.90,vx1=-.08,vz0=-2.90,vz1=-1.51;
+ const vaultSpring=y0+2.08,vaultCrown=-.32,vaultN=16;
+ const vaultPoint=(i,z)=>{const t=i/vaultN;return [vx0+(vx1-vx0)*t,vaultSpring+(vaultCrown-vaultSpring)*Math.sin(Math.PI*t),z];};
+ const vaultVertex=p=>{vaultPositions.push(...p);vaultUV.push((p[0]-vx0)/1.2,(p[2]-vz0)/1.2);};
+ if(vaultCrown>vaultSpring&&vaultCrown<-.285){
+  for(let i=0;i<vaultN;i++){
+   const a=vaultPoint(i,vz0),c=vaultPoint(i+1,vz0),d=vaultPoint(i+1,vz1),e=vaultPoint(i,vz1);
+   for(const v of [a,c,d,a,d,e])vaultVertex(v);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(vaultPositions,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(vaultUV,2));geo.computeVertexNormals();
+  const vault=new THREE.Mesh(geo,K.tufa);vault.name='cantina-vault-study';vault.receiveShadow=true;vault.castShadow=false;
+  vault.userData={interpretive:true,surveyedInterior:false,physicalCollider:false,segments:vaultN,source:WRITER_HOME_PLAN.source};
+  g.add(vault);
+ }
  // Living room: peperino fireplace under the chimney, chairs before it.
  const fz=CHIMNEY[1]+1.1,fx=-2.72;
  for(const s of [-1,1])b.box(.42,1.31,.22,K.peperino,fx,y0+.655,fz+s*.75,'fireplace-jamb');
@@ -597,6 +616,15 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
  }
  b.box(1,.06,1.5,K.chestnut,cx,y0+.76,-.5,'kitchen-table');
  for(const sx of [-1,1])for(const sz of [-1,1])b.box(.07,.74-kitchenBase,.07,K.chestnut,cx+sx*.42,y0+(.74+kitchenBase)/2,-.5+sz*.66,'kitchen-table-leg');
+ // Two reversible timber stools tucked completely inside the existing table footprint.
+ // Interpretive everyday furniture, not documented furnishings or additional route obstacles.
+ const stools=new THREE.Group();stools.name='kitchen-tucked-stools';stools.userData={interpretive:true,surveyedInterior:false,physicalCollider:false};g.add(stools);
+ const sb=maker(THREE,stools,K);
+ for(const zz of [-1.03,.03]){
+  sb.box(.34,.055,.34,K.chestnut,cx,y0+.455,zz,'kitchen-stool-seat');
+  for(const sx of [-1,1])for(const sz of [-1,1])sb.box(.045,.4135,.045,K.chestnut,cx+sx*.135,y0+.22575,zz+sz*.135,'kitchen-stool-leg');
+  for(const sz of [-1,1])sb.box(.27,.035,.035,K.chestnut,cx,y0+.17,zz+sz*.135,'kitchen-stool-stretcher');
+ }
  // Open ceramic shell: bottom, outer wall, lip, inner wall and basin floor.
  const bowlY=y0+.787,bowlX=cx+.1,bowlZ=-.7;
  const bowlProfile=[[0,0],[.075,0],[.14,.08],[.128,.08],[.065,.012],[0,.012]].map(([r,y])=>new THREE.Vector2(r,y));

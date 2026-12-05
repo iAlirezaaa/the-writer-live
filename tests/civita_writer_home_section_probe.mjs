@@ -723,3 +723,22 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  for(const [wall,index] of [[a,0],[b,1]]){assert.equal(wall.material.length,6);assert.equal(wall.material[index],section.K.limed);assert.ok(wall.material.filter(m=>m===section.K.tufa).length===5);assert.equal(wall.userData.finishStudy.interpretive,true);assert.ok(wall.userData.finishStudy.areaM2>17);}
  assert.equal(section.group.getObjectByName('ground-wall-rock').material,section.K.tufa);console.log('CIVITA-GROUND-STUCCO-STUDY-OK',a.userData.finishStudy.areaM2+b.userData.finishStudy.areaM2);
 }
+
+// MAYOR-191: new interpretive lower-room vault and furniture inside existing bounds.
+{
+ const vault=section.group.getObjectByName('cantina-vault-study');assert.ok(vault&&vault.userData.interpretive&&!vault.userData.surveyedInterior);
+ assert.equal(vault.geometry.attributes.position.count,96);
+ const bb=bounds(vault);assert.ok(bb.min.x>=-2.901&&bb.max.x<=-.079&&bb.min.z>=-2.901&&bb.max.z<=-1.509);
+ assert.ok(bb.min.y>=-1.121&&bb.max.y<=-.319,'below protected upper floor');
+ const ray=new THREE.Raycaster(new THREE.Vector3(-1.49,-1.4,-2.2),new THREE.Vector3(0,1,0));
+ assert.ok(ray.intersectObject(vault).length>0,'inward facing cellar ceiling');
+ const walk=new THREE.Raycaster(new THREE.Vector3(-1.49,-1.5,-1.3),new THREE.Vector3(0,0,-1),0,1.5);
+ assert.equal(walk.intersectObject(vault).length,0,'vault must not obstruct existing central arch');
+ const stools=section.group.getObjectByName('kitchen-tucked-stools'),table=bounds(section.group.getObjectByName('kitchen-table')),sb=bounds(stools);
+ assert.ok(sb.min.x>=table.min.x&&sb.max.x<=table.max.x&&sb.min.z>=table.min.z&&sb.max.z<=table.max.z&&sb.max.y<table.min.y);
+ assert.equal(stools.children.filter(o=>o.name==='kitchen-stool-seat').length,2);
+ assert.equal(stools.children.filter(o=>o.name==='kitchen-stool-leg').length,8);
+ assert.ok(Math.abs(sb.min.y-(-3.2+.019))<1e-5,'stools bear on existing finish');
+ assert.equal(section.targets.length,3);assert.equal(home.houseIdentityVerified,false);
+ console.log('CIVITA-LOWER-ROOM-STUDY-OK',{vaultSegments:16,stools:2,protectedUpperRoom:true});
+}
