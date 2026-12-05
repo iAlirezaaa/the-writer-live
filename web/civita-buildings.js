@@ -56,12 +56,19 @@ export function roofHeightAt(roof,eave,x,z){
  return eave+roof.slope*(roof.dmax-d);
 }
 
+// MAYOR-203: bounded low-roof silhouette trial on explicit surveyed volumes.
+// Measured ring/eave stay; ridge and cap are interpretive. Never override an admissible roof-point rise.
+export const BROAD_ROOF_STUDY_IDS=Object.freeze(["VT334_0000036756-263","VT334_0000036757-268","VT334_0000036765-276","VT334_0000036766-277","VT334_0000036768-279","VT334_0000036774-295","VT334_0000036775-297","VT334_0000036776-299","VT334_0000036777-305"]);
+export const BROAD_ROOF_FALLBACK_RISE=2.2;
 /* A measured point on the roof fixes the ridge, when one exists; otherwise the usual pitch stands. */
 export function resolveRoof(volume){
  const roof={...volume.roof};
  if(planBellRoof(volume)){roof.slope=0;return roof;}
  const rise=volume.roof_point_y==null?null:volume.roof_point_y-volume.eave_y;
  if(rise!==null&&rise>.5&&rise<5&&roof.dmax>.5)roof.slope=Math.min(.55,Math.max(.14,rise/roof.dmax));
+ else if(BROAD_ROOF_STUDY_IDS.includes(volume.id)&&roof.dmax>0&&roof.slope*roof.dmax>BROAD_ROOF_FALLBACK_RISE){
+  roof.slope=BROAD_ROOF_FALLBACK_RISE/roof.dmax;
+ }
  return roof;
 }
 

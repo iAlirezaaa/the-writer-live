@@ -33,8 +33,10 @@ assert.equal(measured(),measuredBefore,'survey geometry and roof specification r
 // Retain the strict digest, advancing it for this explicit one-volume geometry change.
 assert.deepEqual(data.volumes.filter(v=>planBellRoof(v)).map(v=>v.id),[BELL_ROOF_ID]);
 assert.equal(planBellRoof(volume),null,'Alemanni roof must not use the campanile override');
+// MAYOR-203 candidate changes five explicitly scoped roof pitches; prior strict digest: 007405bc3f676e2e86a59cc254fa281ff014b4af375a180a22b51b1d46bdaea0.
+// New digest observed in data job 145680964636; independent per-ID pitch and unchanged-survey assertions remain mandatory.
 const roofPositions=model.layer.getObjectByName('civita-building-roofs').geometry.getAttribute('position').array;
-assert.equal(hash(new Uint8Array(roofPositions.buffer,roofPositions.byteOffset,roofPositions.byteLength)),'007405bc3f676e2e86a59cc254fa281ff014b4af375a180a22b51b1d46bdaea0','actual roof vertices match the reviewed MAYOR-194 full-city baseline');
+assert.equal(hash(new Uint8Array(roofPositions.buffer,roofPositions.byteOffset,roofPositions.byteLength)),'ce9acd0cf44c285a0f165a524d820febb4b0a0b837dce29f77dc8be6966b9b14','actual roof vertices match the MAYOR-203 candidate full-city baseline');
 
 model.layer.updateMatrixWorld(true);
 const openings=[...model.windows,...model.doors].filter(o=>o.facadeLandmark==='palazzo-alemanni');
