@@ -47,6 +47,7 @@ async function sourceCensus(){
 (async()=>{
  await fs.mkdir(dir,{recursive:true});
  // Fail before launching Chromium when an entrypoint and the navigation registry drift.
+ try{
  const registry=await fs.readFile(path.join(root,'web/observer-ui.js'),'utf8');
  const groups=registry.slice(registry.indexOf('const SCENE_GROUPS='),registry.indexOf('const HINT_KEY='));
  const grouped=[...groups.matchAll(/ids:\[([^\]]+)\]/g)].flatMap(m=>[...m[1].matchAll(/"([^"]+)"/g)].map(x=>x[1]));
@@ -55,6 +56,10 @@ async function sourceCensus(){
   const actual=[...html.matchAll(/<button\b[^>]*data-view="([^"]+)"/g)].map(m=>m[1]);
   assert.equal(new Set(actual).size,actual.length,entry+' duplicate view ID');
   assert.deepEqual([...actual].sort(),[...grouped].sort(),entry+' observer view parity');
+ }
+ }catch(e){
+  await fs.writeFile(path.join(dir,'preflight-error.json'),JSON.stringify({phase:'navigation-parity',error:String(e),stack:e.stack},null,2));
+  throw e;
  }
 
 
@@ -229,7 +234,7 @@ async function sourceCensus(){
      session.interactions.push({type:'startup-view-parity',cameraDistance:distance(first.camera,reselected.camera),targetDistance:distance(first.target,reselected.target)});
     });
     if(!smoke){
-     for(const view of name==='desktop'?desktopViews[shard]:['piazza','palazzo','bridge','east','home','north','vescovile','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
+     for(const view of name==='desktop'?desktopViews[shard]:['piazza','palazzo','bridge','east','home','north','vescovile','cellar','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
      if(name==='desktop'&&(shard==='full'||shard==='tours')){
       for(const [i,id] of ['bridge','historic','north','east'].entries())await attempt('tour:'+id,()=>tourCheck(i,id,id==='historic'));
       await attempt('view:piazza-night',async()=>{
