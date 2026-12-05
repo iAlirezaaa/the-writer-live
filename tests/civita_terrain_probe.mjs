@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {buildSurveyMassingFallback,stageSurveyBuildings} from '../web/town-civita.js';
-import {terrainMaterial,cliffSectorStudy} from '../web/civita-measured-terrain.js';
+import {drapeWoodlandWeight,terrainMaterial,cliffSectorStudy} from '../web/civita-measured-terrain.js';
 import {readFileSync} from 'node:fs';
 import {sampleCivitaTerrain,applyCivitaTerrainToMap,CIVITA_TERRAIN_ATTRIBUTION} from '../web/civita-terrain.js';
 import {MAP_TILES,MAP_ZOOM,mapTileRect,tileLon,tileLat,CIVITA_ORIGIN,civitaToGeo,geoToCivita} from '../web/civita-geo.mjs';
@@ -148,3 +148,21 @@ await import('./civita_gardens_probe.mjs');
   }
   console.log('CIVITA-CLIFF-RENDER-BUDGET-OK');
  }
+
+// MAYOR-210: soft woodland palette classification, not an exact polygon mask.
+// Source colors from build_civita_dbt.py paint(), hillshade .45–1.2.
+{
+ const srgb=v=>{const s=Math.min(255,Math.max(0,v))/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};
+ for(const shade of [.45,.72,1.2]){
+  const w=rgb=>drapeWoodlandWeight(...rgb.map(v=>srgb(Math.round(v*shade))));
+  assert.ok(w([58,74,44])>.75,'woodland under hillshade');
+  for(const rgb of [[104,112,66],[134,132,84],[146,134,86],[128,122,112],[150,138,118],[168,140,104],[176,170,156]])assert.equal(w(rgb),0,'non-woodland source class');
+ }
+ assert.equal(drapeWoodlandWeight(.04,.07,.02,false),0,'missing drape cannot invent cover');
+ assert.equal(drapeWoodlandWeight(NaN,.07,.02),0);
+ const shader={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>'};
+ terrainMaterial(THREE,-3).onBeforeCompile(shader);
+ assert.ok(shader.fragmentShader.includes('woodland=smoothstep(0.135,0.21')&&shader.fragmentShader.includes('forestCover')&&shader.fragmentShader.includes('#ifdef USE_MAP'));
+ assert.ok(!shader.fragmentShader.includes('float scrub='),'unmapped random scrub removed');
+ console.log('CIVITA-WOODLAND-DRAPE-PALETTE-OK');
+}

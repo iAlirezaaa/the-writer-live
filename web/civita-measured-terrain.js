@@ -104,6 +104,15 @@ export function cliffSectorStudy(x,z){
  return {weight:s(-150,-105,x)*(1-s(110,155,x))*s(-115,-75,z)*(1-s(70,115,z)),
   capDepth:3+21.5*s(-78,65,x),layered:1-s(-22,22,z)};
 }
+// MAYOR-210: approximate BOSCO from the existing licensed 2014 land-cover drape.
+ // The JPEG blends hillshade/noise and classes: this is not a polygon mask or current survey.
+ // Source palette: woodland (58,74,44), grass (104,112,66), meadow (134,132,84).
+ const WOOD_CONTRAST=[.135,.21],WOOD_BLUE=[.10,.22];
+ export function drapeWoodlandWeight(r,g,b,hasMap=true){
+  if(!hasMap||![r,g,b].every(Number.isFinite)||Math.min(r,g,b)<0)return 0;
+  const s=(a,z,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(z-a)));return t*t*(3-2*t);};
+  return s(...WOOD_CONTRAST,(g-r)/Math.max(.0001,g+r))*s(...WOOD_BLUE,(g-b)/Math.max(.0001,g+b));
+ }
 export function terrainMaterial(THREE,streetY){
  const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0});
  material.onBeforeCompile=shader=>{
@@ -173,16 +182,28 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  // Keep flat ground and the outlying DEM unaffected; no change to vertex positions.
  float mineralAspect=abs(dot(faceNormal,vec3(.7071,0.0,.7071)));
  rock*=mix(1.0,mix(.78,1.08,mineralAspect),sectorWeight*capMix*steep);
- // Scrub holds on the ledges where the slope eases.
- float scrub=smoothstep(.56,.74,civitaNoise(vCivitaPos.xz*.16+h*.05))*(1.0-smoothstep(.3,.62,1.0-vCivitaNormal.y));
- rock=mix(rock,vec3(.11,.17,.06),scrub*.75);
+ // Rock remains mineral unless the existing mapped land-cover drape indicates woodland.
+ // Do not invent random scrub bands on bare cliff faces.
  }
  vec3 base=diffuseColor.rgb;
+ float woodland=0.0;
+ #ifdef USE_MAP
+ // Chromatic contrast survives much of the original hillshade. Conservative soft classification.
+ woodland=smoothstep(${WOOD_CONTRAST[0]},${WOOD_CONTRAST[1]},(base.g-base.r)/max(.0001,base.g+base.r))
+        *smoothstep(${WOOD_BLUE[0]},${WOOD_BLUE[1]},(base.g-base.b)/max(.0001,base.g+base.b));
+ #endif
  // Forest and meadow from the drape are dark from above; mottle and lift them.
  float leafy=smoothstep(-.012,.03,base.g-base.r);
  float clumps=civitaNoise(vCivitaPos.xz*.09)*.6+civitaNoise(vCivitaPos.xz*.4)*.4;
  base=mix(base,base*vec3(1.75,1.7,1.25)*(.68+clumps*.72),leafy);
  diffuseColor.rgb=mix(base,rock,steep);
+ // Continuous canopy-like material between sparse interpretive tree meshes.
+ // Only the colour layer changes; surveyed DEM and every tree position remain intact.
+ if(woodland>.001){
+  float crownClumps=.68*civitaNoise(vCivitaPos.xz*.44)+.32*civitaNoise(vCivitaPos.xz*1.6);
+  vec3 forestCover=mix(vec3(.035,.065,.018),vec3(.14,.23,.065),crownClumps);
+  diffuseColor.rgb=mix(diffuseColor.rgb,forestCover,woodland*(.58+.28*clumps));
+ }
  // The drape marks lanes and squares in neutral grey; in the village they are grey basalt cobbles.
  float grey=step(abs(base.r-base.b),.1)*step(.1,base.r)*step(base.r,.42)*(1.0-leafy);
  float paved=(1.0-steep)*step(-9.0,h)*grey;
