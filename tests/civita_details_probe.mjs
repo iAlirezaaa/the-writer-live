@@ -489,5 +489,25 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  const h=(trunk.s.y-.08)/.41,base=trunk.p.y-trunk.s.y/2+.08;
  assert.ok(Math.abs(crown.p.y-base-h*.52)<.035);
  assert.ok(Math.abs(crown.s.y-h*.48)<.01);
+ assert.ok(Math.abs(crown.s.x/crown.s.z-1.18/1.06)<.002,'rendered broad woodland aspect');
  console.log('CIVITA-WOODLAND-PROFILE-OK',{sourcePoint:sample.slice(0,2),measuredPreserved:true,instanceCount:d.counts.trees});
+}
+
+// MAYOR-209: actual source root conflicts, not a tree-count fidelity score.
+{
+ const {treeBuildingExclusions,treeCanopyProfile}=await import('../web/civita-details.js');
+ const excluded=treeBuildingExclusions(data);
+ assert.deepEqual(excluded.map(e=>e.index),[332,3617,5705,5706,5708,5710,5717,5720,5724]);
+ const trunk=d.layer.getObjectByName('civita-tree-trunks'),actual=[];
+ const m=new THREE.Matrix4(),v=new THREE.Vector3();
+ trunk.traverse(o=>{if(o.isInstancedMesh)for(let i=0;i<o.count;i++){o.getMatrixAt(i,m);v.setFromMatrixPosition(m);actual.push([v.x,v.z]);}});
+ const near=(x,z)=>actual.some(p=>Math.abs(p[0]-x)<.003&&Math.abs(p[1]-z)<.003);
+ for(const [x,z] of data.trees_measured)assert.ok(near(x,z),'measured tree retained');
+ for(const e of excluded)assert.ok(!near(e.x,e.z),'procedural building root omitted');
+ assert.equal(actual.length,data.trees_measured.length+data.trees_scattered.length-excluded.length);
+ assert.equal(trunk.userData.sourceTreeRows,data.trees_measured.length+data.trees_scattered.length);
+ assert.equal(trunk.userData.excludedProceduralRoots,excluded.length);
+ const p=treeCanopyProfile({measured:false,village:false,cypress:false,h:6,r:3});
+ assert.ok(p.mainWidth>3&&p.mainDepth>3&&p.mainWidth<=p.sideOffset+p.sideRadius);
+ console.log('CIVITA-WOODLAND-CLEARANCE-OK',{sourceRows:trunk.userData.sourceTreeRows,actual:actual.length,excluded:excluded.length,measuredPreserved:data.trees_measured.length});
 }
