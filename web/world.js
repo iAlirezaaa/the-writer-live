@@ -1876,6 +1876,8 @@ const VIEWS = {
   overview: { pos: [1.4, 5.4, 14.5], target: [0, 1.3, 0] },
   building: { pos: [.6, 1.5, 15.5], target: [0, -.1, 0] },
   groundfloor: { pos: [.2, -1.25, 8.8], target: [0, -1.75, -.4] },
+  // Interpretive cellar bay: camera above stored barrels, looking upward at the rock-cut vault.
+  cellar: { pos: [-2.58, -1.82, -2.55], target: [-1.20, -.48, -2.04] },
   desk:     { pos: [2.7, 2.0, 0.3], target: [1.35, 1.0, -2.0] },
   window:   { pos: [0.6, 1.75, 1.6], target: [-0.6, 1.9, -8] },
   library:  { pos: [0.6, 1.9, 0.8], target: [-2.6, 1.2, -0.9] },
@@ -1907,7 +1909,7 @@ function setView(name) {
   controls.maxDistance = name === "civita" ? 370 : name === "town" ? 370 : EYE_VIEWS.has(name) ? 320 : 140;
   controls.maxPolarAngle = (name==="town" || name==="civita") ? 1.08 : EYE_VIEWS.has(name) ? 1.72 : Math.PI*0.49;
   camera.far = CITY_CAMERAS.has(name) ? 2600 : 200;
-  camera.fov = camera.aspect < 1 ? (name === "piazza" ? 78 : ["palazzo", "home", "vescovile"].includes(name) ? 64 : 40) : 40;
+  camera.fov = name === "cellar" ? 70 : camera.aspect < 1 ? (name === "piazza" ? 78 : ["palazzo", "home", "vescovile"].includes(name) ? 64 : 40) : 40;
   const shadowHalf = EYE_VIEWS.has(name) ? 130 : CITY_CAMERAS.has(name) ? 290 : 6;
   celestial.shadow.camera.left = -shadowHalf; celestial.shadow.camera.right = shadowHalf;
   celestial.shadow.camera.top = shadowHalf; celestial.shadow.camera.bottom = -shadowHalf;
@@ -1960,7 +1962,7 @@ function setView(name) {
     const polar = Math.acos(THREE.MathUtils.clamp(offset.y / Math.max(.001, distance), -1, 1));
     controls.maxPolarAngle = Math.max(controls.maxPolarAngle, polar + .015);
   }
-  const names = { north: "شمال شهر — نمای معماری", vescovile: "محدودهٔ کاخ اسقفی — مطالعه", groundfloor: "طبقهٔ پایین خانه", palazzo: "کاخ آلمانی", piazza: "میدان سان دوناتو", gate: "دروازهٔ سانتا ماریا", bridge: "پل سیویتا", cliffs: "صخره‌ها و دره", east: "شرق شهر و باغ شاعر", home: "جلوی خانهٔ نویسنده", cars: "ماشین‌های شهر", town: "سیویتا دی بانیورجو", civita: "سیویتا از بالا", publisher: "دفتر ناشر", bookstore: "کتاب‌فروشی", building: "ساختمان نویسنده", overview: "اتاق نویسنده", follow: "همراه نویسنده", desk: "میز کار", window: "پنجره", library: "کتابخانهٔ خانه" };
+  const names = { cellar: "سرداب سنگی — نمای تفسیری", north: "شمال شهر — نمای معماری", vescovile: "محدودهٔ کاخ اسقفی — مطالعه", groundfloor: "طبقهٔ پایین خانه", palazzo: "کاخ آلمانی", piazza: "میدان سان دوناتو", gate: "دروازهٔ سانتا ماریا", bridge: "پل سیویتا", cliffs: "صخره‌ها و دره", east: "شرق شهر و باغ شاعر", home: "جلوی خانهٔ نویسنده", cars: "ماشین‌های شهر", town: "سیویتا دی بانیورجو", civita: "سیویتا از بالا", publisher: "دفتر ناشر", bookstore: "کتاب‌فروشی", building: "ساختمان نویسنده", overview: "اتاق نویسنده", follow: "همراه نویسنده", desk: "میز کار", window: "پنجره", library: "کتابخانهٔ خانه" };
   $("location-label").textContent = names[name] || "اتاق نویسنده";
   observerUI?.syncView(name);
   camMoving = true;
