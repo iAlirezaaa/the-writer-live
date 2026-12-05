@@ -7,14 +7,14 @@ import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivit
 import {attachCivitaVectors} from './civita-osm-render.js';
 import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor104';
-import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor163-finish';
+import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor208-vegetation';
 import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-furnishing.js?v=mayor186-support';
-import {bridgeEdges} from './civita-details.js?v=mayor205-tree-grounding';
+import {bridgeEdges} from './civita-details.js?v=mayor208-vegetation';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor204-cliff-cellar';
 import {buildCivitaBuildings} from './civita-buildings.js?v=mayor206-roof-palette';
-import {buildCivitaDetails} from './civita-details.js?v=mayor205-tree-grounding';
+import {buildCivitaDetails} from './civita-details.js?v=mayor208-vegetation';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor197-approach';
 import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor199-infill';
 
