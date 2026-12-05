@@ -742,3 +742,13 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  assert.equal(section.targets.length,3);assert.equal(home.houseIdentityVerified,false);
  console.log('CIVITA-LOWER-ROOM-STUDY-OK',{vaultSegments:16,stools:2,protectedUpperRoom:true});
 }
+
+// MAYOR-193: material study confined to the cellar ceiling; periodic and nonconstant.
+{
+ const {cantinaRockTone}=await import('../web/civita-writer-home.js');
+ const values=[];
+ for(let i=0;i<24;i++)for(let j=0;j<24;j++){const x=i/24,z=j/24,t=cantinaRockTone(x,z);values.push(t);assert.ok(t>=0&&t<=1);assert.ok(Math.abs(t-cantinaRockTone(x+1,z))<1e-9);assert.ok(Math.abs(t-cantinaRockTone(x,z+1))<1e-9);}
+ assert.ok(Math.max(...values)-Math.min(...values)>.2);
+ const vault=section.group.getObjectByName('cantina-vault-study');assert.equal(vault.material,section.K.rockCut);assert.notEqual(vault.material,section.K.tufa);assert.equal(section.group.getObjectByName('ground-wall-rock').material,section.K.tufa);assert.equal(section.targets.length,3);
+ console.log('CIVITA-CANTINA-ROCK-MATERIAL-OK');
+}
