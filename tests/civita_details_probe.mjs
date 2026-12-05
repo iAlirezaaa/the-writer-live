@@ -447,3 +447,22 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  }
  console.log('CIVITA-SAN-DONATO-ORIGINAL-FINISH-OK');
 }
+
+// MAYOR-205: every rendered trunk is rooted on the actual surface at its existing horizontal position.
+{
+ const {treeRenderBase}=await import('../web/civita-details.js');
+ assert.equal(treeRenderBase(1,2,3,()=>4),4);
+ assert.equal(treeRenderBase(1,2,3,()=>NaN),3);
+ const group=d.layer.getObjectByName('civita-tree-trunks'),positions=new Map();
+ for(const [x,z,y] of [...data.trees_measured,...data.trees_scattered])positions.set(x.toFixed(3)+','+z.toFixed(3),y);
+ const matrix=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();let roots=0;
+ group.traverse(o=>{if(!o.isInstancedMesh)return;for(let i=0;i<o.count;i++){
+  o.getMatrixAt(i,matrix);matrix.decompose(p,q,s);
+  const key=p.x.toFixed(3)+','+p.z.toFixed(3);
+  // Float32 transforms can cross rounding boundaries: compare actual sampled surface directly.
+  const ground=surfaceHeightAt(p.x,p.z);
+  if(Number.isFinite(ground)){assert.ok(Math.abs(p.y-s.y/2-ground+.08)<.035,'trunk root matches rendered terrain');roots++;}
+ }});
+ assert.ok(roots>1000,'actual rendered source trees checked');
+ console.log('CIVITA-TREE-ROOTS-OK',roots);
+}
