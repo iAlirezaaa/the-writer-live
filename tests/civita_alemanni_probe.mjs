@@ -36,7 +36,12 @@ assert.equal(planBellRoof(volume),null,'Alemanni roof must not use the campanile
 // MAYOR-203 candidate changes five explicitly scoped roof pitches; prior strict digest: 007405bc3f676e2e86a59cc254fa281ff014b4af375a180a22b51b1d46bdaea0.
 // New digest observed in data job 145680964636; independent per-ID pitch and unchanged-survey assertions remain mandatory.
 const roofPositions=model.layer.getObjectByName('civita-building-roofs').geometry.getAttribute('position').array;
-assert.equal(hash(new Uint8Array(roofPositions.buffer,roofPositions.byteOffset,roofPositions.byteLength)),'ce9acd0cf44c285a0f165a524d820febb4b0a0b837dce29f77dc8be6966b9b14','actual roof vertices match the MAYOR-203 candidate full-city baseline');
+// MAYOR-206: keep the original full-city digest test with only the new roof trial disabled.
+const original=buildCivitaBuildings(THREE,new THREE.Group(),data,heightAt,{home:{volumeId:'VT334_0000036750-253',facade:{a:[0,0],ox:0,oz:1}},passages:walks.passages||[],surfaceHeightAt,detachedHipStudy:false});
+const oldRoof=original.layer.getObjectByName('civita-building-roofs').geometry.getAttribute('position').array;
+assert.equal(hash(new Uint8Array(oldRoof.buffer,oldRoof.byteOffset,oldRoof.byteLength)),'ce9acd0cf44c285a0f165a524d820febb4b0a0b837dce29f77dc8be6966b9b14','previous full-city geometry remains reproducible');
+assert.equal(hash(new Uint8Array(roofPositions.buffer,roofPositions.byteOffset,roofPositions.byteLength)),'e436124ce25cf7d978d671f91b4df4b50f017c26ad10247c542c69b4995c1045','new candidate full-city roof digest observed in job 145732749799');
+
 
 model.layer.updateMatrixWorld(true);
 const openings=[...model.windows,...model.doors].filter(o=>o.facadeLandmark==='palazzo-alemanni');

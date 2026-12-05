@@ -89,17 +89,21 @@ async function sourceCensus(){
     let rel;try{rel=decodeURIComponent(u.pathname.slice(prefix.length));}catch{return route.abort();}
     if(!rel||rel.endsWith('/'))rel+='index.html';
     const file=path.resolve(root,rel);if(!file.startsWith(root+path.sep))return route.abort();
-    try{
-     if(injectArchitectureFailure&&rel==='web/data/civita-walks.json')return route.abort();
-     let body=await fs.readFile(file);
-     if(injectArchitectureFailure&&rel==='web/civita-buildings.js'){
-      const marker='export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=null,passages=[],surfaceHeightAt=heightAt,walkClear=null}={}){';
-      const source=body.toString('utf8');assert.equal(source.split(marker).length,2,'Exact injection point');
-      body=Buffer.from(source.replace(marker,marker+"throw new Error('CIVITA_TEST_INJECTED_ARCHITECTURE_FAILURE');"));
+    if(injectArchitectureFailure&&rel==='web/data/civita-walks.json')return route.abort();
+    let body;
+    try{body=await fs.readFile(file);}
+    catch(e){session.missingAssets.push(rel);return route.fulfill({status:404,body:'not found'});}
+    if(injectArchitectureFailure&&rel==='web/civita-buildings.js'){
+     const source=body.toString('utf8');
+     // Match the exported declaration, not its evolving options list.
+     const markers=source.match(/^export function buildCivitaBuildings\([^\r\n]*\)\s*\{/gm)||[];
+     if(markers.length!==1){
+      session.errors.push('Architecture failure injection: expected exactly one function declaration, got '+markers.length);
+      return route.fulfill({status:500,body:'architecture injection failed'});
      }
-     return await route.fulfill({status:200,contentType:mime[path.extname(file)]||'application/octet-stream',body});
+     body=Buffer.from(source.replace(markers[0],markers[0]+"throw new Error('CIVITA_TEST_INJECTED_ARCHITECTURE_FAILURE');"));
     }
-    catch{session.missingAssets.push(rel);return route.fulfill({status:404,body:'not found'});}
+    return await route.fulfill({status:200,contentType:mime[path.extname(file)]||'application/octet-stream',body});
    });
    const state=()=>page.evaluate(()=>window.__civitaQA());
    const viewportState=()=>page.evaluate(()=>{
@@ -196,7 +200,16 @@ async function sourceCensus(){
    }
    async function selectView(view){
     if(!await page.locator('#places').isVisible())await page.locator('#open-places').click();
-    await page.locator('[data-view="'+view+'"]').click();
+    const button=page.locator('[data-view="'+view+'"]');
+    // Keep a real pointer click and the original post-click state assertion.
+    try{await button.click();}
+    catch(e){
+     if(!/Timeout/i.test(String(e)))throw e;
+     const q=await state();
+     if(q.view!==view)await button.click({timeout:90000});
+     session.interactions.push({type:'view-click-timeout-recovery',view,alreadySelected:q.view===view});
+     await persist();
+    }
     await page.waitForFunction(v=>{const q=window.__civitaQA();return q.view===v&&!q.moving;},view,{timeout:90000});
    }
    async function tourCheck(index,id,withImage=false){

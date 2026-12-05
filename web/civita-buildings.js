@@ -50,7 +50,31 @@ function addBellRoof(batch,v,plan){
  }
 }
 
+// MAYOR-206: original interpretive roof trial; survey footprint and eave unchanged.
+export const DETACHED_HIP_IDS=Object.freeze(['VT334_0000036748-251','VT334_0000036749-252','VT334_0000036754-259']);
+export function planDetachedHip(v,slope){
+ if(!DETACHED_HIP_IDS.includes(v.id)||v.ring.length!==4||v.walls.some(w=>w[2]!=null)||!Number.isFinite(slope)||slope<=0)return null;
+ const r=v.ring,cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+ const signs=r.map((a,i)=>cross(a,r[(i+1)%4],r[(i+2)%4]));
+ if(!signs.every(x=>x>1e-5)&&!signs.every(x=>x< -1e-5))return null;
+ const len=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
+ const i=len(r[0],r[1])+len(r[2],r[3])<=len(r[1],r[2])+len(r[3],r[0])?0:1;
+ const [A,B,C,D]=[0,1,2,3].map(k=>r[(i+k)%4]),m=mid(A,B),n=mid(C,D),l=len(m,n),w=(len(A,B)+len(C,D))/2;
+ if(l<.5||w<.5)return null;
+ const t=Math.min(.44,w/(2*l)),p=[m[0]+(n[0]-m[0])*t,m[1]+(n[1]-m[1])*t],q=[n[0]+(m[0]-n[0])*t,n[1]+(m[1]-n[1])*t];
+ const rise=Math.min(2.2,slope*w/2),V=(a,y=0)=>[a[0],y,a[1]],P=V(p,rise),Q=V(q,rise);
+ return {rise,ridge:[p,q],triangles:[[V(A),V(B),P],[V(B),V(C),Q],[V(B),Q,P],[V(C),V(D),Q],[V(D),V(A),P],[V(D),P,Q]],interpretive:true};
+}
+export function detachedHipHeight(hip,x,z){
+ for(const [a,b,c] of hip.triangles){
+  const d=(b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2]);if(Math.abs(d)<1e-10)continue;
+  const u=((b[2]-c[2])*(x-c[0])+(c[0]-b[0])*(z-c[2]))/d,v=((c[2]-a[2])*(x-c[0])+(a[0]-c[0])*(z-c[2]))/d;
+  if(u>=-1e-6&&v>=-1e-6&&u+v<=1+1e-6)return Math.max(0,u*a[1]+v*b[1]+(1-u-v)*c[1]);
+ }return 0;
+}
+
 export function roofHeightAt(roof,eave,x,z){
+ if(roof.hip)return eave+detachedHipHeight(roof.hip,x,z);
  const [cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx;
  const d=Math.abs((x-cx)*nx+(z-cz)*nz);
  return eave+roof.slope*(roof.dmax-d);
@@ -61,7 +85,7 @@ export function roofHeightAt(roof,eave,x,z){
 export const BROAD_ROOF_STUDY_IDS=Object.freeze(["VT334_0000036756-263","VT334_0000036757-268","VT334_0000036765-276","VT334_0000036766-277","VT334_0000036768-279","VT334_0000036774-295","VT334_0000036775-297","VT334_0000036776-299","VT334_0000036777-305"]);
 export const BROAD_ROOF_FALLBACK_RISE=2.2;
 /* A measured point on the roof fixes the ridge, when one exists; otherwise the usual pitch stands. */
-export function resolveRoof(volume){
+export function resolveRoof(volume,{detachedHipStudy=true}={}){
  const roof={...volume.roof};
  if(planBellRoof(volume)){roof.slope=0;return roof;}
  const rise=volume.roof_point_y==null?null:volume.roof_point_y-volume.eave_y;
@@ -69,6 +93,7 @@ export function resolveRoof(volume){
  else if(BROAD_ROOF_STUDY_IDS.includes(volume.id)&&roof.dmax>0&&roof.slope*roof.dmax>BROAD_ROOF_FALLBACK_RISE){
   roof.slope=BROAD_ROOF_FALLBACK_RISE/roof.dmax;
  }
+ const hip=detachedHipStudy?planDetachedHip(volume,roof.slope):null;if(hip)roof.hip=hip;
  return roof;
 }
 
@@ -225,6 +250,7 @@ export function streetChimneySupported(ring,x,z,w){
 }
 function addRoof(THREE,batch,v,roof){
  const bell=planBellRoof(v);if(bell){addBellRoof(batch,v,bell);return;}
+ if(roof.hip){for(const tri of roof.hip.triangles){const P=tri.map(([x,y,z])=>[x,v.eave_y+y+.04,z]);const U=P.map(([x,,z])=>[x/1.6,z/1.6]);const cross=(P[1][0]-P[0][0])*(P[2][2]-P[0][2])-(P[1][2]-P[0][2])*(P[2][0]-P[0][0]);if(cross>0)batch.tri(P[0],P[2],P[1],U[0],U[2],U[1]);else batch.tri(P[0],P[1],P[2],U[0],U[1],U[2]);}return;}
  const [cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx;
  for(const half of roof.halves){
   const contour=half.map(([x,z])=>new THREE.Vector2(x,z));
@@ -717,9 +743,17 @@ export function overlapsSite(v,site,radius=6.2){
  return inside||ring.some(p=>Math.hypot(p[0]-x0,p[1]-z0)<radius);
 }
 
+// MAYOR-206: original illustrative material palette; no per-building colour survey.
+export function ordinaryVillagePalette(v){
+ if(v.id===BELL_ROOF_ID||v.id===ALEMANNI_FACADE_REFERENCE.volumeId||v.id==='VT334_0000036750-253'||v.id==='VT334_0000036755-260'||v.height_m<2.2||!v.ring.some(([x,z])=>x>-130&&x<200&&z>-120&&z<90))return null;
+ const h=(Math.imul(v.seed>>>0,2654435761)>>>0)%5;
+ return {wall:[[1.13,1.04,.91],[.91,.92,.88],[1.03,.93,.82],[.79,.78,.72],[1.07,.99,.84]][h],roof:[[1.25,.83,.68],[.78,.82,.81],[1.06,.91,.76],[.88,.74,.65],[1.13,.99,.88]][h]};
+}
+
 function tintFor(walls,roofs,v){
  const r=rng(v.seed^0x51ed),a=WALL_TINTS[Math.floor(r()*WALL_TINTS.length)],b=ROOF_TINTS[Math.floor(r()*ROOF_TINTS.length)],k=.94+r()*.12;
- walls.tint=a.map(c=>c*k);roofs.tint=b.map(c=>c*(.92+r()*.16));
+ const study=ordinaryVillagePalette(v);
+ walls.tint=(study?.wall??a).map(c=>c*k);roofs.tint=(study?.roof??b).map(c=>c*(.92+r()*.16));
 }
 
 /* Plaster remains, rain marks and darkening, at the scale of a whole front: what keeps walls from looking tiled. */
@@ -765,7 +799,7 @@ float wNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix
     float grit=wNoise(metres*23.0);
     vec3 tufa=vec3(.43,.32,.205)*(.86+block*.32+grit*.10);
     vec3 mortar=vec3(.49,.43,.34);
-    diffuseColor.rgb=mix(diffuseColor.rgb,mix(tufa,mortar,joint),.84);
+    diffuseColor.rgb=mix(diffuseColor.rgb,mix(tufa,mortar,joint),.55);
    } else if(vMasonryStyle>1.5){
     // Remnants are an original interpretive material study, not copied pixels or mapped patch outlines.
     vec2 p=vMasonryUv*3.6;
@@ -777,7 +811,7 @@ float wNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix
    `);
   }
  };
- material.customProgramCacheKey=()=>districtStudy?'civita-wall-district-masonry-v2':'civita-wall-original-v1';
+ material.customProgramCacheKey=()=>districtStudy?'civita-wall-district-masonry-v3':'civita-wall-original-v1';
  return material;
 }
 
@@ -829,6 +863,7 @@ export function ridgeSupportedIntervals(ring,ridge,halfWidth=.13){
 
 /* Split a gable edge at the ridge so rendered overhang and clearance follow the roof. */
 export function roofEdgeSegments(roof,eave,a,b){
+ if(roof.hip)return [{p:a,q:b,hp:eave,hq:eave,u0:0,u1:Math.hypot(b[0]-a[0],b[1]-a[1])/1.6}];
  const [cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx;
  const sa=(a[0]-cx)*nx+(a[1]-cz)*nz,sb=(b[0]-cx)*nx+(b[1]-cz)*nz;
  const cuts=[0];if(sa*sb<0)cuts.push(sa/(sa-sb));cuts.push(1);
@@ -935,7 +970,7 @@ function addRoofDetail(roofs,trim,v,roof,extras,construction=null){
  });
  // Ridge cap along the part of the ridge over this footprint.
  const along=ring.map(p=>(p[0]-cx)*dx+(p[1]-cz)*dz),t0=Math.min(...along),t1=Math.max(...along),top=v.eave_y+roof.slope*roof.dmax+.04;
- for(const [lo,hi] of ridgeSupportedIntervals(ring,roof.ridge)){
+ for(const [lo,hi] of (roof.hip?[]:ridgeSupportedIntervals(ring,roof.ridge))){
   if(hi-lo<=1)continue;
   const P=t=>[cx+dx*t,cz+dz*t],a=P(lo),b=P(hi),w=.13,u=(hi-lo)/1.6;
   const lip=top-roof.slope*w-.005; // 5mm overlap with modeled tile surface.
@@ -1096,7 +1131,7 @@ export function planWesternFrontage(v,roof,openings,surfaceHeightAt,occluded=()=
  return records;
 }
 
-export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=null,passages=[],surfaceHeightAt=heightAt,walkClear=null}={}){
+export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=null,passages=[],surfaceHeightAt=heightAt,walkClear=null,detachedHipStudy=true}={}){
  const layer=new THREE.Group();layer.name='civita-measured-buildings';
  // With a surveyed home the town stays whole: that one volume is built separately so the cutaway can lift it off.
  const volumes=data.volumes.filter(v=>home?v.id!==home.volumeId:!overlapsSite(v,site));
@@ -1117,9 +1152,9 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  };
  for(const v of volumes)supportVolume(v);
  if(homeVolume)supportVolume(homeVolume);
- const solidVolumes=[...volumes,...(homeVolume?[homeVolume]:[])].map(v=>({v,roof:resolveRoof(v),minX:Math.min(...v.ring.map(p=>p[0])),maxX:Math.max(...v.ring.map(p=>p[0])),minZ:Math.min(...v.ring.map(p=>p[1])),maxZ:Math.max(...v.ring.map(p=>p[1]))}));
+ const solidVolumes=[...volumes,...(homeVolume?[homeVolume]:[])].map(v=>({v,roof:resolveRoof(v,{detachedHipStudy}),minX:Math.min(...v.ring.map(p=>p[0])),maxX:Math.max(...v.ring.map(p=>p[0])),minZ:Math.min(...v.ring.map(p=>p[1])),maxZ:Math.max(...v.ring.map(p=>p[1]))}));
  for(const v of volumes){
-  const roof=resolveRoof(v);
+  const roof=resolveRoof(v,{detachedHipStudy});
   // Every wall goes down to the ground, however far the slope falls away from its surveyed base.
   tintFor(walls,roofs,v);addRoofDetail(roofs,trim,v,roof,extras,construction);
   const passage=passages.find(p=>p.volumes.some(c=>c.volume===v.id));
@@ -1184,7 +1219,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const homeClip=[new THREE.Plane(new THREE.Vector3(1,0,0),1e6),new THREE.Plane(new THREE.Vector3(-1,0,0),1e6)];
  if(homeVolume){
   homeLayer=new THREE.Group();homeLayer.name='civita-writer-home-volume';
-  const hw=new Batch(),hr=new Batch(),roof=resolveRoof(homeVolume);
+  const hw=new Batch(),hr=new Batch(),roof=resolveRoof(homeVolume,{detachedHipStudy});
   tintFor(hw,hr,homeVolume);addRoofDetail(hr,homeTrim,homeVolume,roof,homeExtras);
   addWalls(hw,homeVolume,roof);addRoof(THREE,hr,homeVolume,roof);
   // The house has its own copies of the town's materials, so it alone can be opened along the street wall.
