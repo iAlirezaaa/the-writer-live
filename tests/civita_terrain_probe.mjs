@@ -197,3 +197,15 @@ await import('./civita_gardens_probe.mjs');
  assert.equal(support(0),0);assert.equal(support(.26),0);assert.equal(support(.70),1);assert.equal(support(1),1);assert.ok(support(.5)>0&&support(.5)<1);
  console.log('CIVITA-WOODLAND-CLIFF-FACE-SUPPORT-OK');
 }
+
+// MAYOR-213: test local lobe support on sloping terrain and fail closed on missing height.
+{
+ const {woodlandLobes}=await import('../web/civita-measured-terrain.js');
+ const patch={x:20,z:30,y:0,tone:0};
+ const slope=(x,z)=>x*.25+z*.1;
+ const lobes=woodlandLobes(patch,slope);
+ assert.equal(lobes.length,2);assert.notEqual(lobes[0].ground,lobes[1].ground);
+ for(const l of lobes){assert.ok(Math.abs(l.y-slope(l.x,l.z)-.65)<1e-9);assert.ok(Math.hypot(l.x-patch.x,l.z-patch.z)+2.65<=3.4);assert.ok(l.y-l.sy<l.ground);}
+ assert.deepEqual(woodlandLobes(patch,()=>NaN),[]);
+ console.log('CIVITA-WOODLAND-LOCAL-SUPPORT-OK');
+}
