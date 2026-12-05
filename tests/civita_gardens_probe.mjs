@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {validateCivitaGardens,loadCivitaGardens,planCivitaGardens,buildCivitaGardens,gardenPlantSupport,gardenClearance,gardenCrownGeometry,gardenHerbGeometry} from '../web/civita-gardens.js';
+import {validateCivitaGardens,loadCivitaGardens,planCivitaGardens,buildCivitaGardens,gardenPlantSupport,gardenClearance,gardenCrownGeometry,gardenHerbGeometry,planGardenInfill} from '../web/civita-gardens.js';
 import {decodeDem,createTerrainSurfaceSampler,terrainGeometry,terrainInnerHole} from '../web/civita-measured-terrain.js';
 const file=n=>new URL('../web/data/'+n,import.meta.url),data=JSON.parse(readFileSync(file('civita-dbt.json'))),source=JSON.parse(readFileSync(file('civita-gardens.json'))),walks=JSON.parse(readFileSync(file('civita-walks.json')));
 const sourceText=readFileSync(file('civita-gardens.json'),'utf8');assert.ok(!/"(?:user|uid)"\s*:/.test(sourceText),'no contributor personal metadata');
@@ -40,6 +40,13 @@ for(const t of plan.tufts){
  assert.ok(plan.plants.every(p=>Math.hypot(p.x-t.x,p.z-t.z)>=p.r+.13-1e-9),'tufts respect the revised shrub distribution');
 }
 for(const p of plan.plants){assert.ok(gardenPlantSupport(p.x,p.z,p.r,plan.ring,heightAt,clear));assert.ok(p.support.max-p.support.min<=p.r*1.5+1e-9);assert.equal(p.y,heightAt(p.x,p.z));assert.ok(p.accent?p.h>=.95&&p.h<=1.20:p.h<.7,'bounded mixed-height shrubs');}
+assert.ok(plan.infill.length>0&&plan.infill.length<=120,'new bounded understory is nonempty');
+for(let i=0;i<plan.infill.length;i++){
+ const p=plan.infill[i];
+ assert.ok(gardenPlantSupport(p.x,p.z,p.r,plan.ring,heightAt,clear));
+ assert.equal(p.y,heightAt(p.x,p.z));
+ assert.ok([...plan.plants,...plan.infill.slice(0,i)].every(q=>Math.hypot(p.x-q.x,p.z-q.z)>=p.r+q.r+.09-1e-9));
+}
 const accents=plan.plants.filter(p=>p.accent);
 assert.ok(accents.length>=8&&accents.length<=16,'distributed medium-height plants');
 for(let i=0;i<accents.length;i++)for(let j=0;j<i;j++)assert.ok(Math.hypot(accents[i].x-accents[j].x,accents[i].z-accents[j].z)>=1.45-1e-9);
@@ -51,6 +58,11 @@ assert.equal(gardenPlantSupport(0,0,.2,square,x=>x,()=>true),null);
 assert.equal(gardenPlantSupport(0,0,.2,square,()=>0,()=>false),null);
 assert.equal(gardenPlantSupport(1.9,0,.2,square,()=>0,()=>true),null);
 assert.equal(gardenPlantSupport(0,0,.2,square,(x,z)=>Math.abs(x-.1)<.005&&Math.abs(z)<.005?1:0,()=>true),null,'inner footprint ridge rejected');
+const flatBounds=[-2,-2,2,2],flatData={volumes:[],boundary_walls:[[[0,-2],[0,2]]],trees_measured:[[1,1,0]]};
+const flatInfill=planGardenInfill(square,flatBounds,flatData,[],()=>0,()=>true);
+assert.ok(flatInfill.length>0);assert.ok(flatInfill.every(p=>Math.abs(p.x)>=p.r+.28-1e-9&&Math.hypot(p.x-1,p.z-1)>=p.r+.6-1e-9));
+assert.equal(planGardenInfill(square,flatBounds,flatData,[],()=>NaN,()=>true).length,0);
+assert.equal(planGardenInfill(square,flatBounds,flatData,[],()=>0,()=>false).length,0);
 const buildingClear=gardenClearance({volumes:[{ring:square}]},{routes:[]});assert.equal(buildingClear(0,0,.2),false);assert.equal(buildingClear(2.1,0,.2),false);assert.equal(buildingClear(2.5,0,.2),true);
 const pathClear=gardenClearance({volumes:[]},{routes:[{points:[[-5,0,1],[5,0,1]]}]});assert.equal(pathClear(0,1.1,.2),false);assert.equal(pathClear(0,1.3,.2),true);
 const text=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8'),THREE=await import('data:text/javascript;base64,'+Buffer.from(text).toString('base64'));
@@ -93,6 +105,13 @@ for(let i=0;i<stems.count;i++){
  stems.getMatrixAt(i,matrix);root.set(0,-.5,0).applyMatrix4(matrix);const penetration=actualHeight(root.x,root.z)-root.y;
  assert.ok(penetration>0&&penetration<.05,'actual rendered stem is rooted in the original surface');
 }
+const infillStems=built.layer.getObjectByName('civita-garden-infill-stems');
+assert.equal(infillStems.count,plan.infill.length);assert.equal(built.counts.infillPlants,plan.infill.length);
+assert.ok(built.counts.infillCrownFootprintM2>0);
+for(let i=0;i<infillStems.count;i++){
+ infillStems.getMatrixAt(i,matrix);root.set(0,-.5,0).applyMatrix4(matrix);
+ const penetration=actualHeight(root.x,root.z)-root.y;assert.ok(penetration>0&&penetration<.05);
+}
 const blades=built.layer.getObjectByName('civita-garden-rooted-groundcover');
 assert.equal(blades.count,plan.tufts.length*3);assert.equal(built.counts.groundcoverBlades,blades.count);assert.equal(built.counts.herbLeaves,blades.count*5);
 let bladeRootContacts=0,maxBladePenetration=0;
@@ -114,7 +133,7 @@ assert.ok(quadrants.every(n=>n>=5),'planting is distributed through the source p
 let instances=0,instanceDisposals=0,geometryDisposals=0,materialDisposals=0;const gs=new Set(),ms=new Set();
 built.layer.traverse(o=>{if(o.isInstancedMesh){instances+=o.count;assert.ok(o.frustumCulled&&o.boundingSphere?.radius>0);o.addEventListener('dispose',()=>instanceDisposals++);}if(o.geometry)gs.add(o.geometry);if(o.material)ms.add(o.material);});
 for(const g of gs)g.addEventListener('dispose',()=>geometryDisposals++);for(const m of ms)m.addEventListener('dispose',()=>materialDisposals++);
-assert.ok(instances<2700);built.dispose();assert.equal(parent.children.length,0);assert.equal(instanceDisposals,4);assert.equal(geometryDisposals,gs.size);assert.equal(materialDisposals,ms.size);
+assert.ok(instances<2700);built.dispose();assert.equal(parent.children.length,0);assert.equal(instanceDisposals,6);assert.equal(geometryDisposals,gs.size);assert.equal(materialDisposals,ms.size);
 assert.equal(hash([data,walks,source]),before,'source terrain/buildings/routes are immutable');
 for(const mesh of terrain){mesh.geometry.dispose();mesh.material.dispose();}
 console.log('CIVITA-GARDENS-OK',JSON.stringify({...built.counts,supportRaycasts,worstSupportDifference,bladeRootContacts,maxBladePenetration,instances,quadrants,center:plan.center,terrainReliefM,disposal:{instances:instanceDisposals,geometries:geometryDisposals,materials:materialDisposals}}));
