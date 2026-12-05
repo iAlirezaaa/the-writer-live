@@ -177,3 +177,30 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
  assert.equal(below,0,'No sampled paving triangle interior may be buried in the actual DEM');
  assert.equal(gravelBelow,0,'San Donato gravel must remain above terrain');
 }
+
+
+ // MAYOR-189: source-specific gate cells, positive and negative fixtures.
+{
+ const {planGateSurfaceCoverage}=await import('../web/civita-public-realm.js');
+ const volume='VT334_0000036755-260';
+ const v={id:volume,ring:[[-2,-2],[2,-2],[2,2],[-2,2]]};
+ const cut={volume,soffit:[[[-2,-.9],[2,-.9],[2,.9],[-2,.9]]],pieces:[[[-2,-2],[2,-2],[2,-.9],[-2,-.9]],[[-2,.9],[2,.9],[2,2],[-2,2]]]};
+ const d={volumes:[v]},w={passages:[{name:'Porta Santa Maria',width_m:1.8,axis:[[-3,0],[3,0]],volumes:[cut]}]};
+ const seed=[{x:0,z:0,kind:'lane'}],flat=planGateSurfaceCoverage(d,w,()=>0,seed);
+ assert.ok(flat.cells.length>0);assert.deepEqual(flat,planGateSurfaceCoverage(d,w,()=>0,seed));
+ assert.equal(planGateSurfaceCoverage(d,w,()=>0,[]).cells.length,0);
+ assert.equal(planGateSurfaceCoverage(d,w,x=>x*2,seed).cells.length,0);
+ assert.equal(planGateSurfaceCoverage(d,{},()=>0,seed).cells.length,0);
+ const closed={id:'unrelated',ring:[[-4,-4],[4,-4],[4,4],[-4,4]]};
+ assert.equal(planGateSurfaceCoverage({volumes:[v,closed]},w,()=>0,seed).cells.length,0);
+ const added=result.plan.cells.filter(q=>q.gateSurfaceCoverage);
+ assert.equal(added.length,result.counts.gateSurfaceAddedCells);
+ assert.equal(result.counts.gateSurfaceAddedM2,added.length*.25);
+ const reached=new Set(result.plan.cells.filter(q=>!q.gateSurfaceCoverage&&q.kind==='lane').map(q=>q.x+','+q.z));
+ for(const q of added){
+  assert.equal(q.kind,'lane');assert.equal(q.finish,'stone');assert.ok(Math.max(...q.heights)-Math.min(...q.heights)<=.480000001);
+  assert.ok([[-.5,0],[.5,0],[0,-.5],[0,.5]].some(([x,z])=>reached.has((q.x+x)+','+(q.z+z))));
+  reached.add(q.x+','+q.z);
+ }
+ console.log('CIVITA-GATE-SURFACE-CONTINUITY',JSON.stringify({added:added.length,m2:added.length*.25,steep:result.plan.gateSurfaceSteep,blocked:result.plan.gateSurfaceBlocked,unconnected:result.plan.gateSurfaceUnconnected}));
+}
