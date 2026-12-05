@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {partitionStaticInstances} from '../web/civita-spatial-instances.js';
-import {buildCivitaDetails} from '../web/civita-details.js';
+import {buildCivitaDetails,treeBuildingExclusions} from '../web/civita-details.js';
 import {decodeDem,createTerrainSurfaceSampler} from '../web/civita-measured-terrain.js';
 const source=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
@@ -50,7 +50,12 @@ const heightAt=createTerrainSurfaceSampler(grid(data.dem.inner),grid(data.dem.ou
 const parent=new THREE.Group();parent.position.y=-3;
 const built=buildCivitaDetails(THREE,parent,data,heightAt);parent.updateMatrixWorld(true);
 const names=['civita-tree-trunks','civita-tree-crowns','civita-tree-side-crowns'];
-const treeCount=data.trees_measured.length+data.trees_scattered.length,cells=[];
+const sourceTreeCount=data.trees_measured.length+data.trees_scattered.length;
+const excluded=treeBuildingExclusions(data);
+// MAYOR-209: source row count remains unchanged; only the audited procedural footprint conflicts are omitted.
+assert.deepEqual(excluded.map(e=>e.index),[332,3617,5705,5706,5708,5710,5717,5720,5724]);
+assert.equal(sourceTreeCount,7155);assert.equal(data.trees_measured.length,629);
+const treeCount=sourceTreeCount-excluded.length,cells=[];
 assert.equal(built.counts.trees,treeCount);
 for(const name of names){
  const group=built.layer.getObjectByName(name),indices=new Set();assert.ok(group?.userData.spatialCells);
@@ -81,4 +86,4 @@ for(const [view,[pos,target]] of Object.entries(cameras))for(const [device,aspec
  assert.ok(triangles>0);assert.ok(triangles<allTriangles*.65,'offscreen forest is actually rejected '+view+'/'+device);
  reports.push({view,device,triangles,drawCalls});
 }
-console.log('CIVITA-SPATIAL-INSTANCES-OK',JSON.stringify({trees:treeCount,instances:treeCount*3,cells:cells.length,unculledTriangles:allTriangles,cameras:reports}));
+console.log('CIVITA-SPATIAL-INSTANCES-OK',JSON.stringify({sourceTreeCount,excluded:excluded.length,trees:treeCount,instances:treeCount*3,cells:cells.length,unculledTriangles:allTriangles,cameras:reports}));
