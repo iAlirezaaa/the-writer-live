@@ -8,7 +8,7 @@ import { initPanels } from "./panels.js";
 import { buildTown, nightLighting, STREET_Y } from "./town.js?v=mayor200-frontage";
 import {clampCivitaTarget} from "./civita-geo.mjs?v=mayor139";
 import {CITY_TOURS,createStreetTour} from "./civita-street-tour.js?v=mayor140";
-import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor193-rock-cut";
+import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor201-cellar";
 import {buildCivitaWriterExterior} from "./civita-writer-house.js?v=civita-house-20261110-v1";
 import {loadCivitaWriterParcel} from "./civita-writer-location.js?v=civita-location-20261111-v2";
 import { createCivitaWeatherService, civitaWeatherLabel, civitaSkyAt } from "./civita-environment.js?v=mayor139";
@@ -1877,7 +1877,7 @@ const VIEWS = {
   building: { pos: [.6, 1.5, 15.5], target: [0, -.1, 0] },
   groundfloor: { pos: [.2, -1.25, 8.8], target: [0, -1.75, -.4] },
   // Interpretive cellar bay: camera above stored barrels, looking upward at the rock-cut vault.
-  cellar: { pos: [-2.58, -1.82, -2.55], target: [-1.20, -.48, -2.04] },
+  cellar: { pos: [-2.58, -1.82, -2.55], target: [-1.49, -.60, -2.20] },
   desk:     { pos: [2.7, 2.0, 0.3], target: [1.35, 1.0, -2.0] },
   window:   { pos: [0.6, 1.75, 1.6], target: [-0.6, 1.9, -8] },
   library:  { pos: [0.6, 1.9, 0.8], target: [-2.6, 1.2, -0.9] },

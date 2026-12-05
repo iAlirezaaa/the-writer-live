@@ -752,3 +752,18 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  const vault=section.group.getObjectByName('cantina-vault-study');assert.equal(vault.material,section.K.rockCut);assert.notEqual(vault.material,section.K.tufa);assert.equal(section.group.getObjectByName('ground-wall-rock').material,section.K.tufa);assert.equal(section.targets.length,3);
  console.log('CIVITA-CANTINA-ROCK-MATERIAL-OK');
 }
+
+// MAYOR-201: timber must not protrude through the interpretive rock-cut ceiling.
+{
+ const vault=section.group.getObjectByName('cantina-vault-study');
+ const joists=section.group.children.filter(o=>o.name==='ground-ceiling-joist');
+ assert.equal(joists.length,8);
+ const crown=bounds(vault).max.y, underside=Math.min(...joists.map(o=>bounds(o).min.y));
+ assert.ok(underside-crown>=.07,'retain clearance from all timber joists');
+ assert.ok(crown>=-0.601&&crown<=-0.599,'interpretive crown below beams');
+ for(const x of [-2.7,-1.93,-1.16,-.39]){
+  const ray=new THREE.Raycaster(new THREE.Vector3(x,-1.6,-2.2),new THREE.Vector3(0,1,0));
+  assert.equal(ray.intersectObjects([vault,...joists],false)[0]?.object,vault,'stone is the first visible ceiling surface');
+ }
+ console.log('CIVITA-CELLAR-TIMBER-CLEARANCE-OK',{crown,underside});
+}
