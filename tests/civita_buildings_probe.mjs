@@ -526,3 +526,23 @@ await import('./civita_alemanni_probe.mjs');
  }
  console.log('CIVITA-BROAD-ROOF-SILHOUETTE-STUDY-OK',JSON.stringify(changed));
 }
+
+// MAYOR-206: candidate geometry and palette checks.
+{
+ const {DETACHED_HIP_IDS,planDetachedHip,detachedHipHeight,ordinaryVillagePalette}=await import('../web/civita-buildings.js');
+ let areaTotal=0;const area=(a,b,c)=>Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))/2;
+ for(const id of DETACHED_HIP_IDS){
+  const v=data.volumes.find(v=>v.id===id),roof=resolveRoof(v),h=planDetachedHip(v,roof.slope);
+  assert.ok(h&&roof.hip&&h.interpretive&&h.rise>0);
+  assert.ok(Math.abs(h.triangles.reduce((n,t)=>n+area(...t),0)-v.area_m2)<.25);
+  for(const [x,z] of v.ring)assert.ok(Math.abs(detachedHipHeight(h,x,z))<1e-5);
+  for(const [x,z] of h.ridge)assert.ok(Math.abs(detachedHipHeight(h,x,z)-h.rise)<1e-5);
+  for(const t of h.triangles){assert.ok(t.flat().every(Number.isFinite));assert.ok(area(...t)>0);}
+  assert.equal(planDetachedHip({...v,walls:v.walls.map((w,i)=>i===0?[w[0],w[1],3]:w)},roof.slope),null);
+  areaTotal+=v.area_m2;
+ }
+ const ordinary=data.volumes.filter(v=>ordinaryVillagePalette(v));assert.ok(ordinary.length>=40);
+ assert.equal(new Set(ordinary.map(v=>JSON.stringify(ordinaryVillagePalette(v)))).size,5);
+ for(const id of ['VT334_0000036750-253','VT334_0000034072-003','VT334_0000036776-300','VT334_0000036755-260'])assert.equal(ordinaryVillagePalette(data.volumes.find(v=>v.id===id)),null);
+ console.log('CIVITA-DETACHED-HIP-PALETTE-OK',JSON.stringify({roofs:DETACHED_HIP_IDS.length,areaTotal,paletteVolumes:ordinary.length}));
+}
