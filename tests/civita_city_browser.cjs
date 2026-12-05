@@ -13,7 +13,7 @@ const dir=path.resolve(process.env.CIVITA_QA_ARTIFACTS||path.join(root,'civita-b
 const smoke=process.env.CIVITA_QA_PROFILE==='smoke';
 const device=process.env.CIVITA_QA_DEVICE||'all';
 const shard=process.env.CIVITA_QA_SHARD||'full';
-const desktopViews={full:['piazza','palazzo','gate','bridge','east','home','north','vescovile','building','groundfloor','overview'],west:['piazza','palazzo','gate','bridge'],east:['east','home','north','vescovile'],interior:['building','groundfloor','overview'],tours:[]};
+const desktopViews={full:['piazza','palazzo','gate','bridge','east','home','north','vescovile','building','groundfloor','cellar','overview'],west:['piazza','palazzo','gate','bridge'],east:['east','home','north','vescovile'],interior:['building','groundfloor','cellar','overview'],tours:[]};
 assert.ok(Object.hasOwn(desktopViews,shard),'Unknown CIVITA_QA_SHARD');
 assert.ok(shard==='full'||device==='desktop','Shards apply only to desktop');
 assert.ok(['all','desktop','mobile'].includes(device),'Unknown CIVITA_QA_DEVICE');
@@ -135,7 +135,7 @@ async function sourceCensus(){
      const layout=await viewportState();
      session.captureAttempt={label,state:q,layout};await persist();
      let file=name+'-'+label+'.png',captureMethod='page-screenshot',fullPageScreenshotError=null;
-     try{await page.screenshot({path:path.join(dir,file),timeout:['building','overview','groundfloor'].includes(label)?90000:60000,animations:'disabled',caret:'hide'});}
+     try{await page.screenshot({path:path.join(dir,file),timeout:['cellar','building','overview','groundfloor'].includes(label)?90000:60000,animations:'disabled',caret:'hide'});}
      catch(e){
       if(!/Timeout/i.test(String(e)))throw e;
       fullPageScreenshotError=String(e);
@@ -174,7 +174,7 @@ async function sourceCensus(){
      session.captures.push({label,file,state:q,layout,captureMethod,fullPageScreenshotError,pavingVisibility});delete session.captureAttempt;await persist();
      console.log('CIVITA-CAPTURE',JSON.stringify({device:name,view:label,captureMethod,triangles:q.triangles,drawCalls:q.drawCalls,frames:q.frames}));
      assertViewport(layout);
-     if(['building','overview','groundfloor'].includes(q.view))assert.ok(q.furnishing.ivyHomeCutHidden>0,'Home exterior ivy must clear the room cutaway');
+     if(['cellar','building','overview','groundfloor'].includes(q.view))assert.ok(q.furnishing.ivyHomeCutHidden>0,'Home exterior ivy must clear the room cutaway');
      else assert.equal(q.furnishing.ivyHomeCutHidden,0,'Exterior views and tours restore all home ivy');
      return q;
     }finally{await page.evaluate(async()=>{await window.__civitaQAControl.resume();});}
