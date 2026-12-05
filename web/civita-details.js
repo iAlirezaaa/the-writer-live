@@ -116,19 +116,26 @@ export function treeCanopyGeometry(THREE){
  g.computeBoundingBox();g.computeBoundingSphere();
  return g;
 }
-function buildTrees(THREE,layer,data){
+// Preserve surveyed horizontal tree locations; render roots on the actual triangulated terrain.
+export function treeRenderBase(x,z,sourceY,surfaceHeightAt){
+ const y=surfaceHeightAt(x,z);
+ return Number.isFinite(y)?y:sourceY;
+}
+function buildTrees(THREE,layer,data,surfaceHeightAt){
  const all=[...data.trees_measured.map(t=>[...t,1]),...data.trees_scattered.map(t=>[...t,0])];
  const random=rng(82),count=all.length;
  const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.2,1,5),new THREE.MeshStandardMaterial({color:0x4a3a2a,roughness:1}),count);
  const crown=new THREE.InstancedMesh(treeCanopyGeometry(THREE),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.94,flatShading:false}),count);
  const side=new THREE.InstancedMesh(crown.geometry,crown.material,count);
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),s=new THREE.Vector3(),p=new THREE.Vector3(),c=new THREE.Color();
- all.forEach(([x,z,y],i)=>{
+ all.forEach(([x,z,sourceY],i)=>{
+  const y=treeRenderBase(x,z,sourceY,surfaceHeightAt);
   // Surveyed trees in and beside the village are often cypresses; the rest are low, broad oaks and scrub.
   const measured=all[i][3]===1,village=x>-135&&x<175&&z>-115&&z<75,cypress=measured&&village&&random()<.4;
   const h=cypress?8+random()*5:3.6+random()*4.6,r=cypress?.62+random()*.3:1.9+random()*2.1;
   e.set(0,random()*6.28,0);q.setFromEuler(e);
-  p.set(x,y+h*(cypress?.2:.2),z);s.set(cypress?.7:1+r*.12,h*(cypress?.4:.42),cypress?.7:1+r*.12);m.compose(p,q,s);trunk.setMatrixAt(i,m);
+  const trunkTop=h*(cypress?.4:.41),rootDepth=.08;
+  p.set(x,y+(trunkTop-rootDepth)/2,z);s.set(cypress?.7:1+r*.12,trunkTop+rootDepth,cypress?.7:1+r*.12);m.compose(p,q,s);trunk.setMatrixAt(i,m);
   p.set(x,y+h*(cypress?.56:.62),z);s.set(r,h*(cypress?.56:.42),r);m.compose(p,q,s);crown.setMatrixAt(i,m);
   if(cypress)c.setRGB(.05+random()*.03,.1+random()*.04,.05+random()*.02);else c.setRGB(.1+random()*.08,.17+random()*.1,.06+random()*.04);crown.setColorAt(i,c);
   // A second, offset mass breaks the lollipop outline.
@@ -757,7 +764,7 @@ export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages
  const walls=new THREE.Mesh(strip.geometry(THREE),new THREE.MeshStandardMaterial({color:wallMap?0xe6dccb:0x927c5c,map:wallMap,roughness:.97,side:THREE.DoubleSide}));
  walls.userData.support=wallSupport;
  walls.name='civita-survey-walls';walls.castShadow=true;walls.receiveShadow=true;layer.add(walls);
- const trees=buildTrees(THREE,layer,data);
+ const trees=buildTrees(THREE,layer,data,surfaceHeightAt);
  const columns=buildBridge(THREE,layer,data,heightAt);
  const landmarks={sanDonato:buildSanDonato(THREE,layer,data,surfaceHeightAt),bellTower:buildBellTower(THREE,layer,data),gate:buildGate(THREE,layer,data,heightAt,passages[0]||null,wallMap)};
  const street=buildStreetLife(THREE,layer,data,surfaceHeightAt,doors,planterClear);
