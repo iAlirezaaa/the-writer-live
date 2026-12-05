@@ -129,3 +129,22 @@ await import('./civita_gardens_probe.mjs');
  assert.ok(shader.fragmentShader.includes('float sectorWeight=')&&shader.fragmentShader.includes('float northLayered=')&&shader.fragmentShader.includes('float capMix='));
  console.log('CIVITA-CLIFF-SECTOR-STUDY-OK');
 }
+
+ // MAYOR-192: real material injection checks; the browser gate compiles/renders GLSL.
+ {
+  const f=shader.fragmentShader;
+  assert.ok(f.includes('if(steep>0.0)')&&f.includes('if(st>0.0)'));
+  assert.ok(f.includes('fractureX=')&&f.includes('fractureZ=')&&f.includes('fractureEdge='));
+  assert.ok(f.includes('paved>.001 && px>=1.1'));
+  assert.ok(f.indexOf('float px=length(fwidth(sp));')<f.indexOf('paved>.001 && px>=1.1'));
+  // Compare original distant colour algebra against the new constant branch.
+  const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+  for(const px of [1.1,1.5,5,50])for(const cell of [0,.25,.5,1])for(const edge of [0,.04,.17,1]){
+   const visible=1-smooth(.35,1.1,px),joint=(1-smooth(.04,.17,edge))*visible;
+   for(const [a,b] of [[.16,.32],[.145,.29],[.12,.245]]){
+    const mid=(a+b)/2,old=(mid*(1-visible)+(a+(b-a)*cell)*visible)*(1-joint*.38);
+    assert.equal(old,mid);
+   }
+  }
+  console.log('CIVITA-CLIFF-RENDER-BUDGET-OK');
+ }

@@ -125,6 +125,10 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  // MAYOR-157: suppress continuous horizontal stripes with world-space erosion columns.
  // The geological succession is retained as a broad colour transition, not invented strata geometry.
  vec2 cliffXZ=vCivitaPos.xz;
+ float steep=smoothstep(.1,.32,1.0-vCivitaNormal.y);
+ vec3 rock=vec3(0.);
+ // MAYOR-192: the expensive rock branch has exactly zero contribution on flat terrain.
+ if(steep>0.0){
  float region=civitaNoise(cliffXZ*.035);
  float vertical=civitaNoise(cliffXZ*.22+vec2(h*.018,-h*.011));
  float broad=civitaNoise(cliffXZ*.065+vec2(h*.027,h*.013));
@@ -135,7 +139,7 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  vec3 tuff=mix(vec3(.32,.25,.18),vec3(.61,.49,.32),broad);
  vec3 pyro=mix(vec3(.38,.32,.24),vec3(.61,.50,.36),vertical);
  vec3 clay=mix(vec3(.42,.39,.32),vec3(.65,.60,.50),broad);
- vec3 rock=mix(clay,pyro,smoothstep(-97.0,-65.0,h+region*6.0));
+ rock=mix(clay,pyro,smoothstep(-97.0,-65.0,h+region*6.0));
  // Local interpretation, not calibrated strata boundaries: keep the global
  // transition outside this town envelope, and avoid copying survey pixels.
  float sectorWeight=smoothstep(-150.0,-105.0,cliffXZ.x)*(1.0-smoothstep(110.0,155.0,cliffXZ.x))*smoothstep(-115.0,-75.0,cliffXZ.y)*(1.0-smoothstep(70.0,115.0,cliffXZ.y));
@@ -153,10 +157,18 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  float ledge=smoothstep(.65,.88,civitaNoise(vec2(cliffXZ.x*.055+cliffXZ.y*.03,h*.34+vertical*.85)))*smoothstep(.3,.75,broad);
  float massive=smoothstep(.65,.86,civitaNoise(cliffXZ*.34+vec2(h*.018,-h*.012)));
  rock*=1.0-sectorWeight*capMix*mix(massive*.20,ledge*.23,northLayered);
- float steep=smoothstep(.1,.32,1.0-vCivitaNormal.y);
+ // MAYOR-192: direction-aware, elongated fracture planes on the whole exposed cliff.
+ // Original interpretive material only: no terrain displacement or mapped joint claim.
+ float faceWeight=abs(vCivitaNormal.x)/(abs(vCivitaNormal.x)+abs(vCivitaNormal.z)+.0001);
+ float fractureX=civitaNoise(vec2(cliffXZ.x*.68,h*.065));
+ float fractureZ=civitaNoise(vec2(cliffXZ.y*.68,h*.065));
+ float fracture=mix(fractureX,fractureZ,faceWeight);
+ float fractureEdge=1.0-smoothstep(.028,.11,abs(fracture-.50));
+ rock*= (.91+.25*fracture)*(1.0-.24*fractureEdge);
  // Scrub holds on the ledges where the slope eases.
  float scrub=smoothstep(.56,.74,civitaNoise(vCivitaPos.xz*.16+h*.05))*(1.0-smoothstep(.3,.62,1.0-vCivitaNormal.y));
  rock=mix(rock,vec3(.11,.17,.06),scrub*.75);
+ }
  vec3 base=diffuseColor.rgb;
  // Forest and meadow from the drape are dark from above; mottle and lift them.
  float leafy=smoothstep(-.012,.03,base.g-base.r);
@@ -180,7 +192,10 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  // Derivatives must be evaluated before a non-uniform fragment branch.
  vec2 sp=vCivitaPos.xz*3.4;
  float px=length(fwidth(sp));
- if(paved>.001){
+ if(paved>.001 && px>=1.1){
+ // At this footprint the original joint and cell visibility are exactly zero.
+ diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.16,.145,.12),vec3(.32,.29,.245),.5),paved);
+ }else if(paved>.001){
  vec2 ip=floor(sp),fp=fract(sp);
  float f1=9.0,f2=9.0,cell=0.0;
  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
@@ -199,10 +214,11 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
 }`)
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
 {
+ float st=smoothstep(.1,.32,1.0-vCivitaNormal.y);
+ if(st>0.0){
  float h=vCivitaPos.y-civitaStreetY;
  vec2 p=vCivitaPos.xz*.38+vec2(h*.025,-h*.018);
  float a=civitaNoise(p),bx=civitaNoise(p+vec2(.12,0.)),bz=civitaNoise(p+vec2(0.,.12));
- float st=smoothstep(.1,.32,1.0-vCivitaNormal.y);
  // Perturb tangentially, rather than repeating the same up-axis normal stripe.
  vec2 detailP=vCivitaPos.xz*1.25+vec2(h*.38,-h*.28);
  float d0=civitaNoise(detailP);
@@ -211,6 +227,7 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  float dyR=civitaNoise(detailP+vec2(.13,-.10))-d0;
  vec3 slope=(viewMatrix*vec4(bx-a+dxR*.38,dyR*.25,bz-a+dzR*.38,0.)).xyz;
  normal=normalize(normal+(slope-normal*dot(normal,slope))*st*.70);
+ }
 }`);
  };
  return material;
