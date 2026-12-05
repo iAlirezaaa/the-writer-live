@@ -487,3 +487,17 @@ console.log('MAYOR-184 narrow-stoop and tabletop checks passed');
 
 // MAYOR-195: exercise the exact roof/facade deployment guard before review, not only on Pages.
 await import('./civita_alemanni_probe.mjs');
+
+// MAYOR-200: district-specific geometry, distinct from earlier western study.
+{
+ const {CENTRAL_NORTH_FRONTAGE_PROFILES, WEST_FRONTAGE_PROFILES, planWesternFrontage}=await import('../web/civita-buildings.js');
+ const ids=Object.keys(CENTRAL_NORTH_FRONTAGE_PROFILES),byId=new Map(data.volumes.map(v=>[v.id,v]));
+ assert.equal(ids.length,13);assert.ok(ids.every(id=>byId.has(id)&&!WEST_FRONTAGE_PROFILES[id]&&!id.endsWith('6750-253')));
+ for(const id of ids){const v=byId.get(id);for(const edge of CENTRAL_NORTH_FRONTAGE_PROFILES[id].edges)assert.equal(v.walls[edge][2],null);}
+ const m=model.layer.getObjectByName('civita-central-north-frontage');assert.ok(m&&m.userData.interpretive&&!m.userData.identityVerified);const records=m.userData.records;
+ assert.equal(m.count,records.length);assert.ok(new Set(records.map(r=>r.volumeId)).size>=3);assert.ok(m.instanceMatrix.array.every(Number.isFinite));
+ for(const r of records){assert.ok(CENTRAL_NORTH_FRONTAGE_PROFILES[r.volumeId].edges.includes(r.edge)&&r.r>r.l&&r.scale[2]<=.12);assert.ok([r.x,r.y,r.z,r.yaw,...r.scale].every(Number.isFinite));}
+ assert.equal(homed.homeLayer.getObjectByName('civita-central-north-frontage'),undefined);
+ const v=byId.get(ids[0]),roof=resolveRoof(v);assert.deepEqual(planWesternFrontage(v,roof,[],()=>NaN,()=>false,CENTRAL_NORTH_FRONTAGE_PROFILES),[]);assert.deepEqual(planWesternFrontage(v,roof,[],()=>v.base_y,()=>true,CENTRAL_NORTH_FRONTAGE_PROFILES),[]);
+ console.log('CIVITA-CENTRAL-NORTH-FRONTAGE-OK',JSON.stringify({targetVolumes:ids.length,installedVolumes:[...new Set(records.map(r=>r.volumeId))],belts:records.filter(r=>r.kind==='belt').length,quoins:records.filter(r=>r.kind==='quoin').length}));
+}
