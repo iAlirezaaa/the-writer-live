@@ -85,7 +85,7 @@ export function roofHeightAt(roof,eave,x,z){
 export const BROAD_ROOF_STUDY_IDS=Object.freeze(["VT334_0000036756-263","VT334_0000036757-268","VT334_0000036765-276","VT334_0000036766-277","VT334_0000036768-279","VT334_0000036774-295","VT334_0000036775-297","VT334_0000036776-299","VT334_0000036777-305"]);
 export const BROAD_ROOF_FALLBACK_RISE=2.2;
 /* A measured point on the roof fixes the ridge, when one exists; otherwise the usual pitch stands. */
-export function resolveRoof(volume){
+export function resolveRoof(volume,{detachedHipStudy=true}={}){
  const roof={...volume.roof};
  if(planBellRoof(volume)){roof.slope=0;return roof;}
  const rise=volume.roof_point_y==null?null:volume.roof_point_y-volume.eave_y;
@@ -93,7 +93,7 @@ export function resolveRoof(volume){
  else if(BROAD_ROOF_STUDY_IDS.includes(volume.id)&&roof.dmax>0&&roof.slope*roof.dmax>BROAD_ROOF_FALLBACK_RISE){
   roof.slope=BROAD_ROOF_FALLBACK_RISE/roof.dmax;
  }
- const hip=planDetachedHip(volume,roof.slope);if(hip)roof.hip=hip;
+ const hip=detachedHipStudy?planDetachedHip(volume,roof.slope):null;if(hip)roof.hip=hip;
  return roof;
 }
 
@@ -1131,7 +1131,7 @@ export function planWesternFrontage(v,roof,openings,surfaceHeightAt,occluded=()=
  return records;
 }
 
-export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=null,passages=[],surfaceHeightAt=heightAt,walkClear=null}={}){
+export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=null,passages=[],surfaceHeightAt=heightAt,walkClear=null,detachedHipStudy=true}={}){
  const layer=new THREE.Group();layer.name='civita-measured-buildings';
  // With a surveyed home the town stays whole: that one volume is built separately so the cutaway can lift it off.
  const volumes=data.volumes.filter(v=>home?v.id!==home.volumeId:!overlapsSite(v,site));
@@ -1152,9 +1152,9 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  };
  for(const v of volumes)supportVolume(v);
  if(homeVolume)supportVolume(homeVolume);
- const solidVolumes=[...volumes,...(homeVolume?[homeVolume]:[])].map(v=>({v,roof:resolveRoof(v),minX:Math.min(...v.ring.map(p=>p[0])),maxX:Math.max(...v.ring.map(p=>p[0])),minZ:Math.min(...v.ring.map(p=>p[1])),maxZ:Math.max(...v.ring.map(p=>p[1]))}));
+ const solidVolumes=[...volumes,...(homeVolume?[homeVolume]:[])].map(v=>({v,roof:resolveRoof(v,{detachedHipStudy}),minX:Math.min(...v.ring.map(p=>p[0])),maxX:Math.max(...v.ring.map(p=>p[0])),minZ:Math.min(...v.ring.map(p=>p[1])),maxZ:Math.max(...v.ring.map(p=>p[1]))}));
  for(const v of volumes){
-  const roof=resolveRoof(v);
+  const roof=resolveRoof(v,{detachedHipStudy});
   // Every wall goes down to the ground, however far the slope falls away from its surveyed base.
   tintFor(walls,roofs,v);addRoofDetail(roofs,trim,v,roof,extras,construction);
   const passage=passages.find(p=>p.volumes.some(c=>c.volume===v.id));
@@ -1219,7 +1219,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const homeClip=[new THREE.Plane(new THREE.Vector3(1,0,0),1e6),new THREE.Plane(new THREE.Vector3(-1,0,0),1e6)];
  if(homeVolume){
   homeLayer=new THREE.Group();homeLayer.name='civita-writer-home-volume';
-  const hw=new Batch(),hr=new Batch(),roof=resolveRoof(homeVolume);
+  const hw=new Batch(),hr=new Batch(),roof=resolveRoof(homeVolume,{detachedHipStudy});
   tintFor(hw,hr,homeVolume);addRoofDetail(hr,homeTrim,homeVolume,roof,homeExtras);
   addWalls(hw,homeVolume,roof);addRoof(THREE,hr,homeVolume,roof);
   // The house has its own copies of the town's materials, so it alone can be opened along the street wall.
