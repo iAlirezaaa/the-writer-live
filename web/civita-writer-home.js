@@ -91,6 +91,25 @@ function drawTileWall(g,s){
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const k=r();g.fillStyle=`rgb(${206+k*22|0},${200+k*22|0},${184+k*20|0})`;g.fillRect(x*t+1.5,y*t+1.5,t-3,t-3);}
 }
 
+// MAYOR-193: the Institute describes a medieval rock-cut cantina beneath Lo Studio.
+// Original periodic tuff appearance; no measured vault shape or material sample is available.
+export function cantinaRockTone(u,v){
+ const wrap=(x,n)=>((x%n)+n)%n;
+ const hash=(x,y,n)=>{const t=Math.sin(wrap(x,n)*127.1+wrap(y,n)*311.7+17.43)*43758.5453;return t-Math.floor(t);};
+ const noise=n=>{const x=u*n,y=v*n,i=Math.floor(x),j=Math.floor(y),a=x-i,b=y-j,s=t=>t*t*(3-2*t),mix=(p,q,t)=>p+(q-p)*t;
+  return mix(mix(hash(i,j,n),hash(i+1,j,n),s(a)),mix(hash(i,j+1,n),hash(i+1,j+1,n),s(a)),s(b));};
+ const broad=noise(4),grain=noise(28),pore=noise(96);
+ return Math.max(0,Math.min(1,.24+.43*broad+.23*grain+.10*pore-.14*Math.max(0,(.28-pore)/.28)));
+}
+function drawCantinaRock(g,s){
+ const img=g.createImageData(s,s);
+ for(let y=0;y<s;y++)for(let x=0;x<s;x++){
+  const t=cantinaRockTone(x/s,y/s),i=(y*s+x)*4;
+  img.data[i]=Math.round(102+98*t);img.data[i+1]=Math.round(85+90*t);img.data[i+2]=Math.round(63+82*t);img.data[i+3]=255;
+ }
+ g.putImageData(img,0,0);
+}
+
 const kits=new WeakMap();
 /* The same stone, tile and frames as every other house in the town. */
 export function writerHomeMaterials(THREE){
@@ -98,6 +117,7 @@ export function writerHomeMaterials(THREE){
  const std=(o)=>new THREE.MeshStandardMaterial({roughness:.95,...o});
  const kit={
   tufa:weatheredWall(std({color:0xffffff,map:paint(THREE,(g,n)=>drawTufa(g,n,n)),roughness:.96})),
+  rockCut:std({color:typeof document==='undefined'?0x9e886b:0xffffff,map:paint(THREE,drawCantinaRock,[1,1],256),roughness:1}),
   roofTile:std({color:0xffffff,map:paint(THREE,(g,n)=>drawTiles(g,n,n)),roughness:.88}),
   stucco:std({color:0xffffff,map:paint(THREE,drawLimedStone,[1.5,.9])}),
   limed:std({color:0xffffff,map:paint(THREE,drawLimedStone)}),
@@ -542,8 +562,8 @@ export function buildWriterHomeSection(THREE,parent,{storey=STOREY}={}){
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(vaultPositions,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(vaultUV,2));geo.computeVertexNormals();
-  const vault=new THREE.Mesh(geo,K.tufa);vault.name='cantina-vault-study';vault.receiveShadow=true;vault.castShadow=false;
-  vault.userData={interpretive:true,surveyedInterior:false,physicalCollider:false,segments:vaultN,source:WRITER_HOME_PLAN.source};
+  const vault=new THREE.Mesh(geo,K.rockCut);vault.name='cantina-vault-study';vault.receiveShadow=true;vault.castShadow=false;
+  vault.userData={interpretive:true,surveyedInterior:false,physicalCollider:false,segments:vaultN,source:WRITER_HOME_PLAN.source,materialStudy:'rock-cut tuff, interpretive',materialReference:'https://www.civitainstitute.org/3599/committees.html'};
   g.add(vault);
  }
  // Living room: peperino fireplace under the chimney, chairs before it.
