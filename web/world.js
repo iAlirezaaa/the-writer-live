@@ -3028,7 +3028,7 @@ Object.defineProperty(window,"__civitaQA",{value:()=>{
 Object.defineProperty(window,"__civitaQAControl",{value:Object.freeze({
   // MAYOR-182: scene-only A/B visibility diagnostic; restore every changed flag.
   pavingVisibility(){
-    if(!qaPaused||sceneSpace!=="piazza")return null;
+    if(!qaPaused||!["piazza","gate"].includes(sceneSpace))return null;
     const mesh=town.group.getObjectByName("civita-paved-lanes-and-squares");
     if(!mesh?.visible)return null;
     const sample=document.createElement("canvas");sample.width=160;sample.height=90;
@@ -3044,6 +3044,25 @@ Object.defineProperty(window,"__civitaQAControl",{value:Object.freeze({
       pixels++;delta+=d;if(d>=8)changed++;
     }
     return {pixels,changed,meanAbsoluteRgbDelta:delta/pixels,meshRestored:mesh.visible,region:"lower-middle viewport",comparison:"paving visible vs hidden; same camera"};
+  },
+  // MAYOR-196: diagnose the gray gate approach from actual rendered mesh hits.
+  // This is opt-in QA only; no layer, geometry, route or author state is changed.
+  gateSurfaceHits(){
+    if(!qaPaused||sceneSpace!=="gate")return null;
+    scene.updateMatrixWorld(true);
+    const surfaces=[];
+    town.group.traverseVisible(o=>{
+      if(o.isMesh&&(/^(civita-terrain-|civita-paved-lanes-and-squares$|civita-bridge-deck$|civita-building-walls$|civita-facade-reveals$|civita-cornices$)/.test(o.name)))surfaces.push(o);
+    });
+    const ray=new THREE.Raycaster(),hits=[];
+    // Lower central screen, where the gray patch is visible in prior QA.
+    // Screen-space sampling is a diagnostic, not a metric ground survey.
+    for(const y of [-.72,-.48,-.24,0])for(const x of [-.30,-.15,0,.15,.30]){
+      ray.setFromCamera(new THREE.Vector2(x,y),camera);
+      const hit=ray.intersectObjects(surfaces,false)[0];
+      hits.push({ndc:[x,y],mesh:hit?.object.name??null,point:hit?.point.toArray()??null,distance:hit?.distance??null});
+    }
+    return {view:sceneSpace,scope:"selected visible terrain, paving, bridge and facade meshes; not exhaustive",testedMeshes:surfaces.map(o=>o.name),hits};
   },
   pause(){qaPaused=true;if(animationFrame!==null)cancelAnimationFrame(animationFrame);animationFrame=null;renderer.render(scene,camera);return true;},
   resume(){if(!qaPaused)return false;qaPaused=false;const pausedSeconds=clock.getDelta();clock.elapsedTime-=pausedSeconds;animationFrame=requestAnimationFrame(animate);return true;}
