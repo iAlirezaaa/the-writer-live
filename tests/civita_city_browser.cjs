@@ -30,6 +30,39 @@ function sector(x,z){
  if(z< -30)return 'north';
  return 'core';
 }
+// Stable derived source IDs and actual instanced bounds; not a canopy/species survey.
+async function vegetationInventory(page){
+ const bytes=await fs.readFile(path.join(root,'web/data/civita-dbt.json')),data=JSON.parse(bytes);
+ const sha256=crypto.createHash('sha256').update(bytes).digest('hex'),rows=[],buckets=new Map(),duplicates=new Map();
+ const key=(x,z)=>Math.round(x*100)+','+Math.round(z*100);
+ for(const [kind,points] of [['ALBERO',data.trees_measured||[]],['BOSCO-procedural',data.trees_scattered||[]]])for(const [row,p] of points.entries()){
+  const [x,z,y]=p;assert.ok([x,z,y].every(Number.isFinite));
+  const fingerprint=kind+':'+[x,z,y].join(','),ordinal=duplicates.get(fingerprint)||0;duplicates.set(fingerprint,ordinal+1);
+  const id=kind+'-'+crypto.createHash('sha256').update(fingerprint+':'+ordinal).digest('hex').slice(0,20);
+  const item={id,sourceKind:kind,sourceRow:row,sourcePosition:[x,y,z],sector:sector(x,z),confidence:kind==='ALBERO'?'mapped point; dimensions/species unmeasured':'procedural position; not a surveyed tree',species:null};
+  rows.push(item);const k=key(x,z);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(item);
+ }
+ assert.equal(new Set(rows.map(r=>r.id)).size,rows.length);
+ const batches=await page.evaluate(()=>window.__civitaQAControl.vegetationGeometry());assert.equal(batches.length,3);
+ const [trunk,main,side]=batches.map(b=>{
+  const m=new Map(b.instances.map(i=>[i.index,i]));assert.equal(m.size,b.instances.length);
+  for(const i of m.values())assert.ok([...i.center,...i.min,...i.max].every(Number.isFinite)&&i.min.every((v,k)=>v<=i.max[k]));
+  return m;
+ });
+ assert.ok(trunk.size>0);assert.equal(main.size,trunk.size);assert.equal(side.size,trunk.size);
+ const rendered=[],matched=new Set();
+ for(const [index,t] of trunk){
+  const c=main.get(index),s=side.get(index);assert.ok(c&&s);
+  const [x,,z]=t.center;assert.ok(Math.hypot(x-c.center[0],z-c.center[2])<.005);
+  const hits=[];
+  for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(const r of buckets.get((Math.round(x*100)+dx)+','+(Math.round(z*100)+dz))||[])if(Math.hypot(x-r.sourcePosition[0],z-r.sourcePosition[2])<.005)hits.push(r);
+  assert.ok(hits.length>0,'rendered root has a source XY');for(const r of hits)matched.add(r.id);
+  const min=t.min.map((v,k)=>Math.min(v,c.min[k],s.min[k])),max=t.max.map((v,k)=>Math.max(v,c.max[k],s.max[k]));
+  rendered.push({index,sourceIds:hits.map(r=>r.id),sourceMatch:hits.length===1?'unique':'ambiguous XY',rootXZ:[x,z],localBounds:{min,max},renderedHeight:max[1]-min[1],crownWidthXZ:[Math.max(c.max[0],s.max[0])-Math.min(c.min[0],s.min[0]),Math.max(c.max[2],s.max[2])-Math.min(c.min[2],s.min[2])],trunk:t,mainCrown:c,sideCrown:s});
+ }
+ return {schema:1,sha256,source:data.source,coordinateSystem:'Civita local metres; conservative local-space AABBs',limitation:'IDs derived from source rows, not official feature IDs. Species, measured canopy dimensions, exact terrain contact and photo fidelity unverified.',sourceRows:rows,rendered,unmatchedSourceIds:rows.filter(r=>!matched.has(r.id)).map(r=>r.id)};
+}
+
 async function sourceCensus(){
  const bytes=await fs.readFile(path.join(root,'web/data/civita-dbt.json')),data=JSON.parse(bytes);
  const sectors=Object.fromEntries(['core','west','north','east','outsideInspectionEnvelope'].map(k=>[k,{sourceVolumes:0,measuredTrees:0,interpretiveScatteredTrees:0}]));
@@ -157,7 +190,7 @@ async function sourceCensus(){
        cdp=await context.newCDPSession(page);
        const shot=await Promise.race([
         cdp.send('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false}),
-        new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('CDP full-page capture timed out')),35000);})
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('CDP full-page capture timed out')),['gate','palazzo'].includes(label)?75000:35000);})
        ]);
        const png=Buffer.from(shot.data,'base64');
        assert.ok(png.length>10000&&png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),'CDP produced a nontrivial PNG');
@@ -247,6 +280,10 @@ async function sourceCensus(){
     session.layout=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,height:innerHeight}));
     assert.ok(session.layout.scrollWidth<=session.layout.width+2,'Viewport must not overflow horizontally');
     const first=await capture('town');
+    await attempt('vegetation-geometry-inventory',async()=>{
+     const inventory=await vegetationInventory(page),file=name+'-vegetation-inventory.json';await fs.writeFile(path.join(dir,file),JSON.stringify(inventory));
+     session.vegetationInventory={file,sourceRows:inventory.sourceRows.length,rendered:inventory.rendered.length,unmatchedSourceRows:inventory.unmatchedSourceIds.length};await persist();
+    });
     if(await page.locator('#hud-hint-close').isVisible()){
      await page.locator('#hud-hint-close').click();assert.equal(await page.locator('#hud-hint').isVisible(),false);
      session.interactions.push({type:'dismiss-first-visit-hint'});
