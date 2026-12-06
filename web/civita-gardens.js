@@ -163,11 +163,21 @@ export function gardenCrownGeometry(THREE){
  const lobes=[[0,.02,0,.58,.70,.58],[-.40,-.10,.05,.50,.51,.46],[.40,-.03,-.09,.50,.60,.48],[.03,.39,.05,.46,.55,.44],[-.05,-.16,.43,.48,.47,.48],[.10,.04,-.42,.47,.50,.48]];
  for(let i=0;i<lobes.length;i++){
   const [x,y,z,rx,ry,rz]=lobes[i],g=new THREE.IcosahedronGeometry(1,1);
-  g.scale(rx,ry,rz);g.translate(x,y,z);
+  // Break the identical spherical lobes into irregular compact leaf clusters.
+  // The original horizontal and vertical support envelopes stay unchanged.
+  const unit=g.attributes.position;
+  for(let j=0;j<unit.count;j++){
+   const a=unit.getX(j),b=unit.getY(j),c=unit.getZ(j);
+   const k=.88+.07*Math.sin(7*a+3*c+i)*Math.cos(5*b-2*c)+.04*Math.cos(6*c+2*a+i);
+   unit.setXYZ(j,a*k,b*k,c*k);
+  }
+  g.computeVertexNormals();g.scale(rx,ry,rz);g.translate(x,y,z);
   const p=g.attributes.position,n=g.attributes.normal;
   for(let j=0;j<p.count;j++){
    positions.push(p.getX(j),p.getY(j),p.getZ(j));normals.push(n.getX(j),n.getY(j),n.getZ(j));
-   const tone=.78+(i%3)*.09;colours.push(tone,Math.min(1,tone+.035),tone*.92);
+   const upper=Math.max(0,Math.min(1,(p.getY(j)+1)/2));
+   const tone=.60+(i%3)*.065+upper*.22+.07*Math.sin(p.getX(j)*9+p.getZ(j)*6+i);
+   colours.push(tone*.96,Math.min(1,tone+.045),tone*.86);
   }
   g.dispose();
  }
