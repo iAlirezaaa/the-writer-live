@@ -266,3 +266,15 @@ await import('./civita_gardens_probe.mjs');
  m.dispose();
  console.log('CIVITA-CLIFF-3D-RELIEF-ASSEMBLY-OK');
 }
+
+// MAYOR-237: source-builder village buffer is not a surveyed paving polygon.
+{
+ const material=terrainMaterial(THREE,-3),s={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>'};
+ material.onBeforeCompile(s);const f=s.fragmentShader;
+ const i=f.indexOf('float unknownCourt=paved*village;');
+ assert.ok(i>=0&&f.indexOf('paved*=1.0-village;',i)>i);
+ assert.ok(f.indexOf('diffuseColor.rgb=mix(diffuseColor.rgb,unknownGround,unknownCourt);',i)>i);
+ assert.ok(f.indexOf('paved>.001',i)>i,'unknown ground suppression must precede cobble branch');
+ assert.ok(f.lastIndexOf('#ifdef USE_MAP',i)>f.lastIndexOf('#endif',i),'missing source map cannot classify unknown ground');
+ material.dispose(); console.log('CIVITA-UNCLASSIFIED-COURT-SURFACE-ASSEMBLY-OK (not GLSL compile)');
+}
