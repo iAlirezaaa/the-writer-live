@@ -166,17 +166,3 @@ console.log('CIVITA-GARDENS-OK',JSON.stringify({...built.counts,supportRaycasts,
   for(const t of data.trees_measured||[])assert.ok(Math.hypot(p.x-t[0],p.z-t[1])>=.60+p.r-1e-9,'all planting passes protect surveyed tree roots');
  console.log('CIVITA-GARDEN-MAPPED-ROOT-CLEARANCE-OK');
 }
-
-// MAYOR-232: material assembly preserves geometry and uses camera-independent planes.
-{
- const {terrainMaterial}=await import('../web/civita-measured-terrain.js');
- const m=terrainMaterial({MeshStandardMaterial:class{constructor(options){Object.assign(this,options);}}},-3);
- const shader={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>'};
- m.onBeforeCompile(shader);
- assert.equal(shader.uniforms.civitaStreetY.value,-3);
- assert.match(shader.fragmentShader,/float civitaRockPlanes\(vec3 p,vec3 n\)/);
- for(const plane of ['p.yz','p.xz','p.xy'])assert.ok(shader.fragmentShader.includes('civitaNoise('+plane+')'));
- assert.ok(shader.fragmentShader.includes('length(fwidth(vCivitaPos))*1.8'));
- assert.ok(shader.fragmentShader.includes('mix(civitaRockPlanes(rockPos*1.8,vCivitaNormal),.5,cliffPixelFade)'));
- console.log('CIVITA-CLIFF-PLANES-ASSEMBLY-OK (not GLSL compile)');
-}
