@@ -8,9 +8,21 @@ export function buildAtlas(data,walks){
  const places=data.places.filter(v=>typeof v.id==='string'&&typeof v.name==='string'&&Number.isFinite(v.x)&&Number.isFinite(v.z)).map(v=>({id:v.id,name:v.name,kind:v.kind,x:v.x+dx,z:v.z+dz}));
  const unique=new Map();
  for(const r of walks.routes){if(!Array.isArray(r.points)||!r.points.every(finitePoint))throw Error('invalid walk route');for(let i=1;i<r.points.length;i++){const a=r.points[i-1].slice(0,2),b=r.points[i].slice(0,2);if(a[0]===b[0]&&a[1]===b[1])continue;const key=[a.join(','),b.join(',')].sort().join('|');if(!unique.has(key))unique.set(key,[a,b]);}}
- const pts=volumes.flatMap(v=>v.ring).concat(places.map(v=>[v.x,v.z]),[...unique.values()].flat());
+ // Preserve source rows and line topology; never close an open wall as a garden polygon.
+ const walls=[];
+ for(const key of ['boundary_walls','retaining_walls']){
+  for(const [index,line] of (data[key]||[]).entries()){
+   if(!Array.isArray(line)||line.length<2||!line.every(finitePoint))throw Error('invalid surveyed wall');
+   walls.push({id:key+':'+index,kind:key,points:line.map(q=>q.slice(0,2))});
+  }
+ }
+ const measuredTrees=(data.trees_measured||[]).map((q,index)=>{
+  if(!finitePoint(q))throw Error('invalid measured tree');
+  return {id:'trees_measured:'+index,x:q[0],z:q[1]};
+ });
+ const pts=volumes.flatMap(v=>v.ring).concat(places.map(v=>[v.x,v.z]),[...unique.values()].flat(),walls.flatMap(v=>v.points),measuredTrees.map(v=>[v.x,v.z]));
  const minX=Math.min(...pts.map(q=>q[0])),maxX=Math.max(...pts.map(q=>q[0])),minZ=Math.min(...pts.map(q=>q[1])),maxZ=Math.max(...pts.map(q=>q[1]));
- return {volumes,places,segments:[...unique.values()],routeCount:walks.routes.length,bounds:[minX-20,minZ-20,maxX-minX+40,maxZ-minZ+40]};
+ return {volumes,places,walls,measuredTrees,segments:[...unique.values()],routeCount:walks.routes.length,bounds:[minX-20,minZ-20,maxX-minX+40,maxZ-minZ+40]};
 }
 
 const NS='http://www.w3.org/2000/svg';
@@ -22,7 +34,30 @@ export async function mountAtlas(){
   const load=async name=>{const r=await fetch(new URL('./data/'+name,import.meta.url));if(!r.ok)throw Error(name+': HTTP '+r.status);return r.json();};
   const [d,w]=await Promise.all([load('civita-dbt.json'),load('civita-walks.json')]),a=buildAtlas(d,w);
   const routes=svg('g',{class:'routes'}), buildings=svg('g',{class:'buildings'}), markers=svg('g',{class:'markers'}), nodes=new Map();
-  map.append(routes,buildings,markers);
+  const walls=svg('g',{class:'survey-walls','aria-label':'خطوط دیوار برداشت‌شده'}),trees=svg('g',{class:'survey-trees','aria-label':'موقعیت درختان برداشت‌شده'});
+  map.append(routes,buildings,walls,trees,markers);
+  for(const w of a.walls){
+   const n=svg('polyline',{points:w.points.map(q=>q.join(',')).join(' '),fill:'none',stroke:w.kind==='boundary_walls'?'#f3c985':'#9bcbe5','stroke-width':1.1,'vector-effect':'non-scaling-stroke','data-source-id':w.id});
+   n.append(svg('title'));n.firstChild.textContent=w.id;
+   n.addEventListener('click',()=>detail.replaceChildren(el('h3',w.id),el('p','خط برداشت‌شده DBGT 2014؛ شناسه ردیف محلی است. مرز باغ یا مالکیت از این خط استنتاج نشده است.')));
+   walls.append(n);
+  }
+  for(const t of a.measuredTrees){
+   const n=svg('circle',{cx:t.x,cy:t.z,r:1.25,fill:'#b0e18d',stroke:'#25432c','stroke-width':.35,'data-source-id':t.id});
+   n.append(svg('title'));n.firstChild.textContent=t.id;
+   n.addEventListener('click',()=>detail.replaceChildren(el('h3',t.id),el('p','موقعیت برداشت‌شده؛ گونه، گستردگی تاج و ارتفاع واقعی تأیید نشده‌اند. X='+t.x+' · Z='+t.z)));
+   trees.append(n);
+  }
+  const sourceControls=el('div',null,'bar');
+  function layerToggle(group,label,checked){
+   const l=el('label'), input=el('input');input.type='checkbox';input.checked=checked;input.style.width='auto';
+   const sync=()=>group.style.display=input.checked?'':'none';input.addEventListener('change',sync);sync();
+   l.append(input,document.createTextNode(' '+label));sourceControls.append(l);
+  }
+  layerToggle(walls,'دیوار مرزی (طلایی) و حائل (آبی)',true);
+  layerToggle(trees,'موقعیت درختان برداشت‌شده (سبز)',true);
+  sourceControls.append(el('small','فقط دادهٔ برداشت‌شده؛ نقاط پراکندهٔ الگوریتمی، مرز باغ و گونهٔ حدسی نمایش داده نمی‌شوند.'));
+  map.parentElement.insertBefore(sourceControls,map);
   const line=a.segments.map(([x,y])=>'M'+x.join(' ')+'L'+y.join(' ')).join(' ');
   routes.append(svg('path',{d:line}));
   const show=(kind,v,center=false)=>{
@@ -48,7 +83,7 @@ export async function mountAtlas(){
    if(matches.length>80)list.append(el('p','برای نتایج دقیق‌تر شناسه یا نام را کامل‌تر وارد کنید.'));
   };
   search.addEventListener('input',renderList);renderList();setView(areas.core);
-  status.textContent=a.volumes.length+' حجم برداشت‌شده در شهر و پیرامون · '+a.places.length+' نقطهٔ نام‌دار OSM · '+a.routeCount+' مسیر محاسبه‌شده (نه مسیرهای جدید مستقل)';
+  status.textContent=a.volumes.length+' حجم برداشت‌شده در شهر و پیرامون · '+a.places.length+' نقطهٔ نام‌دار OSM · '+a.routeCount+' مسیر محاسبه‌شده · '+a.walls.length+' خط دیوار · '+a.measuredTrees.length+' موقعیت درخت برداشت‌شده (نه مرز باغ یا مسیر جدید)';
  }catch(error){status.textContent='دادهٔ نقشه در دسترس نیست؛ هیچ هندسهٔ جایگزین ساختگی نمایش داده نمی‌شود. '+error.message;}
 }
 if(typeof document!=='undefined')mountAtlas();
