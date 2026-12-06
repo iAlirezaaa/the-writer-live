@@ -516,3 +516,6 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  assert.ok(p.mainWidth>3&&p.mainDepth>3&&p.mainWidth<=p.sideOffset+p.sideRadius);
  console.log('CIVITA-WOODLAND-CLEARANCE-OK',{sourceRows:trunk.userData.sourceTreeRows,actual:actual.length,excluded:excluded.length,measuredPreserved:data.trees_measured.length});
 }
+
+// MAYOR-221: run the mapped garden geometry and real terrain support probe in the existing city data gate.
+await import('./civita_gardens_probe.mjs');

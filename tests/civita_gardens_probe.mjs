@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {validateCivitaGardens,loadCivitaGardens,planCivitaGardens,buildCivitaGardens,gardenPlantSupport,gardenClearance,gardenCrownGeometry,gardenHerbGeometry,planGardenInfill} from '../web/civita-gardens.js';
+import {validateCivitaGardens,loadCivitaGardens,planCivitaGardens,buildCivitaGardens,gardenPlantSupport,gardenClearance,gardenCrownGeometry,gardenHerbGeometry,planGardenInfill,crownSurfaceHeight} from '../web/civita-gardens.js';
 import {decodeDem,createTerrainSurfaceSampler,terrainGeometry,terrainInnerHole} from '../web/civita-measured-terrain.js';
 const file=n=>new URL('../web/data/'+n,import.meta.url),data=JSON.parse(readFileSync(file('civita-dbt.json'))),source=JSON.parse(readFileSync(file('civita-gardens.json'))),walks=JSON.parse(readFileSync(file('civita-walks.json')));
 const sourceText=readFileSync(file('civita-gardens.json'),'utf8');assert.ok(!/"(?:user|uid)"\s*:/.test(sourceText),'no contributor personal metadata');
@@ -75,6 +75,9 @@ for(let i=0;i<cp.count;i++)assert.ok(Math.hypot(cp.getX(i),cp.getZ(i))<=1.000001
 const colours=crown.attributes.color.array;assert.ok(colours.every(v=>Number.isFinite(v)&&v>=.35&&v<=1));
 assert.ok(Math.max(...colours)-Math.min(...colours)>.25,'varied garden foliage tones');
 const distinct=new Set(Array.from({length:cp.count},(_,i)=>crown.attributes.color.getY(i).toFixed(3)));assert.ok(distinct.size>20,'not a single colour per lobe');
+assert.equal(cp.count,1224,'6 lobes with 12 folded leaves each, under prior 1440 vertex budget');
+for(const x of [-.35,0,.35]){const y=crownSurfaceHeight(crown,x,0);assert.ok(Number.isFinite(y)&&y>0&&y<=1,'flower mount intersects a real crown triangle');}
+assert.equal(crownSurfaceHeight(crown,2,0),null);
 crown.dispose();
 const herb=gardenHerbGeometry(THREE),hp=herb.attributes.position;
 assert.ok(hp.count>60&&hp.count<200);
@@ -117,6 +120,16 @@ for(let i=0;i<infillStems.count;i++){
  infillStems.getMatrixAt(i,matrix);root.set(0,-.5,0).applyMatrix4(matrix);
  const penetration=actualHeight(root.x,root.z)-root.y;assert.ok(penetration>0&&penetration<.05);
 }
+const flowerMesh=built.layer.getObjectByName('civita-garden-flowers'),crownMesh=built.layer.getObjectByName('civita-garden-low-plants');
+let flowerIndex=0;
+for(const it of plan.plants.filter(p=>p.flower))for(const side of [-1,0,1]){
+ const top=crownSurfaceHeight(crownMesh.geometry,side*.35,0);if(top===null)continue;
+ flowerMesh.getMatrixAt(flowerIndex++,matrix);root.set(0,0,0).applyMatrix4(matrix);
+ assert.ok(Math.abs(root.x-(it.x+Math.cos(it.yaw)*side*it.r*.35))<1e-4);
+ assert.ok(Math.abs(root.z-(it.z-Math.sin(it.yaw)*side*it.r*.35))<1e-4);
+ assert.ok(Math.abs(root.y-(it.y+it.h*.45+top*it.h*.48+.015))<1e-4);
+}
+assert.equal(flowerIndex,flowerMesh.count);
 const blades=built.layer.getObjectByName('civita-garden-rooted-groundcover');
 assert.equal(blades.count,plan.tufts.length*3);assert.equal(built.counts.groundcoverBlades,blades.count);assert.equal(built.counts.herbLeaves,blades.count*5);
 let bladeRootContacts=0,maxBladePenetration=0;
