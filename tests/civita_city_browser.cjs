@@ -20,6 +20,16 @@ assert.ok(['all','desktop','mobile'].includes(device),'Unknown CIVITA_QA_DEVICE'
 const mime={'.html':'text/html','.js':'application/javascript','.mjs':'application/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.u16':'application/octet-stream','.gz':'application/octet-stream'};
 const escapeHTML=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const distance=(a,b)=>Math.hypot(...a.map((n,i)=>n-b[i]));
+// MAYOR-233: matching camera position/target alone does not prove an equal lens.
+function assertCaptureProjection(q){
+ const p=q?.cameraProjection;
+ assert.ok(p&&['fovDeg','effectiveFovDeg','aspect','zoom','near','far','filmGauge','filmOffset'].every(k=>Number.isFinite(p[k])),'Actual render must record finite camera projection');
+ assert.ok(p.fovDeg>0&&p.fovDeg<180&&p.effectiveFovDeg>0&&p.effectiveFovDeg<180&&p.aspect>0&&p.zoom>0&&p.near>0&&p.far>p.near&&p.filmGauge>0);
+ assert.ok(Array.isArray(p.matrix)&&p.matrix.length===16&&p.matrix.every(Number.isFinite),'Actual projection matrix');
+ assert.ok(Array.isArray(p.quaternion)&&p.quaternion.length===4&&p.quaternion.every(Number.isFinite)&&Math.abs(Math.hypot(...p.quaternion)-1)<1e-5,'Actual camera orientation');
+ return p;
+}
+
 
 // These reproducible inspection sectors are NOT surveyed district boundaries.
 // Reporting the surrounding 1.8 km survey as a complete village was misleading.
@@ -174,6 +184,7 @@ async function sourceCensus(){
       q=await state();
       console.log('CIVITA-PAVING-VISIBILITY',JSON.stringify({device:name,...pavingVisibility}));
      }
+     const firstProjection=assertCaptureProjection(q);
      const layout=await viewportState();
      session.captureAttempt={label,state:q,layout};await persist();
      let file=name+'-'+label+'.png',captureMethod='page-screenshot',fullPageScreenshotError=null;
@@ -223,6 +234,7 @@ async function sourceCensus(){
        assert.ok(gateSurfaceHits.hits.every(h=>h.point===null||h.point.length===3&&h.point.every(Number.isFinite)),'Gate hit coordinates must be finite');
        console.log('CIVITA-GATE-SURFACE-HITS',JSON.stringify({device:name,...gateSurfaceHits}));
      }
+     assert.deepEqual(assertCaptureProjection(q),firstProjection,'Projection remains identical during capture/retry');
      session.captures.push({label,file,state:q,layout,captureMethod,fullPageScreenshotError,pavingVisibility,gateSurfaceHits});delete session.captureAttempt;await persist();
      console.log('CIVITA-CAPTURE',JSON.stringify({device:name,view:label,captureMethod,triangles:q.triangles,drawCalls:q.drawCalls,frames:q.frames}));
      assertViewport(layout);
@@ -328,7 +340,8 @@ async function sourceCensus(){
      try{
       const file='desktop-forced-architecture-failure.png';
       await page.screenshot({path:path.join(dir,file),timeout:60000,animations:'disabled'});
-      session.captures.push({label:'forced-architecture-failure',file,state:await state(),layout:await viewportState(),captureMethod:'page-screenshot'});
+      const failureState=await state();assertCaptureProjection(failureState);
+      session.captures.push({label:'forced-architecture-failure',file,state:failureState,layout:await viewportState(),captureMethod:'page-screenshot'});
       session.interactions.push({type:'forced-architecture-failure',fallbackMassingCount:q.fallbackMassingCount,writerPlacementReady:q.writerPlacementReady});
       await persist();
      }finally{await page.evaluate(async()=>{await window.__civitaQAControl.resume();});}
