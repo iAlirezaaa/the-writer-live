@@ -3038,6 +3038,22 @@ Object.defineProperty(window,"__civitaQA",{value:()=>{
   return {outerWoodland,woodlandUnderstory,ready:b.buildingStatus==="ready"&&b.publicRealmStatus==="ready"&&writerPlacementReady,writerPlacementReady,buildingStatus:b.buildingStatus??null,fallbackMassingCount:b.fallbackMassingCount||0,publicRealmStatus:b.publicRealmStatus??null,detailStatus:b.detailStatus??null,populationStatus:b.populationStatus??null,buildings:b.measuredBuildingCount||0,paving:b.publicRealmCounts??null,details:b.detailCounts??null,furnishing:b.furnishingCounts??null,walkers:b.ambientPedestrianCount||0,facadeRecesses:b.facadeRecesses??null,gardens:b.gardenCounts??null,gardenStatus:b.gardenStatus??null,view:sceneSpace,moving:camMoving,previewHour,frame:renderer.info.render.frame,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,camera:camera.position.toArray(),target:controls.target.toArray(),paused:qaPaused,lighting,renderCountersIncludeShadows:false,frames:{...frameTiming},tour:{active:Boolean(cityTour),id:cityTour?.tour.spec.id??null,progress:cityTour?cityTour.distance/cityTour.tour.total:null}};
 }});
 Object.defineProperty(window,"__civitaQAControl",{value:Object.freeze({
+  // MAYOR-223: opt-in actual tree-instance inventory. No geometry changes.
+  vegetationGeometry(){
+    const matrix=new THREE.Matrix4(),box=new THREE.Box3(),colour=new THREE.Color();
+    return ["civita-tree-trunks","civita-tree-crowns","civita-tree-side-crowns"].map(name=>{
+      const group=town.group.getObjectByName(name),instances=[];
+      group?.traverse(mesh=>{
+        if(!mesh.isInstancedMesh)return;
+        if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+        for(let i=0;i<mesh.count;i++){
+          mesh.getMatrixAt(i,matrix);box.copy(mesh.geometry.boundingBox).applyMatrix4(matrix);
+          if(mesh.instanceColor)mesh.getColorAt(i,colour);
+          instances.push({index:mesh.userData.sourceIndices?.[i]??i,center:[matrix.elements[12],matrix.elements[13],matrix.elements[14]],min:box.min.toArray(),max:box.max.toArray(),colour:mesh.instanceColor?colour.toArray():null,castsShadow:mesh.castShadow});
+        }
+      });return {name,instances};
+    });
+  },
   // MAYOR-182: scene-only A/B visibility diagnostic; restore every changed flag.
   pavingVisibility(){
     if(!qaPaused||!["piazza","gate"].includes(sceneSpace))return null;
