@@ -4,7 +4,9 @@ export function planWriterPot(radius,flowering=false,phase=0){
  const leaves=[],flowers=[],stems=[];
  for(let i=0;i<12;i++){
   const a=phase+i*2.3999632297,r=radius*(.32+.28*(i%3)/2),h=radius*(.52+.24*(i%4));
-  leaves.push({x:Math.cos(a)*r,y:h,z:Math.sin(a)*r,sx:radius*.48,sy:radius*.18,sz:radius*.32,angle:a});
+  const x=Math.cos(a)*r,z=Math.sin(a)*r;
+  leaves.push({x,y:h,z,sx:radius*.48,sy:radius*.18,sz:radius*.32,angle:a});
+  stems.push({x,y:h,z});
  }
  if(flowering)for(let i=0;i<5;i++){
   const a=phase+i*2.3999632297,x=Math.cos(a)*radius*.46,z=Math.sin(a)*radius*.46,y=radius*(1.65+.14*(i%3));
