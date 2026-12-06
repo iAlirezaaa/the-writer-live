@@ -100,30 +100,28 @@ function addWalls(strip,lines,heightAt,kind,width,bounds,surfaceHeightAt,stats){
 // silhouette study prompted by the 2024 aerial reference. Preserve the
 // 80-triangle budget, instance transforms, source root coordinates, and
 // conservative unit-sphere envelope; no species or surveyed crown claim.
+// MAYOR-235: connected crown, four directional lobes, same 80 triangles.
+// Existing roots and instance transforms retained; not a measured plant profile.
 export function treeCanopyGeometry(THREE){
- const lobes=[[0,.17,0,.68,.72,.64],[-.40,-.06,.05,.52,.54,.50],[.39,.03,-.12,.53,.56,.50],[.05,-.14,.38,.52,.53,.55]];
- const unit=new THREE.IcosahedronGeometry(1,0),u=unit.attributes.position;
- const positions=[],normals=[],colours=[],n=new THREE.Vector3();
- for(let k=0;k<lobes.length;k++){
-  const [cx,cy,cz,rx,ry,rz]=lobes[k];
-  for(let i=0;i<u.count;i++){
-   const x=u.getX(i),y=u.getY(i),z=u.getZ(i);
-   // Small coherent shape variation, with independently lit lobe surfaces.
-   const wave=.94+.045*Math.sin(3*x+4*y-2*z+k)*Math.cos(4*z-y+k);
-   const px=cx+x*rx*wave,py=cy+y*ry*wave,pz=cz+z*rz*wave;
-   positions.push(px,py,pz);
-   n.set(x/rx,y/ry,z/rz).normalize();normals.push(n.x,n.y,n.z);
-   const upper=(y+1)*.5,outer=(Math.min(1,Math.hypot(px,py,pz)));
-   const shade=.66+.12*upper+.15*outer+.025*Math.sin(5*x+4*z+k);
-   colours.push(shade*.96,shade,shade*(.88+.10*upper));
-  }
+ const g=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position;
+ const lobes=[[.10,.98,.10],[-.87,.22,.42],[.80,.36,-.46],[.30,-.22,.93]].map(v=>new THREE.Vector3(...v).normalize());
+ const radial=(x,y,z)=>{
+  const l=Math.hypot(x,y,z)||1;x/=l;y/=l;z/=l;
+  let peak=0;for(const v of lobes)peak=Math.max(peak,Math.max(0,x*v.x+y*v.y+z*v.z)**3);
+  return Math.max(.66,Math.min(.99,.69+.29*peak+.017*Math.sin(7*x+3*y)*Math.cos(5*z-2*y)));
+ };
+ const normals=[],colours=[],d=new THREE.Vector3(),grad=new THREE.Vector3(),n=new THREE.Vector3(),eps=.001;
+ for(let i=0;i<p.count;i++){
+  d.fromBufferAttribute(p,i).normalize();const {x,y,z}=d,r=radial(x,y,z);
+  p.setXYZ(i,x*r,y*r,z*r);
+  grad.set((radial(x+eps,y,z)-radial(x-eps,y,z))/(2*eps),(radial(x,y+eps,z)-radial(x,y-eps,z))/(2*eps),(radial(x,y,z+eps)-radial(x,y,z-eps))/(2*eps));
+  grad.addScaledVector(d,-grad.dot(d));n.copy(d).addScaledVector(grad,-1/r).normalize();normals.push(n.x,n.y,n.z);
+  const upper=(y+1)*.5,shade=.64+.17*upper+.10*(r-.66)/.33+.025*Math.sin(5*x+4*z);
+  colours.push(shade*.96,shade,shade*(.90+.08*upper));
  }
- unit.dispose();
- const g=new THREE.BufferGeometry();
- g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
  g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
  g.setAttribute('color',new THREE.Float32BufferAttribute(colours,3));
- g.userData={crownLobes:lobes.length,interpretive:true};
+ g.userData={crownLobes:lobes.length,connectedCrown:true,interpretive:true};
  g.computeBoundingBox();g.computeBoundingSphere();return g;
 }
 // Preserve surveyed horizontal tree locations; render roots on the actual triangulated terrain.
