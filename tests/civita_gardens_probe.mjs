@@ -155,3 +155,14 @@ assert.ok(instances<2700);built.dispose();assert.equal(parent.children.length,0)
 assert.equal(hash([data,walks,source]),before,'source terrain/buildings/routes are immutable');
 for(const mesh of terrain){mesh.geometry.dispose();mesh.material.dispose();}
 console.log('CIVITA-GARDENS-OK',JSON.stringify({...built.counts,supportRaycasts,worstSupportDifference,bladeRootContacts,maxBladePenetration,instances,quadrants,center:plan.center,terrainReliefM,disposal:{instances:instanceDisposals,geometries:geometryDisposals,materials:materialDisposals}}));
+
+// MAYOR-230: surveyed roots reserve a bounded visual buffer for every plant pass.
+{
+ const treeClear=gardenClearance({volumes:[],trees_measured:[[7.95,-.05,0],[NaN,0,0]]},{routes:[]});
+ assert.equal(treeClear(7.95,-.05,0),false);
+ assert.equal(treeClear(8.6,-.05,.1),false,'root reserve crosses spatial bucket edge');
+ assert.equal(treeClear(8.8,-.05,.1),true);
+ for(const p of [...plan.plants,...(plan.infill||[]),...plan.tufts.map(t=>({...t,r:.11}))])
+  for(const t of data.trees_measured||[])assert.ok(Math.hypot(p.x-t[0],p.z-t[1])>=.60+p.r-1e-9,'all planting passes protect surveyed tree roots');
+ console.log('CIVITA-GARDEN-MAPPED-ROOT-CLEARANCE-OK');
+}

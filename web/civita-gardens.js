@@ -62,6 +62,12 @@ export function gardenClearance(data,walks){
   const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.05||len>60)continue;
   add({a,b,reserve},[Math.min(a[0],b[0])-reserve,Math.min(a[1],b[1])-reserve,Math.max(a[0],b[0])+reserve,Math.max(a[1],b[1])+reserve]);
  }
+ // MAYOR-230: protect individually surveyed tree roots in every planting pass.
+ // This 0.60m reserve is a visual safety envelope, not a measured trunk or crown.
+ for(const t of data.trees_measured||[]){
+  if(!Array.isArray(t)||!Number.isFinite(t[0])||!Number.isFinite(t[1]))continue;
+  const [x,z]=t,reserve=.60;add({tree:[x,z],reserve},[x-reserve,z-reserve,x+reserve,z+reserve]);
+ }
  for(const route of walks?.routes||[])for(let i=1;i<route.points.length;i++){
   const a=route.points[i-1],b=route.points[i],p=a.slice(0,2).join(','),q=b.slice(0,2).join(','),id=p<q?p+'|'+q:q+'|'+p;
   if(seen.has(id))continue;seen.add(id);
@@ -72,6 +78,7 @@ export function gardenClearance(data,walks){
  return (x,z,r=0)=>{
   for(let ix=Math.floor((x-r)/8);ix<=Math.floor((x+r)/8);ix++)for(let iz=Math.floor((z-r)/8);iz<=Math.floor((z+r)/8);iz++)for(const item of buckets.get(key(ix,iz))||[]){
    if(item.ring){const ring=item.ring;if(inside(x,z,ring)||ring.some((p,i)=>distance(x,z,p,ring[(i+1)%ring.length])<r+.03))return false;}
+   else if(item.tree){if(Math.hypot(x-item.tree[0],z-item.tree[1])<item.reserve+r)return false;}
    else if(distance(x,z,item.a,item.b)<item.reserve+r)return false;
   }
   return true;
