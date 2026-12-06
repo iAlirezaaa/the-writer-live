@@ -419,13 +419,24 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  assert.equal(p.count,base.attributes.position.count);assert.equal(n.count,p.count);
  let min=Infinity,max=0;
  for(let i=0;i<p.count;i++){const r=new THREE.Vector3().fromBufferAttribute(p,i).length(),v=new THREE.Vector3().fromBufferAttribute(n,i);min=Math.min(min,r);max=Math.max(max,r);assert.ok(r<=1.001,'preserve original crown envelope');assert.ok(Math.abs(v.length()-1)<1e-5);}
- assert.ok(max-min>.25,'interlocking lobes have recessed inner vertices');
+ assert.ok(min>=.659&&max-min>.15,'connected lobes preserve directional surface variation');
  assert.equal(g.userData.crownLobes,4);assert.equal(g.userData.interpretive,true);
  assert.ok(g.boundingBox.min.x<-.6&&g.boundingBox.max.x>.6&&g.boundingBox.max.y>.65&&g.boundingBox.min.z<-.4&&g.boundingBox.max.z>.6,'broad three-dimensional lobe distribution');
  const colors=g.attributes.color;assert.equal(colors.count,p.count);assert.ok(colors.array.every(v=>Number.isFinite(v)&&v>=.5&&v<=1));
  assert.ok(Math.max(...colors.array)-Math.min(...colors.array)>.15,'foliage has internal colour variation');
  for(const name of ['civita-tree-crowns','civita-tree-side-crowns'])for(const m of d.layer.getObjectByName(name).children)assert.equal(m.material.vertexColors,true);
  for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){const group=d.layer.getObjectByName(name);assert.equal(group.userData.instanceCount,d.counts.trees);assert.equal(group.children.reduce((s,m)=>s+m.count,0),d.counts.trees);for(const m of group.children){assert.equal(m.geometry.attributes.position.count,p.count);assert.equal(m.material.flatShading,false);assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));}}
+ // MAYOR-235: weld positions for a closed single-shell topology check.
+ const points=new Map(),edges=new Map(),adj=new Map();
+ const id=i=>{const v=new THREE.Vector3().fromBufferAttribute(p,i),k=v.toArray().map(x=>Math.round(x*100000)).join(',');if(!points.has(k))points.set(k,points.size);return points.get(k);};
+ for(let i=0;i<p.count;i+=3){const ids=[id(i),id(i+1),id(i+2)];assert.equal(new Set(ids).size,3);for(let j=0;j<3;j++){const a=ids[j],b=ids[(j+1)%3],k=[a,b].sort((a,b)=>a-b).join(',');edges.set(k,(edges.get(k)||0)+1);if(!adj.has(a))adj.set(a,[]);if(!adj.has(b))adj.set(b,[]);adj.get(a).push(b);adj.get(b).push(a);}}
+ assert.ok([...edges.values()].every(v=>v===2),'closed crown, no holes or lobe seams');
+ const seen=new Set([0]),queue=[0];while(queue.length){for(const k of adj.get(queue.pop())||[])if(!seen.has(k)){seen.add(k);queue.push(k);}}
+ assert.equal(seen.size,points.size,'one connected crown');assert.equal(points.size-edges.size+p.count/3,2);assert.equal(g.userData.connectedCrown,true);
+ assert.ok(p.array.every(Number.isFinite)&&n.array.every(Number.isFinite));
+ const colors235=g.attributes.color;assert.equal(colors235.count,p.count);assert.ok(colors235.array.every(v=>Number.isFinite(v)&&v>=.5&&v<=1));
+ assert.ok(Math.max(...colors235.array)-Math.min(...colors235.array)>.15);
+ for(const name of ['civita-tree-crowns','civita-tree-side-crowns'])for(const m of d.layer.getObjectByName(name).children)assert.equal(m.material.vertexColors,true);
  console.log('CIVITA-TREE-CANOPY-STUDY-OK',{trees:d.counts.trees,min,max,trianglesPerCrown:p.count/3});
 }
 
