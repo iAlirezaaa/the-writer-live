@@ -240,6 +240,15 @@ float civitaRockPlanes(vec3 p,vec3 n){
  float village=smoothstep(-126.0,-115.0,q.x)*(1.0-smoothstep(175.0,185.0,q.x))*smoothstep(-112.0,-105.0,q.y)*(1.0-smoothstep(70.0,85.0,q.y));
  float neutral=1.0-smoothstep(.025,.12,max(max(base.r,base.g),base.b)-min(min(base.r,base.g),base.b));
  float mineral=village*neutral*smoothstep(.40,.70,base.r)*(1.0-steep)*step(-12.0,h);
+ // MAYOR-237: the source builder paints a broad union of 9m building buffers,
+ // AFTER the measured road/pedestrian polygons. Its neutral raster cannot prove paving.
+ // The separate source-aligned public-realm mesh still supplies actual lane/square finishes.
+ // Keep unknown court/terrace ground mineral, never infer garden boundaries or species.
+ float unknownCourt=paved*village;
+ paved*=1.0-village;
+ vec3 unknownGround=mix(vec3(.19,.155,.112),vec3(.32,.265,.198),clumps);
+ diffuseColor.rgb=mix(diffuseColor.rgb,unknownGround,unknownCourt);
+
  vec3 mineralGround=mix(vec3(.18,.155,.12),vec3(.32,.29,.235),clumps);
  diffuseColor.rgb=mix(diffuseColor.rgb,mineralGround,mineral);
  #endif
