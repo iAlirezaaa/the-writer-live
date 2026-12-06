@@ -257,6 +257,27 @@ export function gardenHerbGeometry(THREE){
  }
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(norm,3));g.computeBoundingSphere();return g;
 }
+// MAYOR-236: original branching shrub support, inside existing crown envelope.
+// Unit root at y=-.5 (preserves the existing terrain-contact contract).
+export function gardenWoodyGeometry(THREE){
+ const positions=[],normals=[],up=new THREE.Vector3(0,1,0);
+ const append=(from,to,r0,r1)=>{
+  const a=new THREE.Vector3(...from),b=new THREE.Vector3(...to),v=b.clone().sub(a);
+  const g=new THREE.CylinderGeometry(r1,r0,v.length(),5);
+  const q=new THREE.Quaternion().setFromUnitVectors(up,v.normalize());
+  g.applyQuaternion(q);g.translate(...a.clone().add(b).multiplyScalar(.5).toArray());
+  const p=g.attributes.position,n=g.attributes.normal;
+  for(let i=0;i<g.index.count;i++){const j=g.index.getX(i);positions.push(p.getX(j),p.getY(j),p.getZ(j));normals.push(n.getX(j),n.getY(j),n.getZ(j));}
+  g.dispose();
+ };
+ append([0,-.5,0],[0,.19,0],.055,.035);
+ for(let i=0;i<3;i++){
+  const a=i*2*Math.PI/3;
+  append([0,-.19,0],[.34*Math.cos(a),.13+.025*i,.34*Math.sin(a)],.035,.015);
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));g.computeBoundingBox();g.computeBoundingSphere();g.userData={interpretive:true,forks:3};return g;
+}
+
 export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
  const plan=planCivitaGardens(source,data,walks,heightAt);if(!plan)return null;
  const layer=new THREE.Group();layer.name='civita-giardino-del-poeta';
@@ -278,10 +299,10 @@ export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
  // Resolve each flower against the same crown mesh before batch can dispose it.
  const blooms=plan.plants.filter(it=>it.flower).flatMap(it=>[-1,0,1].flatMap(side=>{const localX=side*.35,top=crownSurfaceHeight(crownGeometry,localX,0);return top===null?[]:[{...it,side,top}];}));
  batch('civita-garden-low-plants',crownGeometry,shrubMaterial,plan.plants,it=>{p.set(it.x,it.y+it.h*.45,it.z);q.setFromAxisAngle(new THREE.Vector3(0,1,0),it.yaw);s.set(it.r,it.h*.48,it.r*.83);c.setRGB(.15+it.tone*.1,.25+it.tone*.13,.09+it.tone*.06);});
- batch('civita-garden-stems',new THREE.CylinderGeometry(.012,.018,1,5),stemMaterial,plan.plants,it=>{p.set(it.x,it.y+it.h*.48,it.z);q.identity();s.set(1,it.h+.035,1);});
+ batch('civita-garden-stems',gardenWoodyGeometry(THREE),stemMaterial,plan.plants,it=>{p.set(it.x,it.y+it.h*.48,it.z);q.setFromAxisAngle(new THREE.Vector3(0,1,0),it.yaw);s.set(it.r,it.h+.035,it.r*.83);});
  // Additional low, individually supported crowns; original foliage remains unchanged.
  batch('civita-garden-infill-crowns',gardenCrownGeometry(THREE),shrubMaterial,plan.infill,it=>{p.set(it.x,it.y+it.h*.45,it.z);q.setFromAxisAngle(new THREE.Vector3(0,1,0),it.yaw);s.set(it.r,it.h*.48,it.r*.83);c.setRGB(.12+it.tone*.08,.23+it.tone*.12,.07+it.tone*.04);});
- batch('civita-garden-infill-stems',new THREE.CylinderGeometry(.01,.016,1,5),stemMaterial,plan.infill,it=>{p.set(it.x,it.y+it.h*.48,it.z);q.identity();s.set(1,it.h+.035,1);});
+ batch('civita-garden-infill-stems',gardenWoodyGeometry(THREE),stemMaterial,plan.infill,it=>{p.set(it.x,it.y+it.h*.48,it.z);q.setFromAxisAngle(new THREE.Vector3(0,1,0),it.yaw);s.set(it.r,it.h+.035,it.r*.83);});
  batch('civita-garden-flowers',new THREE.IcosahedronGeometry(.045,0),flowerMaterial,blooms,it=>{p.set(it.x+Math.cos(it.yaw)*it.side*it.r*.35,it.y+it.h*.45+it.top*it.h*.48+.015,it.z-Math.sin(it.yaw)*it.side*it.r*.35);q.identity();s.set(1,.6,1);c.setHex(it.tone<.35?0xcfc4dc:it.tone<.7?0xe5d8b0:0xc68796);});
  const blades=plan.tufts.flatMap(it=>[-1,0,1].map(side=>({...it,side})));
  batch('civita-garden-rooted-groundcover',gardenHerbGeometry(THREE),foliage,blades,it=>{

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {validateCivitaGardens,loadCivitaGardens,planCivitaGardens,buildCivitaGardens,gardenPlantSupport,gardenClearance,gardenCrownGeometry,gardenHerbGeometry,planGardenInfill,crownSurfaceHeight} from '../web/civita-gardens.js';
+import {validateCivitaGardens,loadCivitaGardens,planCivitaGardens,buildCivitaGardens,gardenPlantSupport,gardenClearance,gardenCrownGeometry,gardenHerbGeometry,gardenWoodyGeometry,planGardenInfill,crownSurfaceHeight} from '../web/civita-gardens.js';
 import {decodeDem,createTerrainSurfaceSampler,terrainGeometry,terrainInnerHole} from '../web/civita-measured-terrain.js';
 const file=n=>new URL('../web/data/'+n,import.meta.url),data=JSON.parse(readFileSync(file('civita-dbt.json'))),source=JSON.parse(readFileSync(file('civita-gardens.json'))),walks=JSON.parse(readFileSync(file('civita-walks.json')));
 const sourceText=readFileSync(file('civita-gardens.json'),'utf8');assert.ok(!/"(?:user|uid)"\s*:/.test(sourceText),'no contributor personal metadata');
@@ -68,6 +68,16 @@ const pathClear=gardenClearance({volumes:[]},{routes:[{points:[[-5,0,1],[5,0,1]]
 const text=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8'),THREE=await import('data:text/javascript;base64,'+Buffer.from(text).toString('base64'));
 const wallClear=gardenClearance({volumes:[],boundary_walls:[[[0,-2],[0,2]]],retaining_walls:[[[4,-2],[4,2]]]},{routes:[]});
 assert.equal(wallClear(.3,0,.15),false);assert.equal(wallClear(.5,0,.15),true);assert.equal(wallClear(3.65,0,.15),false);assert.equal(wallClear(3.5,0,.15),true);assert.equal(wallClear(0,2.1,.1),false);
+// MAYOR-236: all four woody segments retain original root contact and stay in the existing crown footprint.
+{
+ const g=gardenWoodyGeometry(THREE),p=g.attributes.position,n=g.attributes.normal;
+ assert.equal(g.userData.forks,3);assert.equal(p.count,n.count);assert.ok(p.count>60&&p.count<=240);
+ assert.ok(p.array.every(Number.isFinite)&&n.array.every(Number.isFinite));
+ assert.ok(Math.abs(g.boundingBox.min.y+.5)<1e-6&&g.boundingBox.max.y<.23);
+ for(let i=0;i<p.count;i++)assert.ok(Math.hypot(p.getX(i),p.getZ(i))<.40);
+ g.dispose();
+}
+
 const crown=gardenCrownGeometry(THREE);const cp=crown.attributes.position;
 assert.equal(cp.count,crown.attributes.normal.count);assert.equal(cp.count,crown.attributes.color.count);
 assert.ok(cp.count>240&&cp.count<=1440,'bounded multi-lobe shrub geometry');
