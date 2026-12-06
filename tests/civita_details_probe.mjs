@@ -420,6 +420,9 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  let min=Infinity,max=0;
  for(let i=0;i<p.count;i++){const r=new THREE.Vector3().fromBufferAttribute(p,i).length(),v=new THREE.Vector3().fromBufferAttribute(n,i);min=Math.min(min,r);max=Math.max(max,r);assert.ok(r>=.81&&r<=1.001);assert.ok(Math.abs(v.length()-1)<1e-5);}
  assert.ok(max-min>.07);
+ const colors=g.attributes.color;assert.equal(colors.count,p.count);assert.ok(colors.array.every(v=>Number.isFinite(v)&&v>=.5&&v<=1));
+ assert.ok(Math.max(...colors.array)-Math.min(...colors.array)>.15,'foliage has internal colour variation');
+ for(const name of ['civita-tree-crowns','civita-tree-side-crowns'])for(const m of d.layer.getObjectByName(name).children)assert.equal(m.material.vertexColors,true);
  for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){const group=d.layer.getObjectByName(name);assert.equal(group.userData.instanceCount,d.counts.trees);assert.equal(group.children.reduce((s,m)=>s+m.count,0),d.counts.trees);for(const m of group.children){assert.equal(m.geometry.attributes.position.count,p.count);assert.equal(m.material.flatShading,false);assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));}}
  console.log('CIVITA-TREE-CANOPY-STUDY-OK',{trees:d.counts.trees,min,max,trianglesPerCrown:p.count/3});
 }
