@@ -286,9 +286,11 @@ export function woodlandUnderstoryPlan(grid,weightAt,heightAt,data={}){
  const paths=[...(data.paths||[]).map(p=>p.points),...(data.bridge_edges||[])].filter(Array.isArray);
  const segments=paths.flatMap(line=>line.slice(1).map((b,i)=>[line[i],b]));
  const near=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<r+3;};
- const candidates=[];
- for(let ix=Math.ceil((x0+r)/UNDERSTORY_SPACING);ix*UNDERSTORY_SPACING<=x1-r;ix++)for(let iz=Math.ceil((z0+r)/UNDERSTORY_SPACING);iz*UNDERSTORY_SPACING<=z1-r;iz++){
-  const x=ix*UNDERSTORY_SPACING,z=iz*UNDERSTORY_SPACING;
+ const candidates=[],infill=[];
+ // Retain the original lattice, then sample three half-cell phases. Each
+ // candidate must pass the unchanged source/relief/clearance gates.
+ for(const [phaseX,phaseZ] of [[0,0],[.5,0],[0,.5],[.5,.5]])for(let ix=Math.ceil((x0+r)/UNDERSTORY_SPACING-phaseX);(ix+phaseX)*UNDERSTORY_SPACING<=x1-r;ix++)for(let iz=Math.ceil((z0+r)/UNDERSTORY_SPACING-phaseZ);(iz+phaseZ)*UNDERSTORY_SPACING<=z1-r;iz++){
+  const x=(ix+phaseX)*UNDERSTORY_SPACING,z=(iz+phaseZ)*UNDERSTORY_SPACING;
   if(x>-140-r&&x<180+r&&z>-115-r&&z<80+r)continue;
   if(boxes.some(b=>x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3])||segments.some(([a,b])=>near(x,z,a,b)))continue;
   // Narrow wooded ledges can support a smaller footprint, without relaxing
@@ -301,13 +303,22 @@ export function woodlandUnderstoryPlan(grid,weightAt,heightAt,data={}){
     heights.push(h);
    }
    if(!supported||Math.max(...heights)-Math.min(...heights)>2.0*radius/r)continue;
-   const hash=(Math.imul(ix,73856093)^Math.imul(iz,19349663))>>>0;
-   candidates.push({x,z,y:Math.min(...heights),radius,tone:(hash%997)/997,hash});
+   const original=phaseX===0&&phaseZ===0;
+   const hash=(Math.imul(original?ix:ix*2+phaseX*2,73856093)^Math.imul(original?iz:iz*2+phaseZ*2,19349663))>>>0;
+   (original?candidates:infill).push({x,z,y:Math.min(...heights),radius,tone:(hash%997)/997,hash});
    break;
   }
  }
  // Stable spatially distributed cap, independent of loop traversal.
- return candidates.sort((a,b)=>b.radius-a.radius||a.hash-b.hash||a.x-b.x||a.z-b.z).slice(0,UNDERSTORY_LIMIT);
+ const order=(a,b)=>b.radius-a.radius||a.hash-b.hash||a.x-b.x||a.z-b.z;
+ const accepted=candidates.sort(order).slice(0,UNDERSTORY_LIMIT);
+ // Do not replace the released baseline or overlap conservative crown envelopes.
+ for(const p of infill.sort(order)){
+  if(accepted.length>=UNDERSTORY_LIMIT)break;
+  if(accepted.some(a=>Math.hypot(p.x-a.x,p.z-a.z)<p.radius+a.radius+.1))continue;
+  accepted.push(p);
+ }
+ return accepted;
 }
 export function woodlandImageSampler(image,extent){
  if(!image||!image.width||!image.height||typeof document==='undefined')return null;
