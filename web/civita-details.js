@@ -161,7 +161,30 @@ export function treeBuildingExclusions(data){
  }
  return hits;
 }
+// MAYOR-222: interpretive woody forks on existing surveyed broad-tree roots.
+// No new planting, species, measured dimensions or crown footprint.
+export function treeBranchSegments(x,z,y,h,r,yaw){
+ if(![x,z,y,h,r,yaw].every(Number.isFinite)||h<=0||r<=0)return [];
+ return [0,1,2].map(i=>{
+  const angle=yaw+i*2*Math.PI/3,reach=r*(.46+.045*i);
+  return {from:[x,y+h*(.25+.035*i),z],to:[x+Math.cos(angle)*reach,y+h*(.54+.025*i),z+Math.sin(angle)*reach],radiusScale:Math.min(1.5,Math.max(.7,r*.36))};
+ });
+}
+function buildSurveyedTreeBranches(THREE,layer,segments){
+ if(!segments.length)return;
+ const source=new THREE.InstancedMesh(new THREE.CylinderGeometry(.035,.105,1,5),new THREE.MeshStandardMaterial({color:0x51412f,roughness:1}),segments.length);
+ source.name='civita-surveyed-tree-branches';source.castShadow=true;source.receiveShadow=true;
+ source.userData={interpretive:true,sourceRoots:'DBGT 2014 ALBERO',branchesPerBroadTree:3};
+ const a=new THREE.Vector3(),b=new THREE.Vector3(),dir=new THREE.Vector3(),mid=new THREE.Vector3(),up=new THREE.Vector3(0,1,0),q=new THREE.Quaternion(),s=new THREE.Vector3(),m=new THREE.Matrix4();
+ segments.forEach(({from,to,radiusScale},i)=>{
+  a.fromArray(from);b.fromArray(to);dir.subVectors(b,a);const length=dir.length();
+  mid.addVectors(a,b).multiplyScalar(.5);q.setFromUnitVectors(up,dir.normalize());
+  s.set(radiusScale,length,radiusScale);m.compose(mid,q,s);source.setMatrixAt(i,m);
+ });
+ source.instanceMatrix.needsUpdate=true;layer.add(partitionStaticInstances(THREE,source));source.dispose();
+}
 function buildTrees(THREE,layer,data,surfaceHeightAt){
+ const branchSegments=[];
  const all=[...data.trees_measured.map(t=>[...t,1]),...data.trees_scattered.map(t=>[...t,0])];
  const random=rng(82),excluded=treeBuildingExclusions(data),omittedIndices=new Set(excluded.map(e=>e.index+data.trees_measured.length)),count=all.length-excluded.length;
  let installed=0;
@@ -176,6 +199,7 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
   const measured=all[sourceIndex][3]===1,village=x>-135&&x<175&&z>-115&&z<75,cypress=measured&&village&&random()<.4;
   const h=cypress?8+random()*5:3.6+random()*4.6,r=cypress?.62+random()*.3:1.9+random()*2.1;
   e.set(0,random()*6.28,0);q.setFromEuler(e);
+  if(measured&&!cypress&&!omitted)branchSegments.push(...treeBranchSegments(x,z,y,h,r,e.y));
   const trunkTop=h*(cypress?.4:.41),rootDepth=.08;
   p.set(x,y+(trunkTop-rootDepth)/2,z);s.set(cypress?.7:1+r*.12,trunkTop+rootDepth,cypress?.7:1+r*.12);m.compose(p,q,s);if(!omitted)trunk.setMatrixAt(i,m);
   const profile=treeCanopyProfile({measured,village,cypress,h,r});
@@ -194,6 +218,7 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
   layer.add(partitionStaticInstances(THREE,mesh));
   mesh.dispose(); // Release only the unused instance buffers, not shared assets.
  }
+ buildSurveyedTreeBranches(THREE,layer,branchSegments);
  return installed;
 }
 
