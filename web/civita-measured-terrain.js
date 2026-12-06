@@ -1,4 +1,4 @@
-import {attachSlopeWoodland} from './civita-slope-woodland.mjs?v=mayor226';
+import {attachSlopeWoodland} from './civita-slope-woodland.mjs?v=mayor229';
 import {attachOuterWoodland} from './civita-outer-woodland.mjs?v=mayor224';
 /* MAYOR-082 — terrain from the Regione Lazio DBGT 2014 survey (CC BY 4.0).
  * Heights are a linear TIN through surveyed contours, spot heights, scarps and road edges,
