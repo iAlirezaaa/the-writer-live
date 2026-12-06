@@ -279,6 +279,7 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
 // colour drape. Not a surveyed canopy mask, species, or individual plant map.
 // Never create cover from missing pixels, and keep the core/paths/bridge clear.
 const UNDERSTORY_SPACING=7,UNDERSTORY_RADIUS=3.4,UNDERSTORY_LIMIT=480;
+const UNDERSTORY_RADII=[UNDERSTORY_RADIUS,2.4,1.5];
 export function woodlandUnderstoryPlan(grid,weightAt,heightAt,data={}){
  const [x0,z0,x1,z1]=grid.extent,r=UNDERSTORY_RADIUS;
  const boxes=(data.volumes||[]).map(({ring})=>[Math.min(...ring.map(p=>p[0]))-r-1,Math.min(...ring.map(p=>p[1]))-r-1,Math.max(...ring.map(p=>p[0]))+r+1,Math.max(...ring.map(p=>p[1]))+r+1]);
@@ -290,18 +291,23 @@ export function woodlandUnderstoryPlan(grid,weightAt,heightAt,data={}){
   const x=ix*UNDERSTORY_SPACING,z=iz*UNDERSTORY_SPACING;
   if(x>-140-r&&x<180+r&&z>-115-r&&z<80+r)continue;
   if(boxes.some(b=>x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3])||segments.some(([a,b])=>near(x,z,a,b)))continue;
-  const heights=[];let supported=true;
-  for(let i=-2;i<=2&&supported;i++)for(let j=-2;j<=2;j++){
-   const px=x+i*r/2,pz=z+j*r/2,w=weightAt(px,pz),h=heightAt(px,pz);
-   if(!Number.isFinite(w)||w<.85||!Number.isFinite(h)){supported=false;break;}
-   heights.push(h);
+  // Narrow wooded ledges can support a smaller footprint, without relaxing
+  // the same 25 source samples, slope angle, or maximum-radius path clearance.
+  for(const radius of UNDERSTORY_RADII){
+   const heights=[];let supported=true;
+   for(let i=-2;i<=2&&supported;i++)for(let j=-2;j<=2;j++){
+    const px=x+i*radius/2,pz=z+j*radius/2,w=weightAt(px,pz),h=heightAt(px,pz);
+    if(!Number.isFinite(w)||w<.85||!Number.isFinite(h)){supported=false;break;}
+    heights.push(h);
+   }
+   if(!supported||Math.max(...heights)-Math.min(...heights)>2.0*radius/r)continue;
+   const hash=(Math.imul(ix,73856093)^Math.imul(iz,19349663))>>>0;
+   candidates.push({x,z,y:Math.min(...heights),radius,tone:(hash%997)/997,hash});
+   break;
   }
-  if(!supported||Math.max(...heights)-Math.min(...heights)>2.0)continue;
-  const hash=(Math.imul(ix,73856093)^Math.imul(iz,19349663))>>>0;
-  candidates.push({x,z,y:Math.min(...heights),radius:r,tone:(hash%997)/997,hash});
  }
  // Stable spatially distributed cap, independent of loop traversal.
- return candidates.sort((a,b)=>a.hash-b.hash||a.x-b.x||a.z-b.z).slice(0,UNDERSTORY_LIMIT);
+ return candidates.sort((a,b)=>b.radius-a.radius||a.hash-b.hash||a.x-b.x||a.z-b.z).slice(0,UNDERSTORY_LIMIT);
 }
 export function woodlandImageSampler(image,extent){
  if(!image||!image.width||!image.height||typeof document==='undefined')return null;
@@ -319,11 +325,11 @@ export function woodlandImageSampler(image,extent){
 // Each lobe follows its local rendered terrain rather than the lowest corner
 // of an entire sloping patch. Keep the old horizontal envelope and instance cap.
 export function woodlandLobes(p,heightAt){
- const a=p.tone*Math.PI*2,out=[];
+ const a=p.tone*Math.PI*2,out=[],scale=(p.radius??UNDERSTORY_RADIUS)/UNDERSTORY_RADIUS;
  for(let k=0;k<2;k++){
-  const off=k?.7:-.7,x=p.x+Math.cos(a)*off,z=p.z+Math.sin(a)*off,ground=heightAt(x,z);
+  const off=(k?.7:-.7)*scale,x=p.x+Math.cos(a)*off,z=p.z+Math.sin(a)*off,ground=heightAt(x,z);
   if(!Number.isFinite(ground))return [];
-  out.push({x,z,y:ground+.65,ground,yaw:a+k*.9,sy:1.35+p.tone*.65});
+  out.push({x,z,y:ground+.65*scale,ground,yaw:a+k*.9,sx:2.65*scale,sy:(1.35+p.tone*.65)*scale,sz:2.45*scale});
  }
  return out;
 }
@@ -341,7 +347,7 @@ function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
   for(let k=0;k<2;k++){
    const l=p.lobes[k];
    dummy.position.set(l.x,l.y,l.z);
-   dummy.rotation.set(0,l.yaw,0);dummy.scale.set(2.65,l.sy,2.45);
+   dummy.rotation.set(0,l.yaw,0);dummy.scale.set(l.sx,l.sy,l.sz);
    dummy.updateMatrix();mesh.setMatrixAt(i*2+k,dummy.matrix);
    color.setRGB(.055+p.tone*.035,.115+p.tone*.065,.028+p.tone*.023).multiplyScalar(k?.85:1);
    mesh.setColorAt(i*2+k,color);

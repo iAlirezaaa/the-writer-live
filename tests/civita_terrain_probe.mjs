@@ -209,3 +209,20 @@ await import('./civita_gardens_probe.mjs');
  assert.deepEqual(woodlandLobes(patch,()=>NaN),[]);
  console.log('CIVITA-WOODLAND-LOCAL-SUPPORT-OK');
 }
+
+// MAYOR-214: narrow, source-supported woodland bands use smaller meshes;
+// no relaxed colour, clearance or slope-angle gate.
+{
+ const {woodlandUnderstoryPlan,woodlandLobes}=await import('../web/civita-measured-terrain.js');
+ const grid={extent:[-350,-50,-250,50]},flat=()=>-30;
+ const narrow=woodlandUnderstoryPlan(grid,(x,z)=>Math.abs(z)<2?1:0,flat);
+ assert.ok(narrow.length>0&&narrow.every(p=>p.radius===1.5));
+ assert.ok(narrow.every(p=>Math.abs(p.z)+p.radius<2));
+ assert.equal(woodlandUnderstoryPlan(grid,(x,z)=>Math.abs(z)<2?1:0,(x,z)=>z).length,0);
+ assert.equal(woodlandUnderstoryPlan(grid,(x,z)=>Math.abs(z)<2?1:0,flat,{paths:[{points:[[-350,0],[-250,0]]}]}).length,0);
+ for(const p of narrow)for(const l of woodlandLobes(p,flat)){
+  assert.ok(Math.hypot(l.x-p.x,l.z-p.z)+Math.max(l.sx,l.sz)<=p.radius+1e-9);
+  assert.ok(l.y-l.sy<l.ground);
+ }
+ console.log('CIVITA-WOODLAND-ADAPTIVE-FOOTPRINT-OK',narrow.length);
+}
