@@ -129,10 +129,16 @@ varying vec3 vCivitaPos;
 varying vec3 vCivitaNormal;
 float civitaHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
- return mix(mix(civitaHash(i),civitaHash(i+vec2(1,0)),f.x),mix(civitaHash(i+vec2(0,1)),civitaHash(i+vec2(1,1)),f.x),f.y);}`)
+ return mix(mix(civitaHash(i),civitaHash(i+vec2(1,0)),f.x),mix(civitaHash(i+vec2(0,1)),civitaHash(i+vec2(1,1)),f.x),f.y);}
+// A normalized blend of XY, YZ and XZ noise, independent of camera or raster UV.
+float civitaRockPlanes(vec3 p,vec3 n){
+ vec3 w=abs(n);w*=w;w/=max(w.x+w.y+w.z,.0001);
+ return w.x*civitaNoise(p.yz)+w.y*civitaNoise(p.xz)+w.z*civitaNoise(p.xy);
+}`)
    .replace('#include <color_fragment>',`#include <color_fragment>
 {
  float h=vCivitaPos.y-civitaStreetY;
+ float cliffPixelFade=smoothstep(.30,.90,length(fwidth(vCivitaPos))*1.8);
  // Real rendered triangle orientation, not an invented cliff displacement.
  vec3 faceCross=cross(dFdx(vCivitaPos),dFdy(vCivitaPos));
  vec3 faceNormal=faceCross/max(length(faceCross),.00001);
@@ -162,9 +168,12 @@ float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  float capMix=mix(smoothstep(-36.0,-16.0,h+region*5.0),smoothstep(-capDepth-3.5,-capDepth+3.5,h+(region-.5)*2.0),sectorWeight);
  rock=mix(rock,tuff,capMix);
  // MAYOR-170: world XYZ erosion faces and smaller mineral fragments, interpretive only.
- float cliffFace=civitaNoise(cliffXZ*.55+vec2(h*.17,-h*.13));
- float fineFace=civitaNoise(cliffXZ*1.8+vec2(h*.8,-h*.61));
- float seams=smoothstep(.72,.88,civitaNoise(cliffXZ*.32+vec2(h*.045,-h*.027)));
+ // MAYOR-232: isotropic world-space planes break the vertically stretched mineral texture.
+ // Blend by actual surface direction; fade high frequency as a pixel spans metres.
+ vec3 rockPos=vec3(cliffXZ.x,h,cliffXZ.y);
+ float cliffFace=civitaRockPlanes(rockPos*.55,vCivitaNormal);
+ float fineFace=mix(civitaRockPlanes(rockPos*1.8,vCivitaNormal),.5,cliffPixelFade);
+ float seams=smoothstep(.72,.88,civitaRockPlanes(rockPos*.32,vCivitaNormal));
  rock*= (.75+eroded*.28+grainRock*.12+cliffFace*.20)*(1.0-fissure*.29)*(1.0-seams*.23)*(.92+fineFace*.15)*(.96+beds*.08);
  // Northern exposure has interrupted bedding; southern exposure reads as
  // more massive, with longer vertical fracture faces. No continuous stripes.
