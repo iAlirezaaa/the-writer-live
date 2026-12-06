@@ -545,3 +545,5 @@ await import('./civita_gardens_probe.mjs');
  assert.equal(branches,group.userData.instanceCount);
  console.log('CIVITA-SURVEYED-WOODY-FORKS-OK',branches);
 }
+
+await import('./civita_outer_woodland_probe.mjs');

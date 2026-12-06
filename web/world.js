@@ -5,7 +5,7 @@ import { openExplorer } from "./explorer.js?v=graph-structure-v1";
 import { initObjects, inspect, closeInspect, setTHREE } from "./objects.js?v=city-districts-20261108-v1";
 import { buildNotebook } from "./nb3d.js";
 import { initPanels } from "./panels.js";
-import { buildTown, nightLighting, STREET_Y } from "./town.js?v=mayor222-woody-structure";
+import { buildTown, nightLighting, STREET_Y } from "./town.js?v=mayor224-outer-woodland";
 import {clampCivitaTarget} from "./civita-geo.mjs?v=mayor139";
 import {CITY_TOURS,createStreetTour} from "./civita-street-tour.js?v=mayor140";
 import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor208-vegetation";
@@ -3032,7 +3032,10 @@ Object.defineProperty(window,"__civitaQA",{value:()=>{
   const measuredTerrain=town.group.getObjectByName('civita-measured-terrain');
   const understory=measuredTerrain?.getObjectByName('civita-woodland-understory-study');
   const woodlandUnderstory={status:measuredTerrain?.userData.understoryStatus??'unavailable',patches:understory?.userData.patches??0,instances:understory?.count??0,triangles:understory?.userData.geometryBudget??0};
-  return {woodlandUnderstory,ready:b.buildingStatus==="ready"&&b.publicRealmStatus==="ready"&&writerPlacementReady,writerPlacementReady,buildingStatus:b.buildingStatus??null,fallbackMassingCount:b.fallbackMassingCount||0,publicRealmStatus:b.publicRealmStatus??null,detailStatus:b.detailStatus??null,populationStatus:b.populationStatus??null,buildings:b.measuredBuildingCount||0,paving:b.publicRealmCounts??null,details:b.detailCounts??null,furnishing:b.furnishingCounts??null,walkers:b.ambientPedestrianCount||0,facadeRecesses:b.facadeRecesses??null,gardens:b.gardenCounts??null,gardenStatus:b.gardenStatus??null,view:sceneSpace,moving:camMoving,previewHour,frame:renderer.info.render.frame,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,camera:camera.position.toArray(),target:controls.target.toArray(),paused:qaPaused,lighting,renderCountersIncludeShadows:false,frames:{...frameTiming},tour:{active:Boolean(cityTour),id:cityTour?.tour.spec.id??null,progress:cityTour?cityTour.distance/cityTour.tour.total:null}};
+  const outerTerrain=town.group.getObjectByName('civita-measured-terrain'),outerGroup=outerTerrain?.getObjectByName('civita-outer-woodland-study');
+  let outerInstances=0;outerGroup?.traverse(o=>{if(o.isInstancedMesh)outerInstances+=o.count;});
+  const outerWoodland={status:outerTerrain?.userData.outerWoodlandStatus??'unavailable',patches:outerGroup?.userData.patches??0,instances:outerInstances,triangles:outerGroup?.userData.triangles??0};
+  return {outerWoodland,woodlandUnderstory,ready:b.buildingStatus==="ready"&&b.publicRealmStatus==="ready"&&writerPlacementReady,writerPlacementReady,buildingStatus:b.buildingStatus??null,fallbackMassingCount:b.fallbackMassingCount||0,publicRealmStatus:b.publicRealmStatus??null,detailStatus:b.detailStatus??null,populationStatus:b.populationStatus??null,buildings:b.measuredBuildingCount||0,paving:b.publicRealmCounts??null,details:b.detailCounts??null,furnishing:b.furnishingCounts??null,walkers:b.ambientPedestrianCount||0,facadeRecesses:b.facadeRecesses??null,gardens:b.gardenCounts??null,gardenStatus:b.gardenStatus??null,view:sceneSpace,moving:camMoving,previewHour,frame:renderer.info.render.frame,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,camera:camera.position.toArray(),target:controls.target.toArray(),paused:qaPaused,lighting,renderCountersIncludeShadows:false,frames:{...frameTiming},tour:{active:Boolean(cityTour),id:cityTour?.tour.spec.id??null,progress:cityTour?cityTour.distance/cityTour.tour.total:null}};
 }});
 Object.defineProperty(window,"__civitaQAControl",{value:Object.freeze({
   // MAYOR-182: scene-only A/B visibility diagnostic; restore every changed flag.

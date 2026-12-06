@@ -231,7 +231,14 @@ async function sourceCensus(){
     await page.waitForFunction(()=>window.__civitaQA?.().ready&&window.__civitaQA().frame>1&&!window.__civitaQA().moving,{},{timeout:180000});
     session.readyAfterMs=Date.now()-started;
     assert.equal(await page.evaluate(()=>typeof window.__civitaQAControl?.pause==='function'&&typeof window.__civitaQAControl?.resume==='function'),true,'Opt-in real-render capture controls');
+    await page.waitForFunction(()=>['ready','empty','error','texture-error','no-image','no-sampler'].includes(window.__civitaQA?.().outerWoodland?.status),{},{timeout:90000});
     const initial=await state();
+    const outer=initial.outerWoodland;
+    assert.ok(['ready','empty'].includes(outer.status),'Outer woodland source must resolve without runtime failure');
+    assert.ok(outer.patches>=0&&outer.patches<=480);
+    assert.equal(outer.instances,outer.patches*3);
+    assert.equal(outer.triangles,outer.patches*60);
+    console.log('CIVITA-OUTER-WOODLAND-ACTUAL',JSON.stringify(outer));
     assert.ok(initial.paving.sanDonatoGravelCells>0,'San Donato must install source-bounded gravel finish');
     assert.equal(initial.buildingStatus,'ready');assert.equal(initial.publicRealmStatus,'ready');assert.equal(initial.detailStatus,'ready');
     assert.equal(initial.writerPlacementReady,true,'Initial town waits for the placed writer home and its source-volume rebuild');
