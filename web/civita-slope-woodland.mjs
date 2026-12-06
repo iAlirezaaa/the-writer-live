@@ -5,6 +5,17 @@ export function slopeWoodlandWeight(r,g,b,a=255){
  const x=linear(r),y=linear(g),z=linear(b);return smooth(.135,.21,(y-x)/Math.max(.0001,y+x))*smooth(.10,.22,(y-z)/Math.max(.0001,y+z));
 }
 
+// The earlier fixed horizontal ellipsoids cannot sit on the actual DBGT slopes.
+// This is a conservative terrain-following low cover, not a tree or measured species.
+export const MAX_LOBE_SLOPE=1.35; // rise/run; exclude near-vertical rock
+export function slopeLobeVertex(l,v,heightAt,weightAt,maxY=Infinity){
+ const c=Math.cos(l.yaw),sn=Math.sin(l.yaw),dx=v[0]*l.sx,dz=v[2]*l.sz;
+ const x=l.x+dx*c+dz*sn,z=l.z-dx*sn+dz*c;
+ const ground=heightAt(x,z),w=weightAt(x,z);
+ if(!Number.isFinite(ground)||ground>maxY||!Number.isFinite(w)||w<.85)return null;
+ const offset=l.y-l.ground+v[1]*l.sy;
+ return [x,ground+offset,z];
+}
 export function planSlopeWoodland(extent,weightAt,heightAt,data={},limit=180,diagnostics={}){
  if(!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite))return [];
  const maxRadius=2.8,spacing=3,cap=Math.max(0,Math.min(180,Math.floor(limit)||0));
@@ -33,11 +44,20 @@ export function planSlopeWoodland(extent,weightAt,heightAt,data={},limit=180,dia
     heights.push(h);
    }
    if(reject){diagnostics[reject]++;continue;}
-   if(Math.max(...heights)-Math.min(...heights)>2.1*radius/maxRadius){diagnostics.reliefRejected++;continue;}
+   // Instead of treating the entire ledge as one flat support plane, verify
+   // local slope on every grid edge. Geometry will follow the sampled surface.
+   let steep=false;for(let ix=0;ix<5;ix++)for(let iz=0;iz<5;iz++){
+    const h=heights[ix*5+iz],step=radius/2;
+    if(ix<4&&Math.abs(h-heights[(ix+1)*5+iz])>MAX_LOBE_SLOPE*step)steep=true;
+    if(iz<4&&Math.abs(h-heights[ix*5+iz+1])>MAX_LOBE_SLOPE*step)steep=true;
+    if(ix<4&&iz<4&&Math.abs(h-heights[(ix+1)*5+iz+1])>MAX_LOBE_SLOPE*step*Math.SQRT2)steep=true;
+    if(ix<4&&iz>0&&Math.abs(h-heights[(ix+1)*5+iz-1])>MAX_LOBE_SLOPE*step*Math.SQRT2)steep=true;
+   }
+   if(steep){diagnostics.reliefRejected++;continue;}
    const scale=radius/maxRadius,lobes=[];
    for(let k=0;k<3;k++){const angle=tone*Math.PI*2+k*2*Math.PI/3,lx=x+Math.cos(angle)*.9*scale,lz=z+Math.sin(angle)*.9*scale,g=heightAt(lx,lz),w=weightAt(lx,lz);if(!Number.isFinite(g)||g>nearest.base-12||!Number.isFinite(w)||w<.85)break;lobes.push({x:lx,z:lz,y:g+.32*scale,ground:g,yaw:angle,sx:1.8*scale,sy:(.75+tone*.35)*scale,sz:1.55*scale});}
    if(lobes.length!==3){diagnostics.lobeRejected++;continue;}
-   result.push({x,z,radius,tone,hash,nearVolume:nearest.id,lobes});diagnostics.supported++;break;
+   result.push({x,z,radius,tone,hash,nearVolume:nearest.id,maxY:nearest.base-12,lobes});diagnostics.supported++;break;
   }
  }
  const accepted=[];
@@ -55,10 +75,35 @@ export function attachSlopeWoodland(THREE,layer,grid,texture,heightAt,data){
  const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;const ctx=canvas.getContext('2d',{willReadFrequently:true});
  if(!ctx){layer.userData.slopeWoodlandStatus='no-sampler';return;}ctx.drawImage(image,0,0);const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data,e=grid.extent;
  const sample=(x,z)=>{const u=(x-e[0])/(e[2]-e[0]),v=(z-e[1])/(e[3]-e[1]);if(!Number.isFinite(u+v)||u<0||u>1||v<0||v>1)return 0;const i=4*(Math.min(canvas.height-1,Math.floor(v*canvas.height))*canvas.width+Math.min(canvas.width-1,Math.floor(u*canvas.width)));return slopeWoodlandWeight(pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]);};
- const diagnostics={},plan=planSlopeWoodland(e,sample,heightAt,data,180,diagnostics);layer.userData.slopeWoodlandDiagnostics=diagnostics;layer.userData.slopeWoodlandStatus=plan.length?'ready':'empty';if(!plan.length)return;
- const group=new THREE.Group();group.name='civita-lower-slope-woodland';group.userData={interpretive:true,source:'Regione Lazio DBGT 2014 colour drape and measured lower terrain',patches:plan.length,diagnostics,triangles:plan.length*60,physicalCollider:false};
- const geo=new THREE.IcosahedronGeometry(1,0),material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),o=new THREE.Object3D(),c=new THREE.Color(),blocks=new Map();
- for(const p of plan){const k=Math.floor(p.x/48)+','+Math.floor(p.z/48);if(!blocks.has(k))blocks.set(k,[]);blocks.get(k).push(p);}
- for(const [key,patches] of blocks){const mesh=new THREE.InstancedMesh(geo,material,patches.length*3);mesh.name='lower-slope-'+key;let i=0;for(const p of patches)for(const l of p.lobes){o.position.set(l.x,l.y,l.z);o.rotation.set(0,l.yaw,0);o.scale.set(l.sx,l.sy,l.sz);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);c.setRGB(.06+p.tone*.045,.13+p.tone*.07,.028+p.tone*.022);mesh.setColorAt(i++,c);}mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();mesh.receiveShadow=true;group.add(mesh);}
+ const diagnostics={},planned=planSlopeWoodland(e,sample,heightAt,data,180,diagnostics);
+ // Warp every vertex over the exact rendered terrain. A patch is installed
+ // atomically only if all three lobes retain mapped source support.
+ const template=new THREE.IcosahedronGeometry(1,0),p=template.attributes.position,blocks=new Map();
+ let actual=0,geometryRejected=0;
+ for(const patch of planned){
+  const verts=[];let valid=true;
+  for(const lobe of patch.lobes){
+   for(let i=0;i<p.count;i++){
+    const v=slopeLobeVertex(lobe,[p.getX(i),p.getY(i),p.getZ(i)],heightAt,sample,patch.maxY);
+    if(!v){valid=false;break;}verts.push(...v);
+   }
+   if(!valid)break;
+  }
+  if(!valid){geometryRejected++;continue;}
+  const key=Math.floor(patch.x/48)+','+Math.floor(patch.z/48);
+  if(!blocks.has(key))blocks.set(key,{positions:[],colors:[]});
+  const block=blocks.get(key),color=[.06+patch.tone*.045,.13+patch.tone*.07,.028+patch.tone*.022];
+  block.positions.push(...verts);for(let j=0;j<verts.length/3;j++)block.colors.push(...color);
+  actual++;
+ }
+ template.dispose();
+ diagnostics.planned=diagnostics.accepted;diagnostics.geometryRejected=geometryRejected;diagnostics.accepted=actual;
+ layer.userData.slopeWoodlandDiagnostics=diagnostics;layer.userData.slopeWoodlandStatus=actual?'ready':'empty';if(!actual)return;
+ const group=new THREE.Group();group.name='civita-lower-slope-woodland';group.userData={interpretive:true,source:'Regione Lazio DBGT 2014 colour drape and measured lower terrain',patches:actual,diagnostics,triangles:actual*60,lobes:actual*3,physicalCollider:false};
+ const material=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,flatShading:true});
+ for(const [key,block] of blocks){
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(block.positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(block.colors,3));geo.computeVertexNormals();geo.computeBoundingSphere();
+  const mesh=new THREE.Mesh(geo,material);mesh.name='lower-slope-'+key;mesh.receiveShadow=true;group.add(mesh);
+ }
  layer.add(group);
 }
