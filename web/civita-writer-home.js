@@ -1,3 +1,4 @@
+import {attachWriterPot} from './civita-writer-pot.mjs?v=mayor225';
 /* MAYOR-085: the writer's house, built the way the rest of the town is built.
  *
  * MEASURED: the building it occupies (Regione Lazio DBGT volume, wall line, height, roof, ground).
@@ -352,10 +353,10 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  }
  b.cyl(.019,.019,.035,K.iron,lc+1.25,y0+2.273,z+.38,'lantern-hanger');
  b.box(.26,.18,.02,K.ceramic,lc+1.15,y0+1.55,z+.02,'house-number-tile');
- for(const [x,flower] of [[lx0+.5,true],[lc,false],[lx1-.5,true]]){b.cyl(.14,.1,.2,K.clay,x,1.1,z+ld-.12,'landing-pot');b.ball(.17,flower?K.geranium:K.leaf,x,1.28,z+ld-.12,'landing-plant');}
+ for(const [x,flower] of [[lx0+.5,true],[lc,false],[lx1-.5,true]]){b.cyl(.14,.1,.2,K.clay,x,1.1,z+ld-.12,'landing-pot');attachWriterPot(THREE,g,K,x,1.2,z+ld-.12,.14,flower,'landing-plant',x);}
  const potX=lx1+.5,potZ=z+1.3,plinth=groundPlanterSupport(ground,potX,potZ),potY=plinth?.top??ground(potX,potZ);
  if(plinth)b.stone(plinth.width,plinth.top-plinth.bottom,plinth.width,potX,(plinth.top+plinth.bottom)/2,potZ,'door-pot-plinth');
- b.cyl(.2,.15,.36,K.clay,potX,potY+.18-.002,potZ,'door-pot');b.ball(.27,K.leafDark,potX,potY+.54-.002,potZ,'door-plant');
+ b.cyl(.2,.15,.36,K.clay,potX,potY+.18-.002,potZ,'door-pot');attachWriterPot(THREE,g,K,potX,potY+.358,potZ,.2,false,'door-plant');
  // Creeper over the far end of the wall. A leaf can reach .15*1.6=.24 m from its centre;
  // keep the complete kitchen aperture clear, not just the centres of the leaves.
  const r=seeded(431),list=[],[wx,wy]=WINDOWS.kitchen,margin=.24;
