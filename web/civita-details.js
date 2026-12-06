@@ -107,12 +107,20 @@ export function treeCanopyGeometry(THREE){
   p.setXYZ(i,x*k,y*k,z*k);
  }
  g.computeVertexNormals();
- const n=g.attributes.normal,v=new THREE.Vector3(),face=new THREE.Vector3();
+ const n=g.attributes.normal,v=new THREE.Vector3(),face=new THREE.Vector3(),colours=[];
  for(let i=0;i<p.count;i++){
   v.fromBufferAttribute(p,i).normalize();
   face.fromBufferAttribute(n,i).lerp(v,.72).normalize();
   n.setXYZ(i,face.x,face.y,face.z);
+  // Internal foliage is darker; exposed tips have varied muted foliage tones.
+  // Same triangles/positions, no texture, no claim of surveyed species.
+  const radius=Math.hypot(p.getX(i),p.getY(i),p.getZ(i));
+  const lit=Math.min(1,Math.max(0,(radius-.82)/.18));
+  const upper=(v.y+1)*.5,variation=.5+.5*Math.sin(v.x*11+v.z*7);
+  const shade=.64+.22*lit+.10*upper+.04*variation;
+  colours.push(shade*.96,shade,shade*(.88+.10*upper));
  }
+ g.setAttribute('color',new THREE.Float32BufferAttribute(colours,3));
  g.computeBoundingBox();g.computeBoundingSphere();
  return g;
 }
@@ -156,7 +164,7 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
  const random=rng(82),excluded=treeBuildingExclusions(data),omittedIndices=new Set(excluded.map(e=>e.index+data.trees_measured.length)),count=all.length-excluded.length;
  let installed=0;
  const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.2,1,5),new THREE.MeshStandardMaterial({color:0x4a3a2a,roughness:1}),count);
- const crown=new THREE.InstancedMesh(treeCanopyGeometry(THREE),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.94,flatShading:false}),count);
+ const crown=new THREE.InstancedMesh(treeCanopyGeometry(THREE),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.94,flatShading:false,vertexColors:true}),count);
  const side=new THREE.InstancedMesh(crown.geometry,crown.material,count);
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),s=new THREE.Vector3(),p=new THREE.Vector3(),c=new THREE.Color();
  all.forEach(([x,z,sourceY],sourceIndex)=>{
