@@ -1,3 +1,4 @@
+import {attachSlopeWoodland} from './civita-slope-woodland.mjs?v=mayor226';
 import {attachOuterWoodland} from './civita-outer-woodland.mjs?v=mayor224';
 /* MAYOR-082 — terrain from the Regione Lazio DBGT 2014 survey (CC BY 4.0).
  * Heights are a linear TIN through surveyed contours, spot heights, scarps and road edges,
@@ -382,7 +383,7 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  const heightAt=createHeightSampler(inner,outer),surfaceHeightAt=createTerrainSurfaceSampler(inner,outer);
  const loader=new THREE.TextureLoader();
  const layer=new THREE.Group();layer.name='civita-measured-terrain';
- layer.userData={source:CIVITA_DBT_ATTRIBUTION,measured:true,scale:'1:5000',surveyYear:2014,understoryStatus:'pending',outerWoodlandStatus:'pending'};
+ layer.userData={source:CIVITA_DBT_ATTRIBUTION,measured:true,scale:'1:5000',surveyYear:2014,slopeWoodlandStatus:'pending',understoryStatus:'pending',outerWoodlandStatus:'pending'};
  const hole=terrainInnerHole(inner);
  for(const [grid,cut,name] of [[outer,hole,'outer'],[inner,null,'inner']]){
   const material=terrainMaterial(THREE,streetY);
@@ -392,9 +393,10 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
   layer.add(mesh);
   loader.load(dataUrl(grid.texture).href,texture=>{
    texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;material.map=texture;material.needsUpdate=true;
+   if(name==='inner')try{attachSlopeWoodland(THREE,layer,grid,texture,surfaceHeightAt,data);}catch{layer.userData.slopeWoodlandStatus='error';onStatus('مطالعهٔ پوشش دامنه بارگیری نشد');}
    if(name==='outer')try{attachOuterWoodland(THREE,layer,grid,inner.extent,texture,surfaceHeightAt,data);}catch{layer.userData.outerWoodlandStatus='error';onStatus('مطالعهٔ پوشش گیاهی پیرامون بارگذاری نشد');}
    if(name==='inner')try{attachWoodlandUnderstory(THREE,layer,grid,texture,surfaceHeightAt,data);}catch{layer.userData.understoryStatus='error';onStatus('مطالعهٔ پوشش گیاهی افزوده بارگذاری نشد');}
-  },undefined,()=>{if(name==='inner')layer.userData.understoryStatus='texture-error';if(name==='outer')layer.userData.outerWoodlandStatus='texture-error';onStatus('تصویر پوشش زمین بارگذاری نشد');});
+  },undefined,()=>{if(name==='inner'){layer.userData.understoryStatus='texture-error';layer.userData.slopeWoodlandStatus='texture-error';}if(name==='outer')layer.userData.outerWoodlandStatus='texture-error';onStatus('تصویر پوشش زمین بارگذاری نشد');});
  }
  // Past the survey window the land continues as a plain ring that the haze swallows, so the map has no edge.
  const horizon=new THREE.Mesh(new THREE.RingGeometry(900,6000,64),new THREE.MeshStandardMaterial({color:0x4c5a3c,roughness:1}));
