@@ -418,8 +418,10 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  const g=treeCanopyGeometry(THREE),base=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position,n=g.attributes.normal;
  assert.equal(p.count,base.attributes.position.count);assert.equal(n.count,p.count);
  let min=Infinity,max=0;
- for(let i=0;i<p.count;i++){const r=new THREE.Vector3().fromBufferAttribute(p,i).length(),v=new THREE.Vector3().fromBufferAttribute(n,i);min=Math.min(min,r);max=Math.max(max,r);assert.ok(r>=.81&&r<=1.001);assert.ok(Math.abs(v.length()-1)<1e-5);}
- assert.ok(max-min>.07);
+ for(let i=0;i<p.count;i++){const r=new THREE.Vector3().fromBufferAttribute(p,i).length(),v=new THREE.Vector3().fromBufferAttribute(n,i);min=Math.min(min,r);max=Math.max(max,r);assert.ok(r<=1.001,'preserve original crown envelope');assert.ok(Math.abs(v.length()-1)<1e-5);}
+ assert.ok(max-min>.25,'interlocking lobes have recessed inner vertices');
+ assert.equal(g.userData.crownLobes,4);assert.equal(g.userData.interpretive,true);
+ assert.ok(g.boundingBox.min.x<-.6&&g.boundingBox.max.x>.6&&g.boundingBox.max.y>.65&&g.boundingBox.min.z<-.4&&g.boundingBox.max.z>.6,'broad three-dimensional lobe distribution');
  const colors=g.attributes.color;assert.equal(colors.count,p.count);assert.ok(colors.array.every(v=>Number.isFinite(v)&&v>=.5&&v<=1));
  assert.ok(Math.max(...colors.array)-Math.min(...colors.array)>.15,'foliage has internal colour variation');
  for(const name of ['civita-tree-crowns','civita-tree-side-crowns'])for(const m of d.layer.getObjectByName(name).children)assert.equal(m.material.vertexColors,true);

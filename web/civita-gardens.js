@@ -55,6 +55,13 @@ export function gardenClearance(data,walks){
  const buckets=new Map(),seen=new Set(),key=(x,z)=>x+','+z;
  const add=(item,bounds)=>{for(let x=Math.floor(bounds[0]/8);x<=Math.floor(bounds[2]/8);x++)for(let z=Math.floor(bounds[1]/8);z<=Math.floor(bounds[3]/8);z++){const k=key(x,z);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(item);}};
  for(const {ring} of data.volumes){const xx=ring.map(p=>p[0]),zz=ring.map(p=>p[1]);add({ring},[Math.min(...xx)-.03,Math.min(...zz)-.03,Math.max(...xx)+.03,Math.max(...zz)+.03]);}
+ // Retaining/boundary walls are real source lines and have rendered thickness.
+ // Reserve their half-width plus a small safety margin for all garden roots.
+ for(const [lines,reserve] of [[data.retaining_walls||[],.25],[data.boundary_walls||[],.20]])for(const line of lines)for(let i=1;i<line.length;i++){
+  const a=line[i-1],b=line[i];if(![a[0],a[1],b[0],b[1]].every(Number.isFinite))continue;
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.05||len>60)continue;
+  add({a,b,reserve},[Math.min(a[0],b[0])-reserve,Math.min(a[1],b[1])-reserve,Math.max(a[0],b[0])+reserve,Math.max(a[1],b[1])+reserve]);
+ }
  for(const route of walks?.routes||[])for(let i=1;i<route.points.length;i++){
   const a=route.points[i-1],b=route.points[i],p=a.slice(0,2).join(','),q=b.slice(0,2).join(','),id=p<q?p+'|'+q:q+'|'+p;
   if(seen.has(id))continue;seen.add(id);
@@ -155,7 +162,10 @@ export function planCivitaGardens(source,data,walks,heightAt){
  }
  const center=[ring.slice(0,-1).reduce((n,p)=>n+p[0],0)/(ring.length-1),ring.slice(0,-1).reduce((n,p)=>n+p[1],0)/(ring.length-1)];
  const infill=planGardenInfill(ring,bounds,data,plants,heightAt,clear);
- return {ring,bounds,plants,tufts,infill,rejectedPlants,areaM2:area(ring),center:{x:center[0],z:center[1],y:heightAt(...center)},sourceId:'way/'+source.feature.source_id,sourceVersion:source.feature.version,interpretivePlanting:true};
+ // Infill was admitted after the original grass pass; remove intersecting
+ // grass roots instead of allowing both meshes to occupy the same envelope.
+ const clearTufts=tufts.filter(t=>infill.every(p=>Math.hypot(t.x-p.x,t.z-p.z)>=p.r+.13));
+ return {ring,bounds,plants,tufts:clearTufts,infill,rejectedPlants,areaM2:area(ring),center:{x:center[0],z:center[1],y:heightAt(...center)},sourceId:'way/'+source.feature.source_id,sourceVersion:source.feature.version,interpretivePlanting:true};
 }
 // Multi-lobed interpretive foliage in the original support envelope; no species claim.
 export function gardenCrownGeometry(THREE){

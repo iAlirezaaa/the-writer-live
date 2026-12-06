@@ -37,7 +37,7 @@ for(const t of plan.tufts){
  assert.ok(clear(t.x,t.z,.11)&&Number.isFinite(t.height)&&t.height>.1&&t.height<.32);
  const h=[heightAt(t.x,t.z),...Array.from({length:8},(_,i)=>heightAt(t.x+.07*Math.cos(i*Math.PI/4),t.z+.07*Math.sin(i*Math.PI/4)))];
  assert.ok(h.every(Number.isFinite));assert.ok(Math.abs(t.y-(Math.min(...h)-.012))<1e-9);
- assert.ok(plan.plants.every(p=>Math.hypot(p.x-t.x,p.z-t.z)>=p.r+.13-1e-9),'tufts respect the revised shrub distribution');
+ assert.ok([...plan.plants,...plan.infill].every(p=>Math.hypot(p.x-t.x,p.z-t.z)>=p.r+.13-1e-9),'tufts respect both shrub passes');
 }
 for(const p of plan.plants){assert.ok(gardenPlantSupport(p.x,p.z,p.r,plan.ring,heightAt,clear));assert.ok(p.support.max-p.support.min<=p.r*1.5+1e-9);assert.equal(p.y,heightAt(p.x,p.z));assert.ok(p.accent?p.h>=.95&&p.h<=1.20:p.h<.7,'bounded mixed-height shrubs');}
 assert.ok(plan.infill.length>0&&plan.infill.length<=120,'new bounded understory is nonempty');
@@ -66,6 +66,8 @@ assert.equal(planGardenInfill(square,flatBounds,flatData,[],()=>0,()=>false).len
 const buildingClear=gardenClearance({volumes:[{ring:square}]},{routes:[]});assert.equal(buildingClear(0,0,.2),false);assert.equal(buildingClear(2.1,0,.2),false);assert.equal(buildingClear(2.5,0,.2),true);
 const pathClear=gardenClearance({volumes:[]},{routes:[{points:[[-5,0,1],[5,0,1]]}]});assert.equal(pathClear(0,1.1,.2),false);assert.equal(pathClear(0,1.3,.2),true);
 const text=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8'),THREE=await import('data:text/javascript;base64,'+Buffer.from(text).toString('base64'));
+const wallClear=gardenClearance({volumes:[],boundary_walls:[[[0,-2],[0,2]]],retaining_walls:[[[4,-2],[4,2]]]},{routes:[]});
+assert.equal(wallClear(.3,0,.15),false);assert.equal(wallClear(.5,0,.15),true);assert.equal(wallClear(3.65,0,.15),false);assert.equal(wallClear(3.5,0,.15),true);assert.equal(wallClear(0,2.1,.1),false);
 const crown=gardenCrownGeometry(THREE);const cp=crown.attributes.position;
 assert.equal(cp.count,crown.attributes.normal.count);assert.equal(cp.count,crown.attributes.color.count);
 assert.ok(cp.count>240&&cp.count<=1440,'bounded multi-lobe shrub geometry');
