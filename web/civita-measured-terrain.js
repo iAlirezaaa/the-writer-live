@@ -127,6 +127,16 @@ export function terrainMaterial(THREE,streetY){
 uniform float civitaStreetY;
 varying vec3 vCivitaPos;
 varying vec3 vCivitaNormal;
+// MAYOR-234: analytic isotropic 3D noise gradient.
+float civitaHash3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+vec4 civitaNoiseGradient(vec3 p){
+ vec3 i=floor(p),t=fract(p),u=t*t*(3.0-2.0*t),du=6.0*t*(1.0-t);
+ float a=civitaHash3(i),b=civitaHash3(i+vec3(1,0,0)),c=civitaHash3(i+vec3(0,1,0)),d=civitaHash3(i+vec3(1,1,0));
+ float e=civitaHash3(i+vec3(0,0,1)),f=civitaHash3(i+vec3(1,0,1)),g=civitaHash3(i+vec3(0,1,1)),j=civitaHash3(i+vec3(1,1,1));
+ float lo=mix(mix(a,b,u.x),mix(c,d,u.x),u.y),hi=mix(mix(e,f,u.x),mix(g,j,u.x),u.y);
+ vec3 grad=vec3(mix(mix(b-a,d-c,u.y),mix(f-e,j-g,u.y),u.z),mix(mix(c-a,d-b,u.x),mix(g-e,j-f,u.x),u.z),hi-lo)*du;
+ return vec4(grad,mix(lo,hi,u.z));
+}
 float civitaHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float civitaNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
  return mix(mix(civitaHash(i),civitaHash(i+vec2(1,0)),f.x),mix(civitaHash(i+vec2(0,1)),civitaHash(i+vec2(1,1)),f.x),f.y);}
@@ -188,7 +198,7 @@ float civitaRockPlanes(vec3 p,vec3 n){
  float fractureZ=civitaNoise(vec2(cliffXZ.y*.68,h*.065));
  float fracture=mix(fractureX,fractureZ,faceWeight);
  float fractureEdge=1.0-smoothstep(.028,.11,abs(fracture-.50));
- rock*= (.91+.25*fracture)*(1.0-.24*fractureEdge);
+ rock*= (.96+.10*fracture)*(1.0-.10*fractureEdge);
  // MAYOR-204: bounded, interpretive mineral variation by actual triangle aspect.
  // Keep flat ground and the outlying DEM unaffected; no change to vertex positions.
  float mineralAspect=abs(dot(faceNormal,vec3(.7071,0.0,.7071)));
@@ -254,10 +264,11 @@ float civitaRockPlanes(vec3 p,vec3 n){
  diffuseColor.rgb=mix(diffuseColor.rgb,cobble,paved);
  }
  float grain=civitaNoise(vCivitaPos.xz*1.7)*.6+civitaNoise(vCivitaPos.xz*6.3)*.4;
- diffuseColor.rgb*=.9+grain*.2;
+ diffuseColor.rgb*=mix(.9+grain*.2,1.0,steep);
 }`)
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
 {
+ float normalFineFade=1.0-smoothstep(.35,1.1,length(fwidth(vCivitaPos))*1.35);
  float st=smoothstep(.1,.32,1.0-vCivitaNormal.y);
  // Evaluate derivatives before the non-uniform steep-surface branch.
  vec3 faceCrossN=cross(dFdx(vCivitaPos),dFdy(vCivitaPos));
@@ -265,15 +276,11 @@ float civitaRockPlanes(vec3 p,vec3 n){
  faceNormalN*=dot(faceNormalN,vCivitaNormal)<0.0?-1.0:1.0;
  if(st>0.0){
  float h=vCivitaPos.y-civitaStreetY;
- vec2 p=vCivitaPos.xz*.38+vec2(h*.025,-h*.018);
- float a=civitaNoise(p),bx=civitaNoise(p+vec2(.12,0.)),bz=civitaNoise(p+vec2(0.,.12));
- // Perturb tangentially, rather than repeating the same up-axis normal stripe.
- vec2 detailP=vCivitaPos.xz*1.25+vec2(h*.38,-h*.28);
- float d0=civitaNoise(detailP);
- float dxR=civitaNoise(detailP+vec2(.18,0.))-d0;
- float dzR=civitaNoise(detailP+vec2(0.,.18))-d0;
- float dyR=civitaNoise(detailP+vec2(.13,-.10))-d0;
- vec3 slope=(viewMatrix*vec4(bx-a+dxR*.38,dyR*.25,bz-a+dzR*.38,0.)).xyz;
+ vec3 cliffP=vec3(vCivitaPos.x,h,vCivitaPos.z);
+ // Independent height variation and filtered fine relief on steep faces.
+ vec3 coarseGradient=civitaNoiseGradient(cliffP*.48).xyz;
+ vec3 fineGradient=civitaNoiseGradient(cliffP*1.35).xyz;
+ vec3 slope=mat3(viewMatrix)*(coarseGradient*.21+fineGradient*.09*normalFineFade);
  vec2 q=vCivitaPos.xz;
  float localCliff=smoothstep(-150.0,-105.0,q.x)*(1.0-smoothstep(110.0,155.0,q.x))*smoothstep(-115.0,-75.0,q.y)*(1.0-smoothstep(70.0,115.0,q.y));
  vec3 geometricViewNormal=mat3(viewMatrix)*faceNormalN;

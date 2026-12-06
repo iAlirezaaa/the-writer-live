@@ -61,7 +61,7 @@ assert.ok(!shader.fragmentShader.includes('vCivitaPos.x+vCivitaPos.z'));
 assert.ok(shader.fragmentShader.includes('float mineral=')&&shader.fragmentShader.includes('vec3 cobble='));
 assert.ok(shader.vertexShader.includes('vCivitaNormal=normalize'));
 assert.equal(cliff.transparent,false);
-assert.ok(shader.fragmentShader.includes('float cliffFace=')&&shader.fragmentShader.includes('float fineFace=')&&shader.fragmentShader.includes('float dyR='),'multi-scale world-space cliff study');
+assert.ok(shader.fragmentShader.includes('float cliffFace=')&&shader.fragmentShader.includes('float fineFace=')&&shader.fragmentShader.includes('vec3 coarseGradient=civitaNoiseGradient(')&&shader.fragmentShader.includes('vec3 fineGradient=civitaNoiseGradient('),'multi-scale world-space cliff study');
 console.log('CIVITA-CLIFF-MATERIAL-INJECTION-OK');
 
 // MAYOR-157: run the actual emergency mesh builder with licensed survey input.
@@ -253,4 +253,16 @@ await import('./civita_gardens_probe.mjs');
  assert.ok(shader.fragmentShader.indexOf('float cliffPixelFade')<shader.fragmentShader.indexOf('float cliffFace='),'derivatives precede material branch');
  m.dispose();
  console.log('CIVITA-CLIFF-PLANES-ASSEMBLY-OK (not GLSL compile)');
+}
+
+// MAYOR-234: shader assembly guard, not actual GLSL compilation.
+{
+ const m=terrainMaterial(THREE,-3);
+ const shader={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>'};
+ m.onBeforeCompile(shader);
+ for(const marker of ['vec4 civitaNoiseGradient(vec3 p)','vec3 cliffP=vec3(vCivitaPos.x,h,vCivitaPos.z)','civitaNoiseGradient(cliffP*.48).xyz','civitaNoiseGradient(cliffP*1.35).xyz','fineGradient*.09*normalFineFade','mix(.9+grain*.2,1.0,steep)'])assert.ok(shader.fragmentShader.includes(marker),marker);
+ assert.ok(shader.fragmentShader.indexOf('float normalFineFade=')<shader.fragmentShader.indexOf('vec3 fineGradient='));
+ assert.ok(!shader.fragmentShader.includes('vec2 detailP=vCivitaPos.xz*1.25'));
+ m.dispose();
+ console.log('CIVITA-CLIFF-3D-RELIEF-ASSEMBLY-OK');
 }
