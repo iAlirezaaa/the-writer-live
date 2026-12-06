@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {planSlopeWoodland,slopeWoodlandWeight} from '../web/civita-slope-woodland.mjs';
+const ext=[-80,-70,80,70],volumes=[{id:'test',base_y:15,ring:[[-5,-5],[5,-5],[5,5],[-5,5]]}],flat=()=>-5;
+const base=planSlopeWoodland(ext,()=>1,flat,{volumes});
+const cleared=planSlopeWoodland(ext,()=>1,flat,{volumes,paths:[{points:[[-80,24],[80,24]]}],trees_measured:[[24,36,-5]]});
+assert.ok(base.length>0&&base.length<=180);
+assert.deepEqual(base,planSlopeWoodland(ext,()=>1,flat,{volumes}));
+assert.ok(base.every(p=>p.lobes.length===3&&p.lobes.every(l=>l.y-l.sy<=l.ground)));
+assert.ok(cleared.every(p=>Math.abs(p.z-24)>=5.8&&Math.hypot(p.x-24,p.z-36)>=5.8));
+assert.equal(planSlopeWoodland(ext,()=>1,()=>10,{volumes}).length,0);
+assert.equal(planSlopeWoodland(ext,()=>0,flat,{volumes}).length,0);
+assert.equal(planSlopeWoodland(ext,()=>1,flat,{}).length,0);
+assert.equal(planSlopeWoodland(ext,()=>1,()=>NaN,{volumes}).length,0);
+assert.ok(slopeWoodlandWeight(58,74,44)>.85&&slopeWoodlandWeight(104,112,66)<.85);
+assert.equal(slopeWoodlandWeight(58,74,44,0),0);
+console.log('CIVITA-LOWER-SLOPE-PROXY-OK',{base:base.length,cleared:cleared.length});
