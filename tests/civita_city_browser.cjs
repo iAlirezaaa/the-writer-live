@@ -232,7 +232,9 @@ async function sourceCensus(){
     session.readyAfterMs=Date.now()-started;
     assert.equal(await page.evaluate(()=>typeof window.__civitaQAControl?.pause==='function'&&typeof window.__civitaQAControl?.resume==='function'),true,'Opt-in real-render capture controls');
     await page.waitForFunction(()=>['ready','empty','error','texture-error','no-image','no-sampler'].includes(window.__civitaQA?.().outerWoodland?.status),{},{timeout:90000});
+    await page.waitForFunction(()=>['ready','empty','error','texture-error','no-image','no-sampler'].includes(window.__civitaQA?.().slopeWoodland?.status),{},{timeout:90000});
     const initial=await state();
+    const slope=initial.slopeWoodland;assert.ok(['ready','empty'].includes(slope.status),'Lower slope source must resolve');assert.ok(slope.patches>=0&&slope.patches<=180);assert.equal(slope.instances,slope.patches*3);assert.equal(slope.triangles,slope.patches*60);console.log('CIVITA-LOWER-SLOPE-ACTUAL',JSON.stringify(slope));
     const outer=initial.outerWoodland;
     assert.ok(['ready','empty'].includes(outer.status),'Outer woodland source must resolve without runtime failure');
     assert.ok(outer.patches>=0&&outer.patches<=480);
