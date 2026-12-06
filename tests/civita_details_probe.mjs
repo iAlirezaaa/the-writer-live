@@ -519,3 +519,29 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
 
 // MAYOR-221: run the mapped garden geometry and real terrain support probe in the existing city data gate.
 await import('./civita_gardens_probe.mjs');
+
+// MAYOR-222: actual woody forks use admitted roots and finite, bounded geometry.
+{
+ const {treeBranchSegments}=await import('../web/civita-details.js');
+ const sample=treeBranchSegments(10,-5,2,6,3,.4);
+ assert.equal(sample.length,3);
+ for(const s of sample){
+  assert.equal(s.from[0],10);assert.equal(s.from[2],-5);
+  assert.ok(s.from[1]>2&&s.from[1]<2+6*.4);
+  assert.ok(s.to[1]>s.from[1]&&s.to[1]<2+6*.65);
+  assert.ok(Math.hypot(s.to[0]-10,s.to[2]+5)<3*.6);
+ }
+ assert.deepEqual(treeBranchSegments(0,0,NaN,6,3,0),[]);
+ const group=d.layer.getObjectByName('civita-surveyed-tree-branches');
+ assert.ok(group?.userData?.interpretive);
+ const matrix=new THREE.Matrix4(),base=new THREE.Vector3(),top=new THREE.Vector3();
+ let branches=0;group.traverse(o=>{if(!o.isInstancedMesh)return;for(let i=0;i<o.count;i++){
+  o.getMatrixAt(i,matrix);base.set(0,-.5,0).applyMatrix4(matrix);top.set(0,.5,0).applyMatrix4(matrix);
+  assert.ok([...base.toArray(),...top.toArray()].every(Number.isFinite));
+  assert.ok(top.y>base.y);
+  assert.ok(data.trees_measured.some(([x,z])=>Math.hypot(x-base.x,z-base.z)<.005),'branch starts at a surveyed root XY');branches++;
+ }});
+ assert.ok(branches>0&&branches%3===0&&branches<=data.trees_measured.length*3);
+ assert.equal(branches,group.userData.instanceCount);
+ console.log('CIVITA-SURVEYED-WOODY-FORKS-OK',branches);
+}
