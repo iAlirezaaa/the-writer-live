@@ -239,3 +239,18 @@ await import('./civita_gardens_probe.mjs');
  for(let i=0;i<p.length;i++)for(let j=i+1;j<p.length;j++)assert.ok(Math.hypot(p[i].x-p[j].x,p[i].z-p[j].z)>=p[i].radius+p[j].radius+.1-1e-9);
  console.log('CIVITA-WOODLAND-INTERLEAVED-COVERAGE-OK',p.length);
 }
+
+// MAYOR-232: material assembly preserves geometry and uses camera-independent planes.
+{
+ const m=terrainMaterial(THREE,-3);
+ const shader={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>'};
+ m.onBeforeCompile(shader);
+ assert.equal(shader.uniforms.civitaStreetY.value,-3);
+ assert.match(shader.fragmentShader,/float civitaRockPlanes\(vec3 p,vec3 n\)/);
+ for(const plane of ['p.yz','p.xz','p.xy'])assert.ok(shader.fragmentShader.includes('civitaNoise('+plane+')'));
+ assert.ok(shader.fragmentShader.includes('length(fwidth(vCivitaPos))*1.8'));
+ assert.ok(shader.fragmentShader.includes('mix(civitaRockPlanes(rockPos*1.8,vCivitaNormal),.5,cliffPixelFade)'));
+ assert.ok(shader.fragmentShader.indexOf('float cliffPixelFade')<shader.fragmentShader.indexOf('float cliffFace='),'derivatives precede material branch');
+ m.dispose();
+ console.log('CIVITA-CLIFF-PLANES-ASSEMBLY-OK (not GLSL compile)');
+}
