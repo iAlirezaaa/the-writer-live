@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {planSlopeWoodland,slopeWoodlandWeight,slopeLobeVertex} from '../web/civita-slope-woodland.mjs';
+import {planSlopeWoodland,slopeWoodlandWeight,slopeLobeVertex,MAX_SLOPE_PATCHES} from '../web/civita-slope-woodland.mjs';
 const ext=[-80,-70,80,70],volumes=[{id:'test',base_y:15,ring:[[-5,-5],[5,-5],[5,5],[-5,5]]}],flat=()=>-5;
 const base=planSlopeWoodland(ext,()=>1,flat,{volumes});
 const cleared=planSlopeWoodland(ext,()=>1,flat,{volumes,paths:[{points:[[-80,24],[80,24]]}],trees_measured:[[24,36,-5]]});
@@ -31,3 +31,13 @@ const l=tilted[0].lobes[0],v=slopeLobeVertex(l,[.3,-.8,.2],sloped,()=>1,tilted[0
 assert.ok(v&&Math.abs(v[1]-sloped(v[0],v[2])-(l.y-l.ground-.8*l.sy))<1e-8);
 assert.equal(slopeLobeVertex(l,[0,0,0],sloped,()=>0),null);
 console.log('CIVITA-TERRAIN-FOLLOWING-SLOPE-OK',{tilted:tilted.length});
+
+// Coverage budget is technical, not a tree count or measured ground area.
+const fullDiag={},full=planSlopeWoodland(ext,()=>1,flat,{volumes},MAX_SLOPE_PATCHES,fullDiag);
+assert.ok(full.length>base.length&&full.length<=MAX_SLOPE_PATCHES);
+assert.ok(full.every((p,i)=>full.slice(i+1).every(q=>Math.hypot(p.x-q.x,p.z-q.z)>=p.radius+q.radius+.1)));
+assert.ok(Math.abs(Object.values(fullDiag.coverageBySector).reduce((s,v)=>s+v.envelopeM2,0)-fullDiag.coverageEnvelopeM2)<1e-6);
+let attempted=0;const recovered={},filled=planSlopeWoodland(ext,()=>1,flat,{volumes},180,recovered,()=>++attempted>12);
+assert.equal(filled.length,base.length);assert.equal(recovered.geometryRejected,12);assert.equal(recovered.accepted,filled.length);
+assert.equal(planSlopeWoodland(ext,()=>1,flat,{volumes},180,{},()=>false).length,0);
+console.log('CIVITA-SLOPE-COVERAGE-BACKFILL-OK',{full:full.length,areaEnvelope:fullDiag.coverageEnvelopeM2,geometryRejected:recovered.geometryRejected});

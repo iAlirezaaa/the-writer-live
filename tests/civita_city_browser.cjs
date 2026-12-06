@@ -267,7 +267,7 @@ async function sourceCensus(){
     await page.waitForFunction(()=>['ready','empty','error','texture-error','no-image','no-sampler'].includes(window.__civitaQA?.().outerWoodland?.status),{},{timeout:90000});
     await page.waitForFunction(()=>['ready','empty','error','texture-error','no-image','no-sampler'].includes(window.__civitaQA?.().slopeWoodland?.status),{},{timeout:90000});
     const initial=await state();
-    const slope=initial.slopeWoodland;console.log('CIVITA-LOWER-SLOPE-ACTUAL',JSON.stringify(slope));assert.equal(slope.status,'ready','A zero-patch candidate does not qualify as a visual improvement');assert.ok(slope.patches>0&&slope.patches<=180);assert.equal(slope.lobes,slope.patches*3);assert.equal(slope.triangles,slope.patches*60);assert.equal(slope.diagnostics?.accepted,slope.patches);
+    const slope=initial.slopeWoodland;console.log('CIVITA-LOWER-SLOPE-ACTUAL',JSON.stringify(slope));assert.equal(slope.status,'ready','A zero-patch candidate does not qualify as a visual improvement');assert.ok(slope.patches>0&&slope.patches<=360);assert.ok(Number.isFinite(slope.diagnostics?.coverageEnvelopeM2)&&slope.diagnostics.coverageEnvelopeM2>0);assert.equal(Object.values(slope.diagnostics.coverageBySector).reduce((s,v)=>s+v.patches,0),slope.patches);assert.equal(slope.lobes,slope.patches*3);assert.equal(slope.triangles,slope.patches*60);assert.equal(slope.diagnostics?.accepted,slope.patches);
     const outer=initial.outerWoodland;
     assert.ok(['ready','empty'].includes(outer.status),'Outer woodland source must resolve without runtime failure');
     assert.ok(outer.patches>=0&&outer.patches<=480);
