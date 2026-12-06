@@ -8,7 +8,7 @@ import { initPanels } from "./panels.js";
 import { buildTown, nightLighting, STREET_Y } from "./town.js?v=mayor224-outer-woodland";
 import {clampCivitaTarget} from "./civita-geo.mjs?v=mayor139";
 import {CITY_TOURS,createStreetTour} from "./civita-street-tour.js?v=mayor140";
-import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor208-vegetation";
+import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor225-planters";
 import {buildCivitaWriterExterior} from "./civita-writer-house.js?v=civita-house-20261110-v1";
 import {loadCivitaWriterParcel} from "./civita-writer-location.js?v=civita-location-20261111-v2";
 import { createCivitaWeatherService, civitaWeatherLabel, civitaSkyAt } from "./civita-environment.js?v=mayor139";

@@ -547,3 +547,5 @@ await import('./civita_gardens_probe.mjs');
 }
 
 await import('./civita_outer_woodland_probe.mjs');
+
+await import('./civita_writer_pot_probe.mjs');
