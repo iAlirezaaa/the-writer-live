@@ -254,3 +254,15 @@ await import('./civita_gardens_probe.mjs');
  m.dispose();
  console.log('CIVITA-CLIFF-PLANES-ASSEMBLY-OK (not GLSL compile)');
 }
+
+// MAYOR-234: shader assembly guard, not actual GLSL compilation.
+{
+ const m=terrainMaterial(THREE,-3);
+ const shader={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>'};
+ m.onBeforeCompile(shader);
+ for(const marker of ['vec4 civitaNoiseGradient(vec3 p)','vec3 cliffP=vec3(vCivitaPos.x,h,vCivitaPos.z)','civitaNoiseGradient(cliffP*.48).xyz','civitaNoiseGradient(cliffP*1.35).xyz','fineGradient*.09*normalFineFade','mix(.9+grain*.2,1.0,steep)'])assert.ok(shader.fragmentShader.includes(marker),marker);
+ assert.ok(shader.fragmentShader.indexOf('float normalFineFade=')<shader.fragmentShader.indexOf('vec3 fineGradient='));
+ assert.ok(!shader.fragmentShader.includes('vec2 detailP=vCivitaPos.xz*1.25'));
+ m.dispose();
+ console.log('CIVITA-CLIFF-3D-RELIEF-ASSEMBLY-OK');
+}
