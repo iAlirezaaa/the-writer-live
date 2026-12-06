@@ -1,0 +1,109 @@
+// MAYOR-226: lower-slope cover study on existing licensed source proxy; not a measured vegetation survey.
+export function slopeWoodlandWeight(r,g,b,a=255){
+ if(a!==255||![r,g,b].every(v=>Number.isFinite(v)&&v>=0&&v<=255))return 0;
+ const linear=v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;},smooth=(lo,hi,v)=>{const t=Math.max(0,Math.min(1,(v-lo)/(hi-lo)));return t*t*(3-2*t);};
+ const x=linear(r),y=linear(g),z=linear(b);return smooth(.135,.21,(y-x)/Math.max(.0001,y+x))*smooth(.10,.22,(y-z)/Math.max(.0001,y+z));
+}
+
+// The earlier fixed horizontal ellipsoids cannot sit on the actual DBGT slopes.
+// This is a conservative terrain-following low cover, not a tree or measured species.
+export const MAX_LOBE_SLOPE=1.35; // rise/run; exclude near-vertical rock
+export function slopeLobeVertex(l,v,heightAt,weightAt,maxY=Infinity){
+ const c=Math.cos(l.yaw),sn=Math.sin(l.yaw),dx=v[0]*l.sx,dz=v[2]*l.sz;
+ const x=l.x+dx*c+dz*sn,z=l.z-dx*sn+dz*c;
+ const ground=heightAt(x,z),w=weightAt(x,z);
+ if(!Number.isFinite(ground)||ground>maxY||!Number.isFinite(w)||w<.85)return null;
+ const offset=l.y-l.ground+v[1]*l.sy;
+ return [x,ground+offset,z];
+}
+export function planSlopeWoodland(extent,weightAt,heightAt,data={},limit=180,diagnostics={}){
+ if(!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite))return [];
+ const maxRadius=2.8,spacing=3,cap=Math.max(0,Math.min(180,Math.floor(limit)||0));
+ const core=[-140,-115,180,80],dist=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);};
+ const volumes=(data.volumes||[]).filter(v=>Array.isArray(v.ring)&&v.ring.length>=3&&v.ring.every(p=>[p[0],p[1]].every(Number.isFinite))).map(v=>({id:v.id,base:v.base_y,ring:v.ring,box:[Math.min(...v.ring.map(p=>p[0])),Math.min(...v.ring.map(p=>p[1])),Math.max(...v.ring.map(p=>p[0])),Math.max(...v.ring.map(p=>p[1]))]})).filter(v=>v.box[0]<core[2]+100&&v.box[2]>core[0]-100&&v.box[1]<core[3]+100&&v.box[3]>core[1]-100);
+ const coreVolumes=volumes.filter(v=>Number.isFinite(v.base)&&v.box[0]<core[2]&&v.box[2]>core[0]&&v.box[1]<core[3]&&v.box[3]>core[1]);
+ Object.assign(diagnostics,{candidates:0,clearanceRejected:0,noNearbyVolume:0,sourceRejected:0,heightRejected:0,reliefRejected:0,lobeRejected:0,supported:0,overlapRejected:0,accepted:0,nearbyVolumes:coreVolumes.length,byRadius:{}});
+ if(!coreVolumes.length||!cap)return [];
+ const boxDist=(x,z,b)=>Math.hypot(Math.max(b[0]-x,0,x-b[2]),Math.max(b[1]-z,0,z-b[3]));
+ const lines=[...(data.paths||[]).map(p=>p.points),...(data.bridge_edges||[]),...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[])].filter(Array.isArray);
+ const segments=lines.flatMap(line=>line.slice(1).map((b,i)=>[line[i],b])).filter(([a,b])=>a&&b&&[a[0],a[1],b[0],b[1]].every(Number.isFinite)).filter(([a,b])=>Math.max(a[0],b[0])>=core[0]-10&&Math.min(a[0],b[0])<=core[2]+10&&Math.max(a[1],b[1])>=core[1]-10&&Math.min(a[1],b[1])<=core[3]+10);
+ const trees=[...(data.trees_measured||[]),...(data.trees_scattered||[])].filter(t=>[t[0],t[1]].every(Number.isFinite)&&t[0]>=core[0]-8&&t[0]<=core[2]+8&&t[1]>=core[1]-8&&t[1]<=core[3]+8);
+ const result=[];
+ for(let i=Math.ceil((Math.max(extent[0],core[0])+1.2)/spacing);i*spacing<=Math.min(extent[2],core[2])-1.2;i++)for(let j=Math.ceil((Math.max(extent[1],core[1])+1.2)/spacing);j*spacing<=Math.min(extent[3],core[3])-1.2;j++){
+  const x=i*spacing,z=j*spacing;diagnostics.candidates++;
+  let nearest=null,nd=Infinity;for(const v of coreVolumes){const d=boxDist(x,z,v.box);if(d<nd){nearest=v;nd=d;}}
+  if(!nearest||nd>90){diagnostics.noNearbyVolume++;continue;}
+  const hash=(Math.imul(i,73856093)^Math.imul(j,19349663))>>>0,tone=(hash%997)/997;
+  for(const radius of [2.8,1.8,1.2]){
+   if(x-radius<Math.max(extent[0],core[0])||z-radius<Math.max(extent[1],core[1])||x+radius>Math.min(extent[2],core[2])||z+radius>Math.min(extent[3],core[3])||volumes.some(v=>boxDist(x,z,v.box)<radius+4)||trees.some(t=>Math.hypot(x-t[0],z-t[1])<radius+3)||segments.some(([a,b])=>dist(x,z,a,b)<radius+3)){diagnostics.clearanceRejected++;continue;}
+   const heights=[];let reject=null;
+   for(let dx=-2;dx<=2&&!reject;dx++)for(let dz=-2;dz<=2;dz++){
+    const px=x+dx*radius/2,pz=z+dz*radius/2,w=weightAt(px,pz),h=heightAt(px,pz);
+    if(!Number.isFinite(w)||w<.85){reject='sourceRejected';break;}
+    if(!Number.isFinite(h)||h>nearest.base-12){reject='heightRejected';break;}
+    heights.push(h);
+   }
+   if(reject){diagnostics[reject]++;continue;}
+   // Instead of treating the entire ledge as one flat support plane, verify
+   // local slope on every grid edge. Geometry will follow the sampled surface.
+   let steep=false;for(let ix=0;ix<5;ix++)for(let iz=0;iz<5;iz++){
+    const h=heights[ix*5+iz],step=radius/2;
+    if(ix<4&&Math.abs(h-heights[(ix+1)*5+iz])>MAX_LOBE_SLOPE*step)steep=true;
+    if(iz<4&&Math.abs(h-heights[ix*5+iz+1])>MAX_LOBE_SLOPE*step)steep=true;
+    if(ix<4&&iz<4&&Math.abs(h-heights[(ix+1)*5+iz+1])>MAX_LOBE_SLOPE*step*Math.SQRT2)steep=true;
+    if(ix<4&&iz>0&&Math.abs(h-heights[(ix+1)*5+iz-1])>MAX_LOBE_SLOPE*step*Math.SQRT2)steep=true;
+   }
+   if(steep){diagnostics.reliefRejected++;continue;}
+   const scale=radius/maxRadius,lobes=[];
+   for(let k=0;k<3;k++){const angle=tone*Math.PI*2+k*2*Math.PI/3,lx=x+Math.cos(angle)*.9*scale,lz=z+Math.sin(angle)*.9*scale,g=heightAt(lx,lz),w=weightAt(lx,lz);if(!Number.isFinite(g)||g>nearest.base-12||!Number.isFinite(w)||w<.85)break;lobes.push({x:lx,z:lz,y:g+.32*scale,ground:g,yaw:angle,sx:1.8*scale,sy:(.75+tone*.35)*scale,sz:1.55*scale});}
+   if(lobes.length!==3){diagnostics.lobeRejected++;continue;}
+   result.push({x,z,radius,tone,hash,nearVolume:nearest.id,maxY:nearest.base-12,lobes});diagnostics.supported++;break;
+  }
+ }
+ const accepted=[];
+ for(const p of result.sort((a,b)=>b.radius-a.radius||a.hash-b.hash||a.x-b.x||a.z-b.z)){
+  if(accepted.length>=cap)break;
+  if(accepted.some(q=>Math.hypot(p.x-q.x,p.z-q.z)<p.radius+q.radius+.1)){diagnostics.overlapRejected++;continue;}
+  accepted.push(p);diagnostics.byRadius[p.radius]=(diagnostics.byRadius[p.radius]||0)+1;
+ }
+ diagnostics.accepted=accepted.length;return accepted;
+}
+
+export function attachSlopeWoodland(THREE,layer,grid,texture,heightAt,data){
+ const image=texture?.image;
+ if(!image?.width||!image?.height||typeof document==='undefined'){layer.userData.slopeWoodlandStatus='no-image';return;}
+ const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ if(!ctx){layer.userData.slopeWoodlandStatus='no-sampler';return;}ctx.drawImage(image,0,0);const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data,e=grid.extent;
+ const sample=(x,z)=>{const u=(x-e[0])/(e[2]-e[0]),v=(z-e[1])/(e[3]-e[1]);if(!Number.isFinite(u+v)||u<0||u>1||v<0||v>1)return 0;const i=4*(Math.min(canvas.height-1,Math.floor(v*canvas.height))*canvas.width+Math.min(canvas.width-1,Math.floor(u*canvas.width)));return slopeWoodlandWeight(pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]);};
+ const diagnostics={},planned=planSlopeWoodland(e,sample,heightAt,data,180,diagnostics);
+ // Warp every vertex over the exact rendered terrain. A patch is installed
+ // atomically only if all three lobes retain mapped source support.
+ const template=new THREE.IcosahedronGeometry(1,0),p=template.attributes.position,blocks=new Map();
+ let actual=0,geometryRejected=0;
+ for(const patch of planned){
+  const verts=[];let valid=true;
+  for(const lobe of patch.lobes){
+   for(let i=0;i<p.count;i++){
+    const v=slopeLobeVertex(lobe,[p.getX(i),p.getY(i),p.getZ(i)],heightAt,sample,patch.maxY);
+    if(!v){valid=false;break;}verts.push(...v);
+   }
+   if(!valid)break;
+  }
+  if(!valid){geometryRejected++;continue;}
+  const key=Math.floor(patch.x/48)+','+Math.floor(patch.z/48);
+  if(!blocks.has(key))blocks.set(key,{positions:[],colors:[]});
+  const block=blocks.get(key),color=[.06+patch.tone*.045,.13+patch.tone*.07,.028+patch.tone*.022];
+  block.positions.push(...verts);for(let j=0;j<verts.length/3;j++)block.colors.push(...color);
+  actual++;
+ }
+ template.dispose();
+ diagnostics.planned=diagnostics.accepted;diagnostics.geometryRejected=geometryRejected;diagnostics.accepted=actual;
+ layer.userData.slopeWoodlandDiagnostics=diagnostics;layer.userData.slopeWoodlandStatus=actual?'ready':'empty';if(!actual)return;
+ const group=new THREE.Group();group.name='civita-lower-slope-woodland';group.userData={interpretive:true,source:'Regione Lazio DBGT 2014 colour drape and measured lower terrain',patches:actual,diagnostics,triangles:actual*60,lobes:actual*3,physicalCollider:false};
+ const material=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,flatShading:true});
+ for(const [key,block] of blocks){
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(block.positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(block.colors,3));geo.computeVertexNormals();geo.computeBoundingSphere();
+  const mesh=new THREE.Mesh(geo,material);mesh.name='lower-slope-'+key;mesh.receiveShadow=true;group.add(mesh);
+ }
+ layer.add(group);
+}

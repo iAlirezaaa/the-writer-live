@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import {planSlopeWoodland,slopeWoodlandWeight,slopeLobeVertex} from '../web/civita-slope-woodland.mjs';
+const ext=[-80,-70,80,70],volumes=[{id:'test',base_y:15,ring:[[-5,-5],[5,-5],[5,5],[-5,5]]}],flat=()=>-5;
+const base=planSlopeWoodland(ext,()=>1,flat,{volumes});
+const cleared=planSlopeWoodland(ext,()=>1,flat,{volumes,paths:[{points:[[-80,24],[80,24]]}],trees_measured:[[24,36,-5]]});
+assert.ok(base.length>0&&base.length<=180);
+assert.deepEqual(base,planSlopeWoodland(ext,()=>1,flat,{volumes}));
+assert.ok(base.every(p=>p.lobes.length===3&&p.lobes.every(l=>l.y-l.sy<=l.ground)));
+assert.ok(cleared.every(p=>Math.abs(p.z-24)>=p.radius+3&&Math.hypot(p.x-24,p.z-36)>=p.radius+3));
+assert.equal(planSlopeWoodland(ext,()=>1,()=>10,{volumes}).length,0);
+assert.equal(planSlopeWoodland(ext,()=>0,flat,{volumes}).length,0);
+assert.equal(planSlopeWoodland(ext,()=>1,flat,{}).length,0);
+assert.equal(planSlopeWoodland(ext,()=>1,()=>NaN,{volumes}).length,0);
+assert.ok(slopeWoodlandWeight(58,74,44)>.85&&slopeWoodlandWeight(104,112,66)<.85);
+assert.equal(slopeWoodlandWeight(58,74,44,0),0);
+console.log('CIVITA-LOWER-SLOPE-PROXY-OK',{base:base.length,cleared:cleared.length});
+
+// A 2.7m-wide source-confirmed ledge admits 1.2m radii but not 1.8m or 2.8m.
+const diagnostics={},narrow=planSlopeWoodland(ext,(x,z)=>Math.abs(z-30)<=1.35?1:0,flat,{volumes},180,diagnostics);
+assert.ok(narrow.length>0&&narrow.every(p=>p.radius===1.2));
+assert.equal(diagnostics.accepted,narrow.length);assert.equal(diagnostics.byRadius[1.2],narrow.length);assert.ok(diagnostics.sourceRejected>0);
+assert.ok(narrow.every((p,i)=>narrow.slice(i+1).every(q=>Math.hypot(p.x-q.x,p.z-q.z)>=p.radius+q.radius+.1)));
+assert.equal(planSlopeWoodland(ext,()=>1,flat,{volumes},0).length,0);
+console.log('CIVITA-ADAPTIVE-SLOPE-OK',{narrow:narrow.length,diagnostics});
+
+// Real slopes are not horizontal; the mesh must follow each vertex's ground.
+const sloped=(x,z)=>.9*x+.3*z, highVolumes=volumes.map(v=>({...v,base_y:100}));
+const tilted=planSlopeWoodland(ext,()=>1,sloped,{volumes:highVolumes});
+assert.ok(tilted.length>0);assert.equal(planSlopeWoodland(ext,()=>1,x=>2*x,{volumes:highVolumes}).length,0);
+const l=tilted[0].lobes[0],v=slopeLobeVertex(l,[.3,-.8,.2],sloped,()=>1,tilted[0].maxY);
+assert.ok(v&&Math.abs(v[1]-sloped(v[0],v[2])-(l.y-l.ground-.8*l.sy))<1e-8);
+assert.equal(slopeLobeVertex(l,[0,0,0],sloped,()=>0),null);
+console.log('CIVITA-TERRAIN-FOLLOWING-SLOPE-OK',{tilted:tilted.length});

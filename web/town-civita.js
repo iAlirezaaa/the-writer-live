@@ -12,7 +12,7 @@ import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-f
 import {bridgeEdges} from './civita-details.js?v=mayor222-woody-structure';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
-import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor224-outer-woodland';
+import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor226-slope';
 import {buildCivitaBuildings} from './civita-buildings.js?v=mayor206-roof-palette';
 import {buildCivitaDetails} from './civita-details.js?v=mayor222-woody-structure';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor197-approach';
