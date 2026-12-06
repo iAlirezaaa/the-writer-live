@@ -226,3 +226,16 @@ await import('./civita_gardens_probe.mjs');
  }
  console.log('CIVITA-WOODLAND-ADAPTIVE-FOOTPRINT-OK',narrow.length);
 }
+
+// MAYOR-216: shifted narrow woodland band missed by the original 7m lattice.
+{
+ const {woodlandUnderstoryPlan}=await import('../web/civita-measured-terrain.js');
+ const grid={extent:[-350,-50,-250,50]},flat=()=>-30;
+ const mask=(x,z)=>Math.abs(z-3.5)<2?1:0;
+ const p=woodlandUnderstoryPlan(grid,mask,flat);
+ assert.ok(p.length>0&&p.every(a=>a.radius===1.5&&a.z===3.5));
+ assert.deepEqual(p,woodlandUnderstoryPlan(grid,mask,flat));
+ assert.equal(woodlandUnderstoryPlan(grid,mask,flat,{paths:[{points:[[-350,3.5],[-250,3.5]]}]}).length,0);
+ for(let i=0;i<p.length;i++)for(let j=i+1;j<p.length;j++)assert.ok(Math.hypot(p[i].x-p[j].x,p[i].z-p[j].z)>=p[i].radius+p[j].radius+.1-1e-9);
+ console.log('CIVITA-WOODLAND-INTERLEAVED-COVERAGE-OK',p.length);
+}
