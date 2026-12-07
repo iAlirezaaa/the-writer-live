@@ -608,3 +608,6 @@ await import('./civita_spatial_instances_probe.mjs');
  console.log('CIVITA-NEAR-CROWN-DETAIL-OK',{near,far,baseTriangles:bp.count/3,nearTriangles:fp.count/3});
  base.dispose();fine.dispose();
 }
+
+// Independent source-envelope regressions run in the existing data job.
+await import('./civita_tree_clearance_probe.mjs');
