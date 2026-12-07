@@ -223,9 +223,9 @@ async function sourceCensus(){
       q=await state();
       }
      }
-     if(name==='mobile' && label==='cellar'){
-      assert.ok(Math.abs(q.camera[1]-q.target[1])<.25,'Portrait cellar camera must not aim predominantly at the ceiling');
-      assert.ok(distance(q.camera,q.target)>1.7&&distance(q.camera,q.target)<2.1,'Portrait cellar camera frames through the existing arch');
+     if(label==='cellar'){
+      assert.ok(Math.abs(q.camera[1]-q.target[1])<.25,'Cellar camera must not aim predominantly at the ceiling');
+      assert.ok(distance(q.camera,q.target)>1.7&&distance(q.camera,q.target)<2.1,'Cellar camera frames through the existing arch');
      }
      if(name==='mobile' && label==='piazza') assert.ok(distance(q.target,[10.44,3.4,-7.575])<.1,'Portrait piazza must target the combined church frontage');
      if(label==='gate'){

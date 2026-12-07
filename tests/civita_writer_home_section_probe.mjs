@@ -778,3 +778,25 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  for(const mesh of woody.children){assert.equal(mesh.name,'writer-vine-branch');assert.ok(mesh.geometry.attributes.position.count>0&&mesh.geometry.attributes.position.array.every(Number.isFinite));}
  console.log('CIVITA-WRITER-WOODY-VINE-OK',woody.children.length);
 }
+
+ // MAYOR-250: both aspect classes see the central barrel through the existing arch.
+{
+ const {cellarViewPose}=await import('../web/civita-cellar-view.js');
+ const barrels=section.group.children.filter(o=>o.name==='cantina-barrel');
+ assert.equal(barrels.length,3);
+ const central=barrels.reduce((a,b)=>Math.abs(a.position.x+1.5)<Math.abs(b.position.x+1.5)?a:b);
+ parent.updateMatrixWorld(true);
+ const center=central.getWorldPosition(new THREE.Vector3());
+ const arch=section.group.getObjectByName('cantina-arch');
+ for(const aspect of [.46,1,1.6,2.4]){
+  const p=cellarViewPose(aspect),camera=new THREE.PerspectiveCamera(p.fov,aspect,.05,200);
+  camera.position.fromArray(p.pos);camera.lookAt(new THREE.Vector3(...p.target));camera.updateMatrixWorld(true);
+  const projected=center.clone().project(camera);
+  assert.ok(Math.abs(projected.x)<1&&Math.abs(projected.y)<1&&Math.abs(projected.z)<1,'central barrel in camera frustum');
+  const direction=center.clone().sub(camera.position),ray=new THREE.Raycaster(camera.position,direction.clone().normalize(),0,direction.length());
+  assert.equal(ray.intersectObject(arch,true).length,0,'arch does not hide the central barrel');
+  assert.ok(Math.abs(p.pos[1]-p.target[1])<.25);
+ }
+ for(const aspect of [0,-1,NaN,Infinity])assert.throws(()=>cellarViewPose(aspect),RangeError);
+ console.log('CIVITA-CELLAR-FRAMING-OK');
+}
