@@ -846,7 +846,7 @@ export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages
  const columns=buildBridge(THREE,layer,data,heightAt);
  const landmarks={sanDonato:buildSanDonato(THREE,layer,data,surfaceHeightAt),bellTower:buildBellTower(THREE,layer,data),gate:buildGate(THREE,layer,data,heightAt,passages[0]||null,wallMap)};
  const street=buildStreetLife(THREE,layer,data,surfaceHeightAt,doors,planterClear);
- layer.userData={source:data.source.attribution,measuredWalls:true,landmarksInterpretive:true,physicalCollider:false};
+ layer.userData={...layer.userData,source:data.source.attribution,measuredWalls:true,landmarksInterpretive:true,physicalCollider:false};
  parent.add(layer);
  return {layer,street,counts:{trees,columns,lamps:street.lamps,planters:street.planters,plantersOmitted:street.plantersOmitted,...landmarks}};
 }
