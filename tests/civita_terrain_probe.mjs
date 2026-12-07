@@ -301,3 +301,19 @@ await import('./civita_gardens_probe.mjs');
  root.remove(existing);assert.equal(root.children.length,1);
  console.log('CIVITA-OPTIONAL-LAYER-RETENTION-OK');
  }
+
+// MAYOR-244: shared buffers/materials may belong to another live district.
+{
+ const scene=new THREE.Group(),root=new THREE.Group(),other=new THREE.Group();scene.add(root,other);
+ const geometry=new THREE.BoxGeometry(1,1,1),material=new THREE.MeshBasicMaterial();
+ other.add(new THREE.Mesh(geometry,material));
+ let gd=0,md=0,owned=0;
+ geometry.addEventListener('dispose',()=>gd++);material.addEventListener('dispose',()=>md++);
+ assert.throws(()=>stageSurveyLayer(THREE,root,staging=>{
+  const layer=new THREE.Group();staging.add(layer);layer.add(new THREE.Mesh(geometry,material));
+  const unique=new THREE.BoxGeometry(2,2,2);unique.addEventListener('dispose',()=>owned++);
+  layer.add(new THREE.Mesh(unique,material));throw Error('shared-resource failure');
+ }),/shared-resource failure/);
+ assert.equal(gd,0);assert.equal(md,0);assert.equal(owned,1);assert.equal(other.children[0].geometry,geometry);assert.equal(root.children.length,0);
+ console.log('CIVITA-OPTIONAL-LAYER-SHARED-RESOURCE-OK');
+}
