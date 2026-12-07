@@ -727,7 +727,9 @@ function instanced(THREE,geometry,material,items,name){
  const tint=new THREE.Color();
  items.forEach((it,i)=>{e.set(0,it.yaw,0);q.setFromEuler(e);p.set(it.x,it.y,it.z);m.compose(p,q,it.scale?new THREE.Vector3(...it.scale):one);mesh.setMatrixAt(i,m);if(it.color!=null)mesh.setColorAt(i,tint.setHex(it.color));});
  if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
- mesh.count=items.length;mesh.instanceMatrix.needsUpdate=true;mesh.name=name;mesh.castShadow=false;mesh.receiveShadow=true;mesh.frustumCulled=false;
+ mesh.count=items.length;mesh.instanceMatrix.needsUpdate=true;mesh.name=name;mesh.castShadow=false;mesh.receiveShadow=true;
+ // Conservative bounds for static facade and roof-detail instances; no distance cutoff.
+ if(items.length){mesh.computeBoundingBox();mesh.computeBoundingSphere();mesh.frustumCulled=true;}else mesh.frustumCulled=false;
  return mesh;
 }
 

@@ -201,7 +201,7 @@ async function sourceCensus(){
        cdp=await context.newCDPSession(page);
        const shot=await Promise.race([
         cdp.send('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false}),
-        new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('CDP full-page capture timed out')),['gate','palazzo'].includes(label)?75000:35000);})
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('CDP full-page capture timed out')),['gate','palazzo','cellar','building','groundfloor','overview'].includes(label)?75000:35000);})
        ]);
        const png=Buffer.from(shot.data,'base64');
        assert.ok(png.length>10000&&png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),'CDP produced a nontrivial PNG');

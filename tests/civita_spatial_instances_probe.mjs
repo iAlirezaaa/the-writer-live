@@ -43,6 +43,15 @@ for(const cell of divided.children){
  }
 }
 assert.equal(covered.size,places.length);
+const adaptive=partitionStaticInstances(THREE,original,{nearBounds:[-100,-100,100,100],nearCellSize:64});
+adaptive.updateMatrixWorld(true);
+const adaptiveIndices=[];
+for(const cell of adaptive.children){
+ assert.equal(cell.userData.cellSize,cell.userData.cellBand==='near'?64:200);
+ for(let j=0;j<cell.count;j++){const i=cell.userData.sourceIndices[j];adaptiveIndices.push(i);original.getMatrixAt(i,matrix);cell.getMatrixAt(j,other);assert.deepEqual(other.elements,matrix.elements);const p=places[i];assert.equal(cell.userData.cellBand,p[0]>=-100&&p[0]<100&&p[2]>=-100&&p[2]<100?'near':'outer');original.getColorAt(i,colour);const c=colour.toArray();cell.getColorAt(j,colour);assert.deepEqual(colour.toArray(),c);}
+}
+assert.deepEqual(adaptiveIndices.sort((a,b)=>a-b),places.map((_,i)=>i));
+assert.throws(()=>partitionStaticInstances(THREE,original,{nearBounds:[0,0,0,1]}),/Invalid near-cell/);
 
 const file=n=>new URL('../web/data/'+n,import.meta.url),data=JSON.parse(readFileSync(file('civita-dbt.json')));
 const grid=g=>{const b=readFileSync(file(g.file));return decodeDem(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),g,data.dem.encoding);};
@@ -58,7 +67,7 @@ assert.equal(sourceTreeCount,7155);assert.equal(data.trees_measured.length,629);
 const treeCount=sourceTreeCount-excluded.length,cells=[];
 assert.equal(built.counts.trees,treeCount);
 for(const name of names){
- const group=built.layer.getObjectByName(name),indices=new Set();assert.ok(group?.userData.spatialCells);
+ const group=built.layer.getObjectByName(name),indices=new Set();assert.ok(group?.userData.spatialCells);assert.deepEqual(group.userData.nearBounds,[-160,-140,210,110]);assert.equal(group.userData.nearCellSize,64);
  for(const cell of group.children){
   assert.equal(cell.frustumCulled,true);assert.ok(cell.boundingSphere.radius>0);
   for(const index of cell.userData.sourceIndices){assert.ok(!indices.has(index));indices.add(index);}

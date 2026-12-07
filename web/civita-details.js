@@ -1,5 +1,5 @@
 import {gateOgivalHeight} from './civita-buildings.js?v=mayor187-ogival';
-import {partitionStaticInstances} from './civita-spatial-instances.js?v=mayor141';
+import {partitionStaticInstances} from './civita-spatial-instances.js?v=mayor240';
 /* MAYOR-082 — what makes Civita more than boxes on a hill.
  * MEASURED (Regione Lazio DBGT): retaining and boundary walls, single trees, wood outlines, bridge deck edges and levels.
  * PUBLISHED: bridge spans and piers (ENEA study, doi:10.1007/s13349-022-00628-7).
@@ -213,7 +213,8 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
  // The former world-wide batches forced 1.29M tree triangles through every
  // camera, even when most of the forest was behind it or beyond the frustum.
  for(const mesh of [trunk,crown,side]){
-  layer.add(partitionStaticInstances(THREE,mesh));
+  // Finer cells near the inhabited plateau; preserve outer 200m grid and every source transform.
+  layer.add(partitionStaticInstances(THREE,mesh,{nearBounds:[-160,-140,210,110],nearCellSize:64}));
   mesh.dispose(); // Release only the unused instance buffers, not shared assets.
  }
  buildSurveyedTreeBranches(THREE,layer,branchSegments);
