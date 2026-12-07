@@ -18,3 +18,5 @@ assert.ok(base.every(p=>p.lobes.length===3&&p.lobes.every(l=>l.ground===10&&l.y-
 assert.deepEqual(base,planOuterWoodland(ext,inner,()=>1,flat));
 assert.equal(planOuterWoodland(ext,inner,()=>1,flat,{},3).length,3);
 console.log('CIVITA-OUTER-WOODLAND-PROXY-OK',{base:base.length,clear:clear.length});
+
+await import('./civita_outer_woodland_contact_probe.mjs');

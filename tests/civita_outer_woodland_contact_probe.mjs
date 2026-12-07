@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {outerLobeVertex,buildOuterPatchVertices} from '../web/civita-outer-woodland-contact.mjs';
+const l={x:20,z:30,ground:10,y:10.62,yaw:Math.PI/2,sx:3.6,sy:1.8,sz:3.2};
+const h=(x,z)=>10+.15*(x-20)+.2*(z-30),w=()=>1;
+const v=outerLobeVertex(l,[1,0,0],h,w);
+assert.ok(Math.abs(v[0]-20)<1e-9&&Math.abs(v[2]-26.4)<1e-9);
+assert.ok(Math.abs(v[1]-h(v[0],v[2])-.62)<1e-9);
+const root=outerLobeVertex(l,[0,-1,0],h,w);
+assert.ok(root[1]<h(root[0],root[2]));
+assert.equal(outerLobeVertex(l,[1,0,0],()=>NaN,w),null);
+assert.equal(outerLobeVertex(l,[1,0,0],h,()=>.8),null);
+const patch={lobes:[l,l,l]},pts=[0,-1,0,1,0,0,0,1,0];
+assert.equal(buildOuterPatchVertices(patch,pts,h,w).length,27);
+assert.equal(buildOuterPatchVertices(patch,pts,h,(x,z)=>z<28?0:1),null);
+console.log('CIVITA-OUTER-CONTACT-OK');
