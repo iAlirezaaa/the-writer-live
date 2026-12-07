@@ -425,7 +425,7 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  const colors=g.attributes.color;assert.equal(colors.count,p.count);assert.ok(colors.array.every(v=>Number.isFinite(v)&&v>=.5&&v<=1));
  assert.ok(Math.max(...colors.array)-Math.min(...colors.array)>.15,'foliage has internal colour variation');
  for(const name of ['civita-tree-crowns','civita-tree-side-crowns'])for(const m of d.layer.getObjectByName(name).children)assert.equal(m.material.vertexColors,true);
- for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){const group=d.layer.getObjectByName(name);assert.equal(group.userData.instanceCount,d.counts.trees);assert.equal(group.children.reduce((s,m)=>s+m.count,0),d.counts.trees);for(const m of group.children){assert.equal(m.geometry.attributes.position.count,p.count);assert.equal(m.material.flatShading,false);assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));}}
+ for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){const group=d.layer.getObjectByName(name);assert.equal(group.userData.instanceCount,d.counts.trees);assert.equal(group.children.reduce((s,m)=>s+m.count,0),d.counts.trees);for(const m of group.children){assert.equal(m.geometry.attributes.position.count,p.count*(m.userData.cellBand==='near'?4:1));assert.equal(m.material.flatShading,false);assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));}}
  // MAYOR-235: weld positions for a closed single-shell topology check.
  const points=new Map(),edges=new Map(),adj=new Map();
  const id=i=>{const v=new THREE.Vector3().fromBufferAttribute(p,i),k=v.toArray().map(x=>Math.round(x*100000)).join(',');if(!points.has(k))points.set(k,points.size);return points.get(k);};
@@ -575,4 +575,36 @@ await import('./civita_spatial_instances_probe.mjs');
  assert.ok(canopy.s.vertexShader.includes('vCityFinish=position'));
  assert.notEqual(roof.m.customProgramCacheKey(),canopy.m.customProgramCacheKey());
  assert.throws(()=>finishCitySurface({},'unknown'),RangeError);
+}
+
+// MAYOR-249: real Three.js geometry, preserved source transforms/counts and bounded close crowns.
+{
+ const {crownEdgePoint,refineCrownGeometry}=await import('../web/civita-crown-relief.js');
+ const {treeCanopyGeometry}=await import('../web/civita-details.js');
+ const base=treeCanopyGeometry(THREE),fine=refineCrownGeometry(THREE,base);
+ const bp=base.attributes.position,fp=fine.attributes.position;
+ assert.equal(fp.count,bp.count*4);
+ assert.deepEqual(crownEdgePoint([.8,0,0],[0,.8,0]),crownEdgePoint([0,.8,0],[.8,0,0]));
+ const key=(a,i)=>[a.getX(i),a.getY(i),a.getZ(i)].map(x=>x.toFixed(6)).join(',');
+ const old=new Set(Array.from({length:bp.count},(_,i)=>key(bp,i)));
+ const points=new Set(),edges=new Map();
+ for(let i=0;i<fp.count;i+=3){
+  const ids=[0,1,2].map(j=>key(fp,i+j));assert.equal(new Set(ids).size,3);
+  for(let j=0;j<3;j++){points.add(ids[j]);const k=[ids[j],ids[(j+1)%3]].sort().join('|');edges.set(k,(edges.get(k)||0)+1);}
+ }
+ assert.ok([...old].every(k=>points.has(k)),'retain original crown vertices');
+ assert.ok([...edges.values()].every(n=>n===2),'subdivision is closed at shared edges');
+ for(let i=0;i<fp.count;i++){const v=new THREE.Vector3().fromBufferAttribute(fp,i);assert.ok(v.length()<=1.001);assert.ok(Number.isFinite(v.length()));}
+ let near=0,far=0;
+ for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){
+  const g=d.layer.getObjectByName(name);
+  assert.equal(g.userData.instanceCount,d.counts.trees);
+  assert.equal(g.children.reduce((s,m)=>s+m.count,0),d.counts.trees);
+  let local=0;
+  for(const cell of g.children){if(cell.userData.cellBand==='near'){assert.equal(cell.geometry.attributes.position.count,fp.count);assert.ok(cell.geometry.userData.nearCrownRelief);local+=cell.count;near+=cell.count;}else{assert.equal(cell.geometry.attributes.position.count,bp.count);far+=cell.count;}}
+  assert.equal(local,g.userData.nearDetailedInstances);
+ }
+ assert.ok(near>0&&far>0,'real near and far crown batches');
+ console.log('CIVITA-NEAR-CROWN-DETAIL-OK',{near,far,baseTriangles:bp.count/3,nearTriangles:fp.count/3});
+ base.dispose();fine.dispose();
 }
