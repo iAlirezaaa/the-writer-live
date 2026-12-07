@@ -660,3 +660,44 @@ await import('./civita_tree_clearance_probe.mjs');
   console.log('CIVITA-SCARP-CONTROLS-OK',JSON.stringify({controls:plan.controls.length,selected:plan.selected.length,addedTriangles:2*plan.selected.length,rejected:plan.rejected}));
   base.dispose();next.dispose();mesh.material.dispose();
  }
+
+
+// MAYOR-258: actual source and actual Three.js mesh; segment midpoints are derived, not independent survey points.
+{
+ const {createScarpPlan,scarpHeightAt}=await import('../web/civita-scarp-refinement.mjs');
+ const {deriveScarpSegmentControls,createSegmentScarpPlan}=await import('../web/civita-scarp-segments.mjs');
+ const {terrainGeometry}=await import('../web/civita-measured-terrain.js');
+ const inner=decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),outer=decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding);
+ assert.equal(createSegmentScarpPlan(inner,data,null,createScarpPlan),null);
+ const original=createScarpPlan(inner,data,walks),plan=createSegmentScarpPlan(inner,data,walks,createScarpPlan);
+ const derived=deriveScarpSegmentControls(inner,data);
+ assert.ok(plan.sourceBreaklines.selectedDerived>0,'additional source-derived controls');
+ assert.equal(plan.sourceBreaklines.selectedMeasured,original.selected.length);
+ assert.equal(new Set(plan.selected.map(q=>q.key)).size,plan.selected.length);
+ for(const q of original.selected)assert.deepEqual(plan.lookup.get(q.key).p,q.p,'preserve every previously selected measured control');
+ for(const q of derived){
+  const a=data.scarps[q.line][q.segment],b=data.scarps[q.line][q.segment+1];
+  assert.ok(q.t>0&&q.t<1&&q.spanM>0);
+  for(let i=0;i<3;i++)assert.ok(Math.abs(q.p[i]-(a[i]+(b[i]-a[i])*q.t))<1e-8,'derived sample lies on existing survey segment');
+ }
+ const base=terrainGeometry(THREE,inner,null,original),next=terrainGeometry(THREE,inner,null,plan);
+ assert.equal(next.attributes.position.count-base.attributes.position.count,plan.sourceBreaklines.selectedDerived);
+ assert.equal(next.index.count-base.index.count,6*plan.sourceBreaklines.selectedDerived);
+ const origGrid=inner.cols*inner.rows*3;
+ for(let i=0;i<origGrid;i++)assert.equal(next.attributes.position.array[i],base.attributes.position.array[i],'original terrain grid unchanged');
+ const sample=createTerrainSurfaceSampler(inner,outer,plan),mesh=new THREE.Mesh(next,new THREE.MeshBasicMaterial({side:THREE.DoubleSide})),ray=new THREE.Raycaster();mesh.updateMatrixWorld(true);
+ for(const q of plan.selected){
+  const [x,z,y]=q.p;
+  assert.ok(Math.abs(scarpHeightAt(plan,inner,x,z)-y)<1e-7);
+  assert.ok(Math.abs(sample(x,z)-y)<1e-5);
+  ray.set(new THREE.Vector3(x,y+50,z),new THREE.Vector3(0,-1,0));
+  const hit=ray.intersectObject(mesh)[0];assert.ok(hit&&Math.abs(hit.point.y-y)<.002,'actual triangle matches control');
+ }
+ for(const q of original.controls){
+  assert.equal(scarpHeightAt(original,inner,q.x,q.z),scarpHeightAt(plan,inner,q.x,q.z),'unchanged measured-cell result');
+ }
+ for(const route of walks.routes)for(const p of route.points)assert.equal(scarpHeightAt(plan,inner,p[0],p[1]),null,'route outside all refined triangles');
+ for(const p of data.trees_measured)assert.equal(scarpHeightAt(plan,inner,p[0],p[1]),null,'measured roots untouched');
+ console.log('CIVITA-SCARP-SEGMENTS-OK',JSON.stringify(plan.sourceBreaklines));
+ base.dispose();next.dispose();mesh.material.dispose();
+}

@@ -1,4 +1,5 @@
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor257';
+import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor258';
 import {attachSlopeWoodland} from './civita-slope-woodland.mjs?v=mayor229';
 import {attachOuterWoodland} from './civita-outer-woodland.mjs?v=mayor247-outer-contact';
 /* MAYOR-082 — terrain from the Regione Lazio DBGT 2014 survey (CC BY 4.0).
@@ -410,12 +411,12 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  const inner=decodeDem(innerBuf,data.dem.inner,data.dem.encoding);
  const outer=decodeDem(outerBuf,data.dem.outer,data.dem.encoding);
  const heightAt=createHeightSampler(inner,outer);
- const scarpPlan=createScarpPlan(inner,data,await walksReady);
+ const scarpPlan=createSegmentScarpPlan(inner,data,await walksReady,createScarpPlan);
  const surfaceHeightAt=createTerrainSurfaceSampler(inner,outer,scarpPlan);
  const loader=new THREE.TextureLoader();
  const layer=new THREE.Group();layer.name='civita-measured-terrain';
  layer.userData={source:CIVITA_DBT_ATTRIBUTION,measured:true,scale:'1:5000',surveyYear:2014,slopeWoodlandStatus:'pending',understoryStatus:'pending',outerWoodlandStatus:'pending'};
- layer.userData.scarpControlRefinement={candidate:true,controls:scarpPlan?.controls.length||0,selected:scarpPlan?.selected.length||0};
+ layer.userData.scarpControlRefinement={candidate:true,controls:scarpPlan?.controls.length||0,selected:scarpPlan?.selected.length||0,...scarpPlan?.sourceBreaklines};
  const hole=terrainInnerHole(inner);
  for(const [grid,cut,name] of [[outer,hole,'outer'],[inner,null,'inner']]){
   const material=terrainMaterial(THREE,streetY);
