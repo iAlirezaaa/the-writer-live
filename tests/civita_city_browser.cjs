@@ -188,40 +188,37 @@ async function sourceCensus(){
      const layout=await viewportState();
      session.captureAttempt={label,state:q,layout};await persist();
      let file=name+'-'+label+'.png',captureMethod='page-screenshot',fullPageScreenshotError=null;
-     try{await page.screenshot({path:path.join(dir,file),timeout:['cellar','building','overview','groundfloor'].includes(label)?90000:60000,animations:'disabled',caret:'hide'});}
-     catch(e){
-      if(!/Timeout/i.test(String(e)))throw e;
-      fullPageScreenshotError=String(e);
-      // A Playwright compositor timeout need not mean WebGL failed. Retry
-      // the *whole page* via Chromium's independent CDP surface capture,
-      // on a newly rendered frame, before accepting canvas-only diagnostics.
-      let cdp, timer, recovered=false;
-      try{
-       await page.evaluate(()=>window.__civitaQAControl.pause());
-       cdp=await context.newCDPSession(page);
-       const shot=await Promise.race([
-        cdp.send('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false}),
-        new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('CDP full-page capture timed out')),['gate','palazzo','cellar','building','groundfloor','overview'].includes(label)?75000:35000);})
-       ]);
-       const png=Buffer.from(shot.data,'base64');
-       assert.ok(png.length>10000&&png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),'CDP produced a nontrivial PNG');
-       assert.equal(png.readUInt32BE(16),viewport.width);assert.equal(png.readUInt32BE(20),viewport.height);
-       await fs.writeFile(path.join(dir,file),png);
-       q=await state();captureMethod='cdp-page-screenshot';recovered=true;
-       console.log('CIVITA-CAPTURE-CDP-RECOVERED',JSON.stringify({name,label,firstError:fullPageScreenshotError}));
-      }catch(retryError){fullPageScreenshotError+=' | CDP retry: '+String(retryError);}
-      finally{clearTimeout(timer);if(cdp)await cdp.detach().catch(()=>{});}
-      if(!recovered){
+     const {captureWithFallback}=require('./civita_capture_order.cjs');
+     const validatePNG=png=>{
+      assert.ok(png.length>10000&&png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),'Full UI capture produced a nontrivial PNG');
+      assert.equal(png.readUInt32BE(16),viewport.width);assert.equal(png.readUInt32BE(20),viewport.height);return png;
+     };
+     const preferred=name==='desktop'&&shard==='west'?'cdp-page-screenshot':'page-screenshot';
+     const shot=await captureWithFallback(preferred,{
+      'page-screenshot':async()=>validatePNG(await page.screenshot({timeout:['cellar','building','overview','groundfloor'].includes(label)?90000:60000,animations:'disabled',caret:'hide'})),
+      'cdp-page-screenshot':async()=>{
+       let cdp,timer;
+       try{
+        cdp=await context.newCDPSession(page);
+        const image=await Promise.race([
+         cdp.send('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false}),
+         new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('CDP full-page capture timed out')),75000);})
+        ]);
+        return validatePNG(Buffer.from(image.data,'base64'));
+       }finally{clearTimeout(timer);if(cdp)await cdp.detach().catch(()=>{});}
+      }
+     },()=>page.evaluate(()=>window.__civitaQAControl.pause()));
+     fullPageScreenshotError=shot.failures.length?shot.failures.map(f=>f.method+': '+f.error).join(' | '):null;
+     if(shot.method){
+      captureMethod=shot.method;await fs.writeFile(path.join(dir,file),shot.png);q=await state();
+      if(shot.failures.length)console.log('CIVITA-CAPTURE-FULL-UI-RECOVERED',JSON.stringify({name,label,captureMethod,failures:shot.failures}));
+     }else{
       captureMethod='canvas-fallback';file=name+'-'+label+'-canvas.png';
       const failure={name,view:label,phase:'full-page-screenshot',error:fullPageScreenshotError};
       report.failures.push(failure);session.captureFailures.push(failure);await persist();
-      // Re-render and read in the SAME task: this exports the actual WebGL pixels
-      // even when preserveDrawingBuffer is false. It does not include the page UI.
       const url=await page.evaluate(()=>{window.__civitaQAControl.pause();return document.querySelector('#stage canvas').toDataURL('image/png');});
-      assert.match(url,/^data:image\/png;base64,/,'Real canvas PNG export');
-      await fs.writeFile(path.join(dir,file),Buffer.from(url.slice(url.indexOf(',')+1),'base64'));
-      q=await state();
-      }
+      assert.ok(url.startsWith('data:image/png;base64,'),'Real canvas PNG export');
+      await fs.writeFile(path.join(dir,file),Buffer.from(url.slice(url.indexOf(',')+1),'base64'));q=await state();
      }
      if(label==='cellar'){
       assert.ok(Math.abs(q.camera[1]-q.target[1])<.25,'Cellar camera must not aim predominantly at the ceiling');
