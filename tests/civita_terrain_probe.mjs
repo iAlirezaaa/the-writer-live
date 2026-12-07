@@ -2,7 +2,7 @@
  * Offline fixture; actual AWS DEM raster is separately checked in Pages CI.
  */
 import assert from 'node:assert/strict';
-import {buildSurveyMassingFallback,stageSurveyBuildings} from '../web/town-civita.js';
+import {buildSurveyMassingFallback,stageSurveyBuildings,stageSurveyLayer} from '../web/town-civita.js';
 import {drapeWoodlandWeight,terrainMaterial,cliffSectorStudy} from '../web/civita-measured-terrain.js';
 import {readFileSync} from 'node:fs';
 import {sampleCivitaTerrain,applyCivitaTerrainToMap,CIVITA_TERRAIN_ATTRIBUTION} from '../web/civita-terrain.js';
@@ -278,3 +278,26 @@ await import('./civita_gardens_probe.mjs');
  assert.ok(f.lastIndexOf('#ifdef USE_MAP',i)>f.lastIndexOf('#endif',i),'missing source map cannot classify unknown ground');
  material.dispose(); console.log('CIVITA-UNCLASSIFIED-COURT-SURFACE-ASSEMBLY-OK (not GLSL compile)');
 }
+
+ // MAYOR-243: optional layer replacements are transactional; a failed wall/tree,
+ // furnishing, garden or public-realm build cannot erase the last visible layer.
+ {
+ const root=new THREE.Group(),existing=new THREE.Group(),shared=new THREE.MeshBasicMaterial();
+ root.add(existing);existing.add(new THREE.Mesh(new THREE.BoxGeometry(1,1,1),shared));
+ const build=staging=>{const layer=new THREE.Group();staging.add(layer);layer.add(new THREE.Mesh(new THREE.BoxGeometry(1,1,1),shared));return {layer,counts:{trees:1}};};
+ for(const phase of ['throw','validate','prepare','empty']){
+  let freed=0,sharedDisposed=0;const onShared=()=>sharedDisposed++;shared.addEventListener('dispose',onShared);
+  assert.throws(()=>stageSurveyLayer(THREE,root,staging=>{
+   const next=build(staging);next.layer.children[0].geometry.addEventListener('dispose',()=>freed++);
+   if(phase==='throw')throw Error('injected failure');
+   if(phase==='empty')return null;
+   return next;
+  },()=>phase!=='validate',()=>{if(phase==='prepare')throw Error('prepare failed');}));
+  assert.equal(root.children.length,1);assert.equal(root.children[0],existing);assert.equal(freed,1);assert.equal(sharedDisposed,0);
+  shared.removeEventListener('dispose',onShared);
+ }
+ const next=stageSurveyLayer(THREE,root,build,n=>n.counts.trees>0);
+ assert.equal(root.children.length,2);assert.equal(existing.parent,root);assert.equal(next.layer.parent,root);
+ root.remove(existing);assert.equal(root.children.length,1);
+ console.log('CIVITA-OPTIONAL-LAYER-RETENTION-OK');
+ }
