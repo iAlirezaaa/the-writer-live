@@ -61,6 +61,25 @@ export function stageSurveyBuildings(THREE,parent,make,prepare=()=>{}){
  }
 }
 
+// MAYOR-243: build optional districts off-scene, without destroying the last usable layer.
+// Callers replace the previous layer only after this function returns.
+export function stageSurveyLayer(THREE,parent,make,validate=()=>true,prepare=()=>{}){
+ const staging=new THREE.Group();
+ try{
+   const next=make(staging);
+   if(!next?.layer||next.layer.parent!==staging||staging.children.length!==1||!next.layer.children.length||!next.counts||!validate(next))throw new Error('Incomplete optional survey layer');
+   prepare(next);
+   parent.add(next.layer);
+   return next;
+ }catch(error){
+   const geometries=new Set(),materials=new Set(),liveMaterials=new Set();
+   parent.traverse(o=>{for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)liveMaterials.add(m);});
+   staging.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.isInstancedMesh)o.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])if(m&&!liveMaterials.has(m))materials.add(m);});
+   for(const g of geometries)g.dispose();for(const m of materials)m.dispose();
+   staging.clear();throw error;
+ }
+}
+
 export function buildCivitaTown({THREE,scene,streetY=-3}){
  if(!THREE?.Group||!scene?.add||!Number.isFinite(streetY))throw new TypeError('Civita needs existing Three.js scene');
  const group=new THREE.Group();group.name='town';group.position.y=streetY;
@@ -155,40 +174,44 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    if(fallbackMassing){measuredLayer.remove(fallbackMassing);releaseGeometry(fallbackMassing);fallbackMassing.children[0]?.material.dispose();fallbackMassing=null;group.userData.cityBuild.fallbackMassingCount=0;}
    Object.assign(group.userData.cityBuild,{buildingStatus:'ready',realBuildingHeightsMeasured:true,measuredBuildingCount:buildingModel.counts.volumes,
      roofsAndOpeningsInterpretive:true,facadeRecesses:buildingModel.layer.userData.facadeRecesses});
-   if(detailModel){measuredLayer.remove(detailModel.layer);releaseGeometry(detailModel.layer);}
    try{
-     if(furnishing){measuredLayer.remove(furnishing.layer);releaseGeometry(furnishing.layer);}
+     const previous=furnishing;
      // OSM sits a few metres off the survey; named places and lanes are moved onto it before anything is placed by them.
      const [odx,odz]=walks?.osm_offset||[0,0],source=measuredWorld.data;
      const aligned={...source,places:source.places.map(p=>({...p,x:p.x+odx,z:p.z+odz})),paths:source.paths.map(p=>({...p,points:p.points.map(q=>[q[0]+odx,q[1]+odz,...q.slice(2)])}))};
-     furnishingWalks=walks?(writerHome?routeAroundWriterStair(walks,writerHome,source.volumes,WRITER_STAIR_ENVELOPE):{network:walks,modifiedRoutes:0,shiftedRoutes:0}):null;
-     furnishing=buildCivitaStreetFurnishing(THREE,measuredLayer,aligned,measuredWorld.heightAt,{doors:buildingModel.doors,windows:buildingModel.windows,passages:walks?.passages||[],walkNetwork:furnishingWalks?.network,surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt});
-     furnishing.setHomeCut?.(homeCut,writerHome);
+     const nextWalks=walks?(writerHome?routeAroundWriterStair(walks,writerHome,source.volumes,WRITER_STAIR_ENVELOPE):{network:walks,modifiedRoutes:0,shiftedRoutes:0}):null;
+     furnishing=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaStreetFurnishing(THREE,staging,aligned,measuredWorld.heightAt,{doors:buildingModel.doors,windows:buildingModel.windows,passages:walks?.passages||[],walkNetwork:nextWalks?.network,surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt}),n=>Array.isArray(n.obstacles)&&Array.isArray(n.seats),n=>n.setHomeCut?.(homeCut,writerHome));
+     furnishingWalks=nextWalks;
+     if(previous){measuredLayer.remove(previous.layer);releaseGeometry(previous.layer);}
      group.userData.cityBuild.furnishingCounts=furnishing.counts;
      group.userData.cityBuild.furnishingStatus='ready';
-   }catch(error){furnishing=null;group.userData.cityBuild.furnishingStatus='failed: '+String(error.message).slice(0,100);}
+   }catch(error){group.userData.cityBuild.furnishingStatus='failed: '+String(error.message).slice(0,100)+(furnishing?'; retained previous furnishings':'');}
    try{
      const clear=routeClearanceIndex(furnishingWalks?.network),reserved=furnishing?.obstacles||[];
      const planterClear=(x,z,r)=>clear(x,z,r+.55)&&reserved.every(o=>Math.hypot(x-o.x,z-o.z)>=r+o.r+.08);
-     detailModel=buildCivitaDetails(THREE,measuredLayer,measuredWorld.data,measuredWorld.heightAt,{doors:buildingModel.doors,passages:walks?.passages||[],wallMap:buildingModel.wallMap,surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt,planterClear});
+     const previous=detailModel;
+     detailModel=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaDetails(THREE,staging,measuredWorld.data,measuredWorld.heightAt,{doors:buildingModel.doors,passages:walks?.passages||[],wallMap:buildingModel.wallMap,surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt,planterClear}),n=>n.counts.trees>0);
+     if(previous){measuredLayer.remove(previous.layer);releaseGeometry(previous.layer);}
      bridgeLayer.visible=false;
      group.userData.cityBuild.detailCounts=detailModel.counts;
      group.userData.cityBuild.detailStatus='ready';
-   }catch(error){detailModel=null;group.userData.cityBuild.detailStatus='details failed: '+String(error.message).slice(0,100);}
+   }catch(error){group.userData.cityBuild.detailStatus='details failed: '+String(error.message).slice(0,100)+(detailModel?'; retained previous details':'');}
    try{
      const previous=publicRealm;
-     publicRealm=buildCivitaPublicRealm(THREE,measuredLayer,measuredWorld.data,walks,measuredWorld.surfaceHeightAt||measuredWorld.heightAt,{doors:buildingModel.doors,windows:buildingModel.windows});
+     publicRealm=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaPublicRealm(THREE,staging,measuredWorld.data,walks,measuredWorld.surfaceHeightAt||measuredWorld.heightAt,{doors:buildingModel.doors,windows:buildingModel.windows}),n=>n.counts.pavingCells>0);
      if(previous){measuredLayer.remove(previous.layer);previous.layer.traverse(o=>{o.geometry?.dispose?.();o.material?.map?.dispose?.();o.material?.dispose?.();});}
      group.userData.cityBuild.publicRealmCounts=publicRealm.counts;
      group.userData.cityBuild.publicRealmStatus='ready';
-   }catch(error){group.userData.cityBuild.publicRealmStatus='failed: '+String(error.message);}
+   }catch(error){group.userData.cityBuild.publicRealmStatus='failed: '+String(error.message)+(publicRealm?'; retained previous public realm':'');}
    try{
      const previous=gardens;
-     gardens=buildCivitaGardens(THREE,measuredLayer,gardenSource,measuredWorld.data,furnishingWalks?.network||walks,measuredWorld.surfaceHeightAt||measuredWorld.heightAt);
-     previous?.dispose();
+     if(gardenSource){
+       gardens=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaGardens(THREE,staging,gardenSource,measuredWorld.data,furnishingWalks?.network||walks,measuredWorld.surfaceHeightAt||measuredWorld.heightAt),n=>n.counts.gardenSources>0);
+       if(previous){previous.layer.removeFromParent();previous.dispose();}
+     }
      group.userData.cityBuild.gardenCounts=gardens?.counts??null;
-     group.userData.cityBuild.gardenStatus=gardens?'ready':'source unavailable';
-   }catch(error){group.userData.cityBuild.gardenStatus='failed: '+String(error.message);}
+     group.userData.cityBuild.gardenStatus=gardenSource&&gardens?'ready':gardens?'source unavailable; retained previous garden':'source unavailable';
+   }catch(error){group.userData.cityBuild.gardenStatus='failed: '+String(error.message)+(gardens?'; retained previous garden':'');}
    try{populate();group.userData.cityBuild.populationStatus=ambientPedestrians?'ready':'waiting';}catch(error){group.userData.cityBuild.populationStatus='failed: '+String(error.message);}
  };
  // Retry from a source-backed envelope or keep the last valid architecture.
