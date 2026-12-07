@@ -249,10 +249,18 @@ export function gardenHerbGeometry(THREE){
  for(let i=0;i<cone.index.count;i++){const j=cone.index.getX(i);pos.push(cp.getX(j),cp.getY(j),cp.getZ(j));norm.push(cn.getX(j),cn.getY(j),cn.getZ(j));}
  cone.dispose();
  const tri=(a,b,c)=>{const n=new THREE.Vector3().subVectors(new THREE.Vector3(...b),new THREE.Vector3(...a)).cross(new THREE.Vector3().subVectors(new THREE.Vector3(...c),new THREE.Vector3(...a))).normalize();pos.push(...a,...b,...c);for(let i=0;i<3;i++)norm.push(n.x,n.y,n.z);};
- for(let i=0;i<5;i++){
-  const a=i*Math.PI*2/5,ux=Math.cos(a),uz=Math.sin(a),vx=-uz,vz=ux;
+ // MAYOR-263: two tiers of folded foliage at the already admitted roots.
+ // Original low-herb envelope: .11m including the .035m side offset.
+ // Appearance only: no new positions, terrain, measured species or dimensions.
+ for(let i=0;i<12;i++){
+  const upper=i>=8,k=upper?i-8:i,angle=upper?(k+.5)*Math.PI/2:k*Math.PI/4;
+  const ux=Math.cos(angle),uz=Math.sin(angle),vx=-uz,vz=ux;
   const at=(r,y,w=0)=>[ux*r+vx*w,y,uz*r+vz*w];
-  const base=at(.006,-.24),left=at(.032,.02,.018),right=at(.032,.02,-.018),ridge=at(.029,.12),tip=at(.058,.23);
+  const base=at(.006,upper?-.12:-.30);
+  const left=at(upper?.029:.046,upper?.19:-.015,upper?.014:.025);
+  const right=at(upper?.029:.046,upper?.19:-.015,upper?-.014:-.025);
+  const ridge=at(upper?.031:.045,upper?.26:.07);
+  const tip=at(upper?.052:.073,upper?.40:.12+.055*(k%2));
   tri(base,left,ridge);tri(left,tip,ridge);tri(base,ridge,right);tri(right,ridge,tip);
  }
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(norm,3));g.computeBoundingSphere();return g;
@@ -312,6 +320,6 @@ export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
   c.setRGB(.10+it.tone*.08,.19+it.tone*.12,.045+it.tone*.04);
  });
  parent.add(layer);
- const counts={gardenSources:1,gardenAreaM2:plan.areaM2,groundcoverM2:0,groundcoverPolicy:'retain-source-terrain',lowPlants:plan.plants.length,infillPlants:plan.infill.length,infillCrownFootprintM2:plan.infill.reduce((sum,p)=>sum+Math.PI*p.r*p.r*.83,0),mediumHeightPlants:plan.plants.filter(p=>p.accent).length,flowerHeads:blooms.length,rootedTufts:plan.tufts.length,groundcoverBlades:blades.length,herbLeaves:blades.length*5,rejectedPlants:plan.rejectedPlants,crownLobes:6,groundcoverSpacingM:GROUND_COVER_SPACING};
+ const counts={gardenSources:1,gardenAreaM2:plan.areaM2,groundcoverM2:0,groundcoverPolicy:'retain-source-terrain',lowPlants:plan.plants.length,infillPlants:plan.infill.length,infillCrownFootprintM2:plan.infill.reduce((sum,p)=>sum+Math.PI*p.r*p.r*.83,0),mediumHeightPlants:plan.plants.filter(p=>p.accent).length,flowerHeads:blooms.length,rootedTufts:plan.tufts.length,groundcoverBlades:blades.length,herbLeaves:blades.length*12,rejectedPlants:plan.rejectedPlants,crownLobes:6,groundcoverSpacingM:GROUND_COVER_SPACING};
  return {layer,counts,plan,dispose(){parent.remove(layer);const geometries=new Set(),materials=new Set();layer.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)materials.add(m);});for(const g of geometries)g.dispose();for(const m of materials)m.dispose();}};
 }
