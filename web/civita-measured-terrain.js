@@ -1,3 +1,4 @@
+import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor257';
 import {attachSlopeWoodland} from './civita-slope-woodland.mjs?v=mayor229';
 import {attachOuterWoodland} from './civita-outer-woodland.mjs?v=mayor247-outer-contact';
 /* MAYOR-082 — terrain from the Regione Lazio DBGT 2014 survey (CC BY 4.0).
@@ -63,18 +64,20 @@ function meshCellHeight(g,x,z,hole){
  }
  return best===-Infinity?NaN:best;
 }
-export function createTerrainSurfaceSampler(inner,outer){
+export function createTerrainSurfaceSampler(inner,outer,scarpPlan=null){
  const hole=terrainInnerHole(inner);
  return (x,z)=>{
-  const a=meshCellHeight(inner,x,z,null),b=meshCellHeight(outer,x,z,hole)-.05;
+  const a=scarpHeightAt(scarpPlan,inner,x,z)??meshCellHeight(inner,x,z,null),b=meshCellHeight(outer,x,z,hole)-.05;
   return Number.isFinite(a)?(Number.isFinite(b)?Math.max(a,b):a):b;
  };
 }
 
 /* One indexed grid. `hole` drops quads lying wholly inside a rectangle, where the finer grid takes over. */
-export function terrainGeometry(THREE,g,hole=null){
+export function terrainGeometry(THREE,g,hole=null,scarpPlan=null){
  const {cols,rows,step,extent:[x0,z0,x1,z1],heights}=g;
- const position=new Float32Array(cols*rows*3),uv=new Float32Array(cols*rows*2);
+ const extra=scarpPlan?.selected||[],vertexCount=cols*rows+extra.length;
+ const position=new Float32Array(vertexCount*3),uv=new Float32Array(vertexCount*2);
+ const added=new Map();extra.forEach((q,i)=>{const k=cols*rows+i,[x,z,y]=q.p;position.set([x,y,z],k*3);uv.set([(x-x0)/(x1-x0),1-(z-z0)/(z1-z0)],k*2);added.set(q.key,k);});
  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
   const k=j*cols+i,x=x0+i*step,z=z0+j*step;
   position[k*3]=x;position[k*3+1]=heights[k];position[k*3+2]=z;
@@ -85,7 +88,8 @@ export function terrainGeometry(THREE,g,hole=null){
   const x=x0+i*step,z=z0+j*step;
   if(hole&&x>=hole[0]&&x+step<=hole[2]&&z>=hole[1]&&z+step<=hole[3])continue;
   const a=j*cols+i,b=a+1,c=a+cols,d=c+1;
-  index.push(a,c,b,b,c,d);
+  const split=(i,j,k,key)=>{const p=added.get(key);if(p===undefined)index.push(i,j,k);else index.push(i,j,p,j,k,p,k,i,p);};
+  split(a,c,b,2*a);split(b,c,d,2*a+1);
  }
  const geometry=new THREE.BufferGeometry();
  geometry.setAttribute('position',new THREE.BufferAttribute(position,3));
@@ -394,7 +398,7 @@ function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
  mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();mesh.receiveShadow=true;layer.add(mesh);
 }
 
-export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatus=()=>{}}={}){
+export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatus=()=>{},walksReady=null}={}){
  const response=await fetch(dataUrl('civita-dbt.json'),{cache:'default'});
  if(!response.ok)throw new Error('Survey HTTP '+response.status);
  const data=validateCivitaDbt(await response.json());
@@ -405,14 +409,17 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  }));
  const inner=decodeDem(innerBuf,data.dem.inner,data.dem.encoding);
  const outer=decodeDem(outerBuf,data.dem.outer,data.dem.encoding);
- const heightAt=createHeightSampler(inner,outer),surfaceHeightAt=createTerrainSurfaceSampler(inner,outer);
+ const heightAt=createHeightSampler(inner,outer);
+ const scarpPlan=createScarpPlan(inner,data,await walksReady);
+ const surfaceHeightAt=createTerrainSurfaceSampler(inner,outer,scarpPlan);
  const loader=new THREE.TextureLoader();
  const layer=new THREE.Group();layer.name='civita-measured-terrain';
  layer.userData={source:CIVITA_DBT_ATTRIBUTION,measured:true,scale:'1:5000',surveyYear:2014,slopeWoodlandStatus:'pending',understoryStatus:'pending',outerWoodlandStatus:'pending'};
+ layer.userData.scarpControlRefinement={candidate:true,controls:scarpPlan?.controls.length||0,selected:scarpPlan?.selected.length||0};
  const hole=terrainInnerHole(inner);
  for(const [grid,cut,name] of [[outer,hole,'outer'],[inner,null,'inner']]){
   const material=terrainMaterial(THREE,streetY);
-  const mesh=new THREE.Mesh(terrainGeometry(THREE,grid,cut),material);
+  const mesh=new THREE.Mesh(terrainGeometry(THREE,grid,cut,name==='inner'?scarpPlan:null),material);
   mesh.name='civita-terrain-'+name;mesh.receiveShadow=true;
   if(name==='outer')mesh.position.y=-.05;
   layer.add(mesh);
