@@ -1,3 +1,4 @@
+import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor261';
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor257';
 import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor258';
 import {attachSlopeWoodland} from './civita-slope-woodland.mjs?v=mayor229';
@@ -411,11 +412,12 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  const inner=decodeDem(innerBuf,data.dem.inner,data.dem.encoding);
  const outer=decodeDem(outerBuf,data.dem.outer,data.dem.encoding);
  const heightAt=createHeightSampler(inner,outer);
- const scarpPlan=createSegmentScarpPlan(inner,data,await walksReady,createScarpPlan);
+ const walkData=await walksReady;
+ const scarpPlan=createSegmentScarpPlan(inner,data,walkData,createScarpPlan);
  const surfaceHeightAt=createTerrainSurfaceSampler(inner,outer,scarpPlan);
  const loader=new THREE.TextureLoader();
  const layer=new THREE.Group();layer.name='civita-measured-terrain';
- layer.userData={source:CIVITA_DBT_ATTRIBUTION,measured:true,scale:'1:5000',surveyYear:2014,slopeWoodlandStatus:'pending',understoryStatus:'pending',outerWoodlandStatus:'pending'};
+ layer.userData={source:CIVITA_DBT_ATTRIBUTION,measured:true,scale:'1:5000',surveyYear:2014,woodlandCoverStatus:'pending',slopeWoodlandStatus:'pending',understoryStatus:'pending',outerWoodlandStatus:'pending'};
  layer.userData.scarpControlRefinement={candidate:true,controls:scarpPlan?.controls.length||0,selected:scarpPlan?.selected.length||0,...scarpPlan?.sourceBreaklines};
  const hole=terrainInnerHole(inner);
  for(const [grid,cut,name] of [[outer,hole,'outer'],[inner,null,'inner']]){
@@ -426,10 +428,11 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
   layer.add(mesh);
   loader.load(dataUrl(grid.texture).href,texture=>{
    texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;material.map=texture;material.needsUpdate=true;
+   if(name==='inner')try{attachContinuousWoodland(THREE,layer,grid,texture,surfaceHeightAt,data,walkData,material);}catch{layer.userData.woodlandCoverStatus='error';onStatus('پوشش پیوستهٔ دامنه بارگیری نشد');}
    if(name==='inner')try{attachSlopeWoodland(THREE,layer,grid,texture,surfaceHeightAt,data);}catch{layer.userData.slopeWoodlandStatus='error';onStatus('مطالعهٔ پوشش دامنه بارگیری نشد');}
    if(name==='outer')try{attachOuterWoodland(THREE,layer,grid,inner.extent,texture,surfaceHeightAt,data);}catch{layer.userData.outerWoodlandStatus='error';onStatus('مطالعهٔ پوشش گیاهی پیرامون بارگذاری نشد');}
    if(name==='inner')try{attachWoodlandUnderstory(THREE,layer,grid,texture,surfaceHeightAt,data);}catch{layer.userData.understoryStatus='error';onStatus('مطالعهٔ پوشش گیاهی افزوده بارگذاری نشد');}
-  },undefined,()=>{if(name==='inner'){layer.userData.understoryStatus='texture-error';layer.userData.slopeWoodlandStatus='texture-error';}if(name==='outer')layer.userData.outerWoodlandStatus='texture-error';onStatus('تصویر پوشش زمین بارگذاری نشد');});
+  },undefined,()=>{if(name==='inner'){layer.userData.woodlandCoverStatus='texture-error';layer.userData.understoryStatus='texture-error';layer.userData.slopeWoodlandStatus='texture-error';}if(name==='outer')layer.userData.outerWoodlandStatus='texture-error';onStatus('تصویر پوشش زمین بارگذاری نشد');});
  }
  // Past the survey window the land continues as a plain ring that the haze swallows, so the map has no edge.
  const horizon=new THREE.Mesh(new THREE.RingGeometry(900,6000,64),new THREE.MeshStandardMaterial({color:0x4c5a3c,roughness:1}));
