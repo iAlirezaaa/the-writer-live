@@ -565,3 +565,14 @@ await import('./civita_slope_woodland_probe.mjs');
 
 // MAYOR-240: include the real survey frustum regression in the existing data QA entry point.
 await import('./civita_spatial_instances_probe.mjs');
+
+// MAYOR-246: test the two material hooks without claiming GLSL execution.
+{
+ const {finishCitySurface}=await import('../web/civita-surface-finish.js');
+ const compile=kind=>{const m=finishCitySurface(new THREE.MeshStandardMaterial(),kind);const s={vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>'};m.onBeforeCompile(s);assert.ok(s.vertexShader.includes('varying vec3 vCityFinish'));assert.ok(s.fragmentShader.includes('cfNoise'));assert.ok(s.fragmentShader.includes('diffuseColor.rgb*='));return {m,s};};
+ const roof=compile('roof'),canopy=compile('canopy');
+ assert.ok(roof.s.vertexShader.includes('modelMatrix * vec4(transformed,1.0)'));
+ assert.ok(canopy.s.vertexShader.includes('vCityFinish=position'));
+ assert.notEqual(roof.m.customProgramCacheKey(),canopy.m.customProgramCacheKey());
+ assert.throws(()=>finishCitySurface({},'unknown'),RangeError);
+}

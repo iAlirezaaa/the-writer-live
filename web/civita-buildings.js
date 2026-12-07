@@ -1,3 +1,4 @@
+import {finishCitySurface} from './civita-surface-finish.js?v=mayor248';
 /* MAYOR-082 — Civita buildings from the Regione Lazio survey.
  * MEASURED (per volume): footprint, ground level, eave level, height.
  * INTERPRETIVE (not in any open source): roof form, where each opening falls, stone and tile finish.
@@ -1206,7 +1207,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const roofMat=new THREE.MeshStandardMaterial({color:0xffffff,map:texture(stoneCanvas(drawTiles),1),roughness:.88,side:THREE.DoubleSide,vertexColors:true});
  const streetWallMat=weatheredWall(new THREE.MeshStandardMaterial({color:0xffffff,map:texture(stoneCanvas(drawStreetTufa),1),roughness:.96,side:THREE.DoubleSide,vertexColors:true}),{districtStudy:true});
  const wallMesh=new THREE.Mesh(walls.geometry(THREE),streetWallMat);wallMesh.name='civita-building-walls';wallMesh.castShadow=true;wallMesh.receiveShadow=true;
- const roofMesh=new THREE.Mesh(roofs.geometry(THREE),roofMat);roofMesh.name='civita-building-roofs';roofMesh.castShadow=true;roofMesh.receiveShadow=true;
+ const roofMesh=new THREE.Mesh(roofs.geometry(THREE),finishCitySurface(roofMat.clone(),'roof'));roofMesh.name='civita-building-roofs';roofMesh.castShadow=true;roofMesh.receiveShadow=true;
  layer.add(wallMesh,roofMesh);
  if(construction.records.length){const edgeMesh=new THREE.Mesh(construction.batch.geometry(THREE),new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.91,side:THREE.DoubleSide}));edgeMesh.name='civita-roof-construction';edgeMesh.castShadow=edgeMesh.receiveShadow=true;edgeMesh.userData={interpretive:true,records:construction.records,sourceUrl:'https://www.civitainstitute.org/496/lo-studio.html'};layer.add(edgeMesh);}
  if(batterRecords.length){const mesh=new THREE.Mesh(batter.geometry(THREE),streetWallMat);mesh.name='civita-priest-battered-base';mesh.castShadow=mesh.receiveShadow=true;layer.add(mesh);}
