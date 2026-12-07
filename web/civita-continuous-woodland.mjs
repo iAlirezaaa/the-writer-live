@@ -55,7 +55,7 @@ export function planContinuousWoodland(extent,weightAt,heightAt,data,walks){
 }
 export function woodlandCoverBlocks(plan){
  const accepted=new Set(plan.cells.map(c=>key(c.i,c.j))),has=(i,j)=>accepted.has(key(i,j)),blocks=new Map();
- const relief=(x,z)=>.34+.20*(.5+.5*Math.sin(x*.71+z*.42)*Math.cos(z*.67-x*.23))+.12*(.5+.5*Math.cos(x*1.51+z*1.07));
+ const relief=(x,z)=>.16+.10*(.5+.5*Math.sin(x*.71+z*.42)*Math.cos(z*.67-x*.23))+.06*(.5+.5*Math.cos(x*1.51+z*1.07));
  for(const cell of plan.cells){
   const {i,j,samples}=cell,left=has(i-1,j),right=has(i+1,j),up=has(i,j-1),down=has(i,j+1);
   // Shared edge vertices have identical heights; perimeter tapers to ground.
@@ -63,18 +63,24 @@ export function woodlandCoverBlocks(plan){
   const v=samples.map((q,k)=>[q.x,q.y+(interior[k]?relief(q.x,q.z):.035),q.z]),k0=key(Math.floor(cell.x/48),Math.floor(cell.z/48));
   if(!blocks.has(k0))blocks.set(k0,{positions:[],colors:[]});const block=blocks.get(k0);
   for(let k=0;k<8;k++)for(const idx of [8,k,(k+1)%8]){
-   const q=samples[idx],tone=.5+.5*Math.sin(q.x*.61+q.z*.34)*Math.cos(q.z*.48);block.positions.push(...v[idx]);block.colors.push(.048+.036*tone,.103+.069*tone,.025+.024*tone);
+   const q=samples[idx],tone=.5+.5*Math.sin(q.x*.61+q.z*.34)*Math.cos(q.z*.48);block.positions.push(...v[idx]);// Use subdued tint on the source drape, fading to neutral at the boundary.
+   const tint=interior[idx]?(.90+.10*tone):1;block.colors.push(tint,tint,tint);
   }
  }
  return blocks;
 }
-export function buildWoodlandCover(THREE,layer,plan){
+// Same geographic UV transform as the terrain mesh, not a repeating texture.
+export function woodlandCoverUV(positions,extent){
+ if(!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite)||extent[2]<=extent[0]||extent[3]<=extent[1])throw new Error('Invalid woodland texture extent');
+ const uv=new Float32Array(positions.length/3*2);for(let i=0,j=0;i<positions.length;i+=3,j+=2){uv[j]=(positions[i]-extent[0])/(extent[2]-extent[0]);uv[j+1]=1-(positions[i+2]-extent[1])/(extent[3]-extent[1]);}return uv;
+}
+export function buildWoodlandCover(THREE,layer,plan,texture=null,extent=null){
  if(!plan.cells.length)return null;
  const group=new THREE.Group();group.name='civita-continuous-woodland-cover';
  group.userData={interpretive:true,source:'Regione Lazio DBGT 2014 BOSCO-derived colour drape proxy',cells:plan.cells.length,areaM2:plan.areaM2,bySector:plan.bySector,physicalCollider:false};
- const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,vertexColors:true});
+ const material=new THREE.MeshStandardMaterial({color:texture?0xffffff:0x527341,map:texture,roughness:1,vertexColors:true});
  for(const [k,block] of woodlandCoverBlocks(plan)){
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(block.positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(block.colors,3));geo.computeVertexNormals();geo.computeBoundingSphere();
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(block.positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(block.colors,3));if(texture)geo.setAttribute('uv',new THREE.BufferAttribute(woodlandCoverUV(block.positions,extent),2));geo.computeVertexNormals();geo.computeBoundingSphere();
   const mesh=new THREE.Mesh(geo,material);mesh.name='woodland-cover-'+k;mesh.receiveShadow=true;group.add(mesh);
  }
  layer.add(group);return group;
@@ -86,6 +92,6 @@ export function attachContinuousWoodland(THREE,layer,grid,texture,heightAt,data,
  if(!ctx){layer.userData.woodlandCoverStatus='no-sampler';return;}
  ctx.drawImage(image,0,0);const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data,e=grid.extent;
  const sample=(x,z)=>{const u=(x-e[0])/(e[2]-e[0]),v=(z-e[1])/(e[3]-e[1]);if(!Number.isFinite(u+v)||u<0||u>1||v<0||v>1)return 0;const i=4*(Math.min(canvas.height-1,Math.floor(v*canvas.height))*canvas.width+Math.min(canvas.width-1,Math.floor(u*canvas.width)));return coverWoodlandWeight(pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]);};
- const plan=planContinuousWoodland(e,sample,heightAt,data,walks),group=buildWoodlandCover(THREE,layer,plan);
+ const plan=planContinuousWoodland(e,sample,heightAt,data,walks),group=buildWoodlandCover(THREE,layer,plan,texture,e);
  layer.userData.woodlandCoverStatus=group?'ready':plan.reason;layer.userData.woodlandCoverDiagnostics={cells:plan.cells.length,areaM2:plan.areaM2,bySector:plan.bySector,...plan.diagnostics};
 }
