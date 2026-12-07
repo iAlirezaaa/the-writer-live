@@ -74,24 +74,38 @@ export function woodlandCoverUV(positions,extent){
  if(!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite)||extent[2]<=extent[0]||extent[3]<=extent[1])throw new Error('Invalid woodland texture extent');
  const uv=new Float32Array(positions.length/3*2);for(let i=0,j=0;i<positions.length;i+=3,j+=2){uv[j]=(positions[i]-extent[0])/(extent[2]-extent[0]);uv[j+1]=1-(positions[i+2]-extent[1])/(extent[3]-extent[1]);}return uv;
 }
-export function buildWoodlandCover(THREE,layer,plan,texture=null,extent=null){
+// MAYOR-261: area-weighted normals shared across cells and render batches.
+export function woodlandCoverNormals(blocks){
+ const sums=new Map(),vkey=(p,i)=>p[i]+','+p[i+1]+','+p[i+2];
+ for(const {positions:p} of blocks.values())for(let i=0;i<p.length;i+=9){
+  const ax=p[i+3]-p[i],ay=p[i+4]-p[i+1],az=p[i+5]-p[i+2],bx=p[i+6]-p[i],by=p[i+7]-p[i+1],bz=p[i+8]-p[i+2];
+  const n=[ay*bz-az*by,az*bx-ax*bz,ax*by-ay*bx];
+  for(const j of [i,i+3,i+6]){const k=vkey(p,j),s=sums.get(k)||[0,0,0];for(let t=0;t<3;t++)s[t]+=n[t];sums.set(k,s);}
+ }
+ const result=new Map();
+ for(const [k,{positions:p}] of blocks){const n=new Float32Array(p.length);for(let i=0;i<p.length;i+=3){const s=sums.get(vkey(p,i)),len=Math.hypot(...s);n.set(len?s.map(x=>x/len):[0,1,0],i);}result.set(k,n);}
+ return result;
+}
+export function buildWoodlandCover(THREE,layer,plan,texture=null,extent=null,terrainMaterial=null){
  if(!plan.cells.length)return null;
  const group=new THREE.Group();group.name='civita-continuous-woodland-cover';
  group.userData={interpretive:true,source:'Regione Lazio DBGT 2014 BOSCO-derived colour drape proxy',cells:plan.cells.length,areaM2:plan.areaM2,bySector:plan.bySector,physicalCollider:false};
- const material=new THREE.MeshStandardMaterial({color:texture?0xffffff:0x527341,map:texture,roughness:1,vertexColors:true});
- for(const [k,block] of woodlandCoverBlocks(plan)){
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(block.positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(block.colors,3));if(texture)geo.setAttribute('uv',new THREE.BufferAttribute(woodlandCoverUV(block.positions,extent),2));geo.computeVertexNormals();geo.computeBoundingSphere();
+ // Reuse the terrain shader rather than exposing uncorrected dark drape colours.
+ const material=terrainMaterial??new THREE.MeshStandardMaterial({color:texture?0xffffff:0x527341,map:texture,roughness:1,vertexColors:true});
+ const blocks=woodlandCoverBlocks(plan),normals=woodlandCoverNormals(blocks);
+ for(const [k,block] of blocks){
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(block.positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(block.colors,3));if(texture)geo.setAttribute('uv',new THREE.BufferAttribute(woodlandCoverUV(block.positions,extent),2));geo.setAttribute('normal',new THREE.BufferAttribute(normals.get(k),3));geo.computeBoundingSphere();
   const mesh=new THREE.Mesh(geo,material);mesh.name='woodland-cover-'+k;mesh.receiveShadow=true;group.add(mesh);
  }
  layer.add(group);return group;
 }
-export function attachContinuousWoodland(THREE,layer,grid,texture,heightAt,data,walks){
+export function attachContinuousWoodland(THREE,layer,grid,texture,heightAt,data,walks,terrainMaterial){
  const image=texture?.image;if(!image?.width||!image?.height||typeof document==='undefined'){layer.userData.woodlandCoverStatus='no-image';return;}
  if(!walks?.routes?.length){layer.userData.woodlandCoverStatus='missing-routes';return;}
  const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;const ctx=canvas.getContext('2d',{willReadFrequently:true});
  if(!ctx){layer.userData.woodlandCoverStatus='no-sampler';return;}
  ctx.drawImage(image,0,0);const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data,e=grid.extent;
  const sample=(x,z)=>{const u=(x-e[0])/(e[2]-e[0]),v=(z-e[1])/(e[3]-e[1]);if(!Number.isFinite(u+v)||u<0||u>1||v<0||v>1)return 0;const i=4*(Math.min(canvas.height-1,Math.floor(v*canvas.height))*canvas.width+Math.min(canvas.width-1,Math.floor(u*canvas.width)));return coverWoodlandWeight(pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]);};
- const plan=planContinuousWoodland(e,sample,heightAt,data,walks),group=buildWoodlandCover(THREE,layer,plan,texture,e);
+ const plan=planContinuousWoodland(e,sample,heightAt,data,walks),group=buildWoodlandCover(THREE,layer,plan,texture,e,terrainMaterial);
  layer.userData.woodlandCoverStatus=group?'ready':plan.reason;layer.userData.woodlandCoverDiagnostics={cells:plan.cells.length,areaM2:plan.areaM2,bySector:plan.bySector,...plan.diagnostics};
 }

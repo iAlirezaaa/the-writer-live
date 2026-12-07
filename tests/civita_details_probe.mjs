@@ -732,3 +732,14 @@ await import('./civita_tree_clearance_probe.mjs');
  assert.ok(boundary>0);assert.throws(()=>woodlandCoverUV([0,0,0],[0,0,0,1]));
  const texture=new THREE.Texture(),group=buildWoodlandCover(THREE,new THREE.Group(),plan,texture,extent);let triangles=0;group.traverse(o=>{if(o.isMesh){assert.equal(o.material.map,texture);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);triangles+=o.geometry.attributes.position.count/3;o.geometry.dispose();}});assert.equal(triangles,plan.cells.length*8);texture.dispose();console.log('CIVITA-WOODLAND-DRAPE-OK',JSON.stringify({fixtureCells:plan.cells.length,boundaryVertices:boundary,triangles}));
 }
+
+// MAYOR-261: shared material and smooth shared normals across batch boundaries.
+{
+ const {planContinuousWoodland,buildWoodlandCover}=await import('../web/civita-continuous-woodland.mjs');
+ const extent=[40,-8,56,8],src={volumes:[{ring:[[65,20],[67,20],[67,22],[65,22]],base_y:25}]},walks={routes:[{points:[[40,-8,2],[40,8,2]]}]};
+ const plan=planContinuousWoodland(extent,()=>1,(x,z)=>.08*x+.03*z,src,walks);assert.ok(plan.cells.length>0);
+ const texture=new THREE.Texture(),material=new THREE.MeshStandardMaterial({map:texture});const shaderHook=()=>{};material.onBeforeCompile=shaderHook;
+ const group=buildWoodlandCover(THREE,new THREE.Group(),plan,texture,extent,material),normals=new Map();let shared=0,meshes=0;
+ group.traverse(o=>{if(!o.isMesh)return;meshes++;assert.equal(o.material,material);assert.equal(o.material.onBeforeCompile,shaderHook);assert.equal(o.material.vertexColors,false);const p=o.geometry.attributes.position,n=o.geometry.attributes.normal;for(let i=0;i<p.count;i++){const k=[p.getX(i),p.getY(i),p.getZ(i)].join(','),v=[n.getX(i),n.getY(i),n.getZ(i)];assert.ok(v[1]>0&&Math.abs(Math.hypot(...v)-1)<1e-6);if(normals.has(k)){assert.deepEqual(normals.get(k),v);shared++;}normals.set(k,v);}o.geometry.dispose();});
+ assert.ok(meshes>=2&&shared>0);assert.equal(material.map,texture);material.dispose();texture.dispose();console.log('CIVITA-WOODLAND-SHADER-PARITY-OK',JSON.stringify({meshes,shared}));
+}

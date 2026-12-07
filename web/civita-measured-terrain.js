@@ -1,4 +1,4 @@
-import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor259';
+import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor261';
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor257';
 import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor258';
 import {attachSlopeWoodland} from './civita-slope-woodland.mjs?v=mayor229';
@@ -428,7 +428,7 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
   layer.add(mesh);
   loader.load(dataUrl(grid.texture).href,texture=>{
    texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;material.map=texture;material.needsUpdate=true;
-   if(name==='inner')try{attachContinuousWoodland(THREE,layer,grid,texture,surfaceHeightAt,data,walkData);}catch{layer.userData.woodlandCoverStatus='error';onStatus('پوشش پیوستهٔ دامنه بارگیری نشد');}
+   if(name==='inner')try{attachContinuousWoodland(THREE,layer,grid,texture,surfaceHeightAt,data,walkData,material);}catch{layer.userData.woodlandCoverStatus='error';onStatus('پوشش پیوستهٔ دامنه بارگیری نشد');}
    if(name==='inner')try{attachSlopeWoodland(THREE,layer,grid,texture,surfaceHeightAt,data);}catch{layer.userData.slopeWoodlandStatus='error';onStatus('مطالعهٔ پوشش دامنه بارگیری نشد');}
    if(name==='outer')try{attachOuterWoodland(THREE,layer,grid,inner.extent,texture,surfaceHeightAt,data);}catch{layer.userData.outerWoodlandStatus='error';onStatus('مطالعهٔ پوشش گیاهی پیرامون بارگذاری نشد');}
    if(name==='inner')try{attachWoodlandUnderstory(THREE,layer,grid,texture,surfaceHeightAt,data);}catch{layer.userData.understoryStatus='error';onStatus('مطالعهٔ پوشش گیاهی افزوده بارگذاری نشد');}
