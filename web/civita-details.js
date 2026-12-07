@@ -1,3 +1,4 @@
+import {finishCitySurface} from './civita-surface-finish.js?v=mayor246';
 import {gateOgivalHeight} from './civita-buildings.js?v=mayor187-ogival';
 import {partitionStaticInstances} from './civita-spatial-instances.js?v=mayor240';
 /* MAYOR-082 — what makes Civita more than boxes on a hill.
@@ -187,7 +188,7 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
  const random=rng(82),excluded=treeBuildingExclusions(data),omittedIndices=new Set(excluded.map(e=>e.index+data.trees_measured.length)),count=all.length-excluded.length;
  let installed=0;
  const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.2,1,5),new THREE.MeshStandardMaterial({color:0x4a3a2a,roughness:1}),count);
- const crown=new THREE.InstancedMesh(treeCanopyGeometry(THREE),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.94,flatShading:false,vertexColors:true}),count);
+ const crown=new THREE.InstancedMesh(treeCanopyGeometry(THREE),finishCitySurface(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.94,flatShading:false,vertexColors:true}),'canopy'),count);
  const side=new THREE.InstancedMesh(crown.geometry,crown.material,count);
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),s=new THREE.Vector3(),p=new THREE.Vector3(),c=new THREE.Color();
  all.forEach(([x,z,sourceY],sourceIndex)=>{
