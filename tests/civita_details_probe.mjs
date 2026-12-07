@@ -701,3 +701,20 @@ await import('./civita_tree_clearance_probe.mjs');
  console.log('CIVITA-SCARP-SEGMENTS-OK',JSON.stringify(plan.sourceBreaklines));
  base.dispose();next.dispose();mesh.material.dispose();
 }
+
+ // MAYOR-259: source mask, route/terrain constraints and actual Three.js mesh.
+{
+ const {coverWoodlandWeight,planContinuousWoodland,woodlandCoverBlocks,buildWoodlandCover}=await import('../web/civita-continuous-woodland.mjs');
+ const extent=[-16,-16,16,16],source={volumes:[{ring:[[20,20],[22,20],[22,22],[20,22]],base_y:25}],trees_measured:[[8,8,0]],boundary_walls:[[[-14,-12],[-6,-12]]]},network={routes:[{points:[[0,-16,2],[0,16,2]]}]};
+ const weight=(x,z)=>x>=0&&z>=-12&&!(x>=8&&x<=12&&z>=-6&&z<=-2)?1:0,flat=()=>0;
+ assert.ok(coverWoodlandWeight(58,74,44)>.85);assert.equal(coverWoodlandWeight(58,74,44,0),0);assert.equal(coverWoodlandWeight(134,132,84),0);
+ assert.equal(planContinuousWoodland(extent,weight,flat,source,null).cells.length,0);
+ assert.equal(planContinuousWoodland(extent,()=>0,flat,source,network).cells.length,0);
+ assert.equal(planContinuousWoodland(extent,weight,(x,z)=>x*2,source,network).cells.length,0);
+ const plan=planContinuousWoodland(extent,weight,flat,source,network);assert.ok(plan.cells.length>0);assert.equal(plan.areaM2,plan.cells.length*4);assert.equal(Object.values(plan.bySector).reduce((a,b)=>a+b,0),plan.areaM2);
+ for(const c of plan.cells){assert.ok(c.x+1>2+Math.SQRT2);assert.ok(c.samples.every(q=>q.w>=.85));assert.ok(Math.hypot(c.x+1-8,c.z+1-8)>=.55+Math.SQRT2);}
+ const same=new Map();for(const block of woodlandCoverBlocks(plan).values())for(let i=0;i<block.positions.length;i+=3){const [x,y,z]=block.positions.slice(i,i+3),k=x+','+z;assert.ok(y>=.035-1e-8&&y<.67);if(same.has(k))assert.equal(same.get(k),y,'shared vertex elevation');same.set(k,y);}
+ const parent=new THREE.Group(),group=buildWoodlandCover(THREE,parent,plan);assert.equal(group.userData.physicalCollider,false);let triangles=0;
+ group.traverse(o=>{if(!o.isMesh)return;const p=o.geometry.attributes.position,n=o.geometry.attributes.normal;triangles+=p.count/3;for(let i=0;i<n.count;i++)assert.ok(n.getY(i)>0,'up-facing terrain cover');o.geometry.dispose();});
+ assert.equal(triangles,plan.cells.length*8);console.log('CIVITA-CONTINUOUS-WOODLAND-OK',JSON.stringify({fixtureCells:plan.cells.length,fixtureAreaM2:plan.areaM2,triangles}));
+}

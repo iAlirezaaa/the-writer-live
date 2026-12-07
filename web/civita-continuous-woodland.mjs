@@ -1,0 +1,91 @@
+// MAYOR-259: low continuous vegetation cover from existing 2014 DBGT BOSCO-derived
+// colour drape, NOT an orthophoto, measured canopy boundary or plant inventory.
+export function coverWoodlandWeight(r,g,b,a=255){
+ if(a!==255||![r,g,b].every(v=>Number.isFinite(v)&&v>=0&&v<=255))return 0;
+ const linear=v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};
+ const smooth=(lo,hi,v)=>{const t=Math.max(0,Math.min(1,(v-lo)/(hi-lo)));return t*t*(3-2*t);};
+ const x=linear(r),y=linear(g),z=linear(b);
+ return smooth(.135,.21,(y-x)/Math.max(.0001,y+x))*smooth(.10,.22,(y-z)/Math.max(.0001,y+z));
+}
+const AREA=[-145,-110,180,90],STEP=2,MIN_WEIGHT=.85,MAX_SLOPE=1.05;
+const ring=[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0]];
+const dist=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);};
+const valid=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
+const key=(i,j)=>i+','+j;
+export function planContinuousWoodland(extent,weightAt,heightAt,data,walks){
+ const empty={cells:[],areaM2:0,bySector:{},reason:'missing-source'};
+ if(!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite)||typeof weightAt!=='function'||typeof heightAt!=='function'||!walks?.routes?.length||!data?.volumes?.length)return empty;
+ const [x0,z0,x1,z1]=extent;if(x1<=x0||z1<=z0)return empty;
+ const boxes=data.volumes.filter(v=>v.ring?.length>=3&&v.ring.every(valid)&&Number.isFinite(v.base_y)).map(v=>{const xs=v.ring.map(p=>p[0]),zs=v.ring.map(p=>p[1]);return {base:v.base_y,box:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]};});
+ if(!boxes.length)return empty;
+ const boxDist=(x,z,b)=>Math.hypot(Math.max(b[0]-x,0,x-b[2]),Math.max(b[1]-z,0,z-b[3]));
+ // Segment spatial index protects the entire cell, not just its centre.
+ const buckets=new Map(),bs=12,bkey=(x,z)=>key(Math.floor(x/bs),Math.floor(z/bs));
+ const add=(a,b,clear)=>{
+  if(!valid(a)||!valid(b)||!Number.isFinite(clear))return;
+  const pad=clear+Math.SQRT2;
+  const ax=Math.max(AREA[0],Math.min(a[0],b[0])-pad),bx=Math.min(AREA[2],Math.max(a[0],b[0])+pad),az=Math.max(AREA[1],Math.min(a[1],b[1])-pad),bz=Math.min(AREA[3],Math.max(a[1],b[1])+pad);
+  if(ax>bx||az>bz)return;
+  for(let i=Math.floor(ax/bs);i<=Math.floor(bx/bs);i++)for(let j=Math.floor(az/bs);j<=Math.floor(bz/bs);j++){const k=key(i,j);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push({a,b,pad});}
+ };
+ const line=(p,clear)=>{if(Array.isArray(p))for(let i=1;i<p.length;i++)add(p[i-1],p[i],clear);};
+ for(const r of walks.routes){const p=r?.points||[];for(let i=1;i<p.length;i++)if(valid(p[i-1])&&valid(p[i]))add(p[i-1],p[i],Math.max(2,Math.min(6,Math.max(Number(p[i-1][2])||0,Number(p[i][2])||0))));}
+ const offset=Array.isArray(walks.osm_offset)&&walks.osm_offset.length===2&&walks.osm_offset.every(Number.isFinite)?walks.osm_offset:[0,0];
+ for(const p of data.paths||[])if(Array.isArray(p.points))line(p.points.map(q=>valid(q)?[q[0]+offset[0],q[1]+offset[1]]:null),2);
+ for(const p of [...(data.bridge_edges||[]),...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[])])line(p,2);
+ const roots=(data.trees_measured||[]).filter(valid),cells=[],bySector={},diagnostics={sourceRejected:0,structureRejected:0,routeRejected:0,rootRejected:0,heightRejected:0,slopeRejected:0};
+ const i0=Math.max(0,Math.ceil((AREA[0]-x0)/STEP)),i1=Math.floor((Math.min(x1,AREA[2])-x0)/STEP),j0=Math.max(0,Math.ceil((AREA[1]-z0)/STEP)),j1=Math.floor((Math.min(z1,AREA[3])-z0)/STEP);
+ if((i1-i0)*(j1-j0)>20000)return {...empty,reason:'budget'};
+ for(let i=i0;i<i1;i++)for(let j=j0;j<j1;j++){
+  const x=x0+i*STEP,z=z0+j*STEP,cx=x+1,cz=z+1;
+  if(!(weightAt(cx,cz)>=MIN_WEIGHT)){diagnostics.sourceRejected++;continue;}
+  let nearest=null,d=Infinity;for(const v of boxes){const q=boxDist(cx,cz,v.box);if(q<d){d=q;nearest=v;}}
+  if(!nearest||d<4+Math.SQRT2||d>100){diagnostics.structureRejected++;continue;}
+  if((buckets.get(bkey(cx,cz))||[]).some(s=>dist(cx,cz,s.a,s.b)<s.pad)){diagnostics.routeRejected++;continue;}
+  if(roots.some(p=>Math.hypot(cx-p[0],cz-p[1])<.55+Math.SQRT2)){diagnostics.rootRejected++;continue;}
+  const samples=[...ring,[.5,.5]].map(([a,b])=>{const px=x+a*STEP,pz=z+b*STEP;return {x:px,z:pz,y:heightAt(px,pz),w:weightAt(px,pz)};});
+  if(samples.some(q=>!Number.isFinite(q.w)||q.w<MIN_WEIGHT)){diagnostics.sourceRejected++;continue;}
+  if(samples.some(q=>!Number.isFinite(q.y)||q.y>nearest.base-12)){diagnostics.heightRejected++;continue;}
+  let steep=false;for(let a=0;a<samples.length;a++)for(let b=a+1;b<samples.length;b++){const q=samples[a],r=samples[b];if(Math.abs(q.y-r.y)>MAX_SLOPE*Math.hypot(q.x-r.x,q.z-r.z)+1e-7)steep=true;}
+  if(steep){diagnostics.slopeRejected++;continue;}
+  const sector=(cz<0?'north':'south')+'-'+(cx<0?'west':'east');bySector[sector]=(bySector[sector]||0)+4;
+  cells.push({i,j,x,z,samples});
+ }
+ return {cells,areaM2:cells.length*4,bySector,diagnostics,reason:cells.length?'ready':'empty'};
+}
+export function woodlandCoverBlocks(plan){
+ const accepted=new Set(plan.cells.map(c=>key(c.i,c.j))),has=(i,j)=>accepted.has(key(i,j)),blocks=new Map();
+ const relief=(x,z)=>.34+.20*(.5+.5*Math.sin(x*.71+z*.42)*Math.cos(z*.67-x*.23))+.12*(.5+.5*Math.cos(x*1.51+z*1.07));
+ for(const cell of plan.cells){
+  const {i,j,samples}=cell,left=has(i-1,j),right=has(i+1,j),up=has(i,j-1),down=has(i,j+1);
+  // Shared edge vertices have identical heights; perimeter tapers to ground.
+  const interior=[left&&up&&has(i-1,j-1),left,left&&down&&has(i-1,j+1),down,right&&down&&has(i+1,j+1),right,right&&up&&has(i+1,j-1),up,true];
+  const v=samples.map((q,k)=>[q.x,q.y+(interior[k]?relief(q.x,q.z):.035),q.z]),k0=key(Math.floor(cell.x/48),Math.floor(cell.z/48));
+  if(!blocks.has(k0))blocks.set(k0,{positions:[],colors:[]});const block=blocks.get(k0);
+  for(let k=0;k<8;k++)for(const idx of [8,k,(k+1)%8]){
+   const q=samples[idx],tone=.5+.5*Math.sin(q.x*.61+q.z*.34)*Math.cos(q.z*.48);block.positions.push(...v[idx]);block.colors.push(.048+.036*tone,.103+.069*tone,.025+.024*tone);
+  }
+ }
+ return blocks;
+}
+export function buildWoodlandCover(THREE,layer,plan){
+ if(!plan.cells.length)return null;
+ const group=new THREE.Group();group.name='civita-continuous-woodland-cover';
+ group.userData={interpretive:true,source:'Regione Lazio DBGT 2014 BOSCO-derived colour drape proxy',cells:plan.cells.length,areaM2:plan.areaM2,bySector:plan.bySector,physicalCollider:false};
+ const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,vertexColors:true});
+ for(const [k,block] of woodlandCoverBlocks(plan)){
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(block.positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(block.colors,3));geo.computeVertexNormals();geo.computeBoundingSphere();
+  const mesh=new THREE.Mesh(geo,material);mesh.name='woodland-cover-'+k;mesh.receiveShadow=true;group.add(mesh);
+ }
+ layer.add(group);return group;
+}
+export function attachContinuousWoodland(THREE,layer,grid,texture,heightAt,data,walks){
+ const image=texture?.image;if(!image?.width||!image?.height||typeof document==='undefined'){layer.userData.woodlandCoverStatus='no-image';return;}
+ if(!walks?.routes?.length){layer.userData.woodlandCoverStatus='missing-routes';return;}
+ const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;const ctx=canvas.getContext('2d',{willReadFrequently:true});
+ if(!ctx){layer.userData.woodlandCoverStatus='no-sampler';return;}
+ ctx.drawImage(image,0,0);const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data,e=grid.extent;
+ const sample=(x,z)=>{const u=(x-e[0])/(e[2]-e[0]),v=(z-e[1])/(e[3]-e[1]);if(!Number.isFinite(u+v)||u<0||u>1||v<0||v>1)return 0;const i=4*(Math.min(canvas.height-1,Math.floor(v*canvas.height))*canvas.width+Math.min(canvas.width-1,Math.floor(u*canvas.width)));return coverWoodlandWeight(pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]);};
+ const plan=planContinuousWoodland(e,sample,heightAt,data,walks),group=buildWoodlandCover(THREE,layer,plan);
+ layer.userData.woodlandCoverStatus=group?'ready':plan.reason;layer.userData.woodlandCoverDiagnostics={cells:plan.cells.length,areaM2:plan.areaM2,bySector:plan.bySector,...plan.diagnostics};
+}
