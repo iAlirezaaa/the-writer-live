@@ -632,3 +632,31 @@ await import('./civita_tree_clearance_probe.mjs');
   }
   console.log('CIVITA-CROWN-RUNTIME-ENVELOPE-OK',{reduced:evidence.results.filter(x=>x.status==='reduced').length,unresolved:evidence.results.filter(x=>x.status!=='reduced').length});
  }
+
+
+ // MAYOR-257: real mesh/source checks; no arbitrary new elevations or moved grid vertices.
+ {
+  const {createScarpPlan,scarpHeightAt}=await import('../web/civita-scarp-refinement.mjs');
+  const {terrainGeometry}=await import('../web/civita-measured-terrain.js');
+  const inner=decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),outer=decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding);
+  assert.equal(createScarpPlan(inner,data,null),null,'no route evidence, no refinement');
+  const plan=createScarpPlan(inner,data,walks);
+  assert.ok(plan.selected.length>0&&plan.selected.length<=plan.controls.length);
+  const base=terrainGeometry(THREE,inner),next=terrainGeometry(THREE,inner,null,plan);
+  assert.equal(next.attributes.position.count,base.attributes.position.count+plan.selected.length);
+  assert.equal(next.index.count,base.index.count+6*plan.selected.length);
+  const original=base.attributes.position.array,actual=next.attributes.position.array;
+  for(let i=0;i<original.length;i++)assert.equal(actual[i],original[i],'original grid vertices unchanged');
+  const mesh=new THREE.Mesh(next,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));mesh.updateMatrixWorld(true);
+  const sample=createTerrainSurfaceSampler(inner,outer,plan),ray=new THREE.Raycaster();
+  for(const q of plan.selected){
+   const [x,z,y]=q.p;assert.ok(Math.abs(scarpHeightAt(plan,inner,x,z)-y)<1e-7);
+   assert.ok(Math.abs(sample(x,z)-y)<1e-5);
+   ray.set(new THREE.Vector3(x,y+50,z),new THREE.Vector3(0,-1,0));
+   const hit=ray.intersectObject(mesh)[0];assert.ok(hit&&Math.abs(hit.point.y-y)<.002,'actual triangle matches measured control');
+  }
+  for(const route of walks.routes)for(const p of route.points)assert.equal(scarpHeightAt(plan,inner,p[0],p[1]),null,'route outside refined triangles');
+  for(const p of data.trees_measured)assert.equal(scarpHeightAt(plan,inner,p[0],p[1]),null,'measured roots untouched');
+  console.log('CIVITA-SCARP-CONTROLS-OK',JSON.stringify({controls:plan.controls.length,selected:plan.selected.length,addedTriangles:2*plan.selected.length,rejected:plan.rejected}));
+  base.dispose();next.dispose();mesh.material.dispose();
+ }

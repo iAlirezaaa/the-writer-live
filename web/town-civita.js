@@ -12,7 +12,7 @@ import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-f
 import {bridgeEdges} from './civita-details.js?v=mayor249-crown-relief';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
-import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor247-outer-contact';
+import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor257-scarp-control';
 import {buildCivitaBuildings} from './civita-buildings.js?v=mayor249-crown-relief';
 import {buildCivitaDetails} from './civita-details.js?v=mayor249-crown-relief';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor197-approach';
@@ -299,7 +299,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    measuredLayer=new THREE.Group();measuredLayer.name='civita-measured-world';group.add(measuredLayer);
    const walksReady=fetch(new URL('./data/civita-walks.json',import.meta.url),{cache:'default',signal:AbortSignal.timeout(15000)}).then(r=>r.ok?r.json():null).catch(()=>null);
    const gardensReady=loadCivitaGardens(globalThis.fetch.bind(globalThis),status=>{group.userData.cityBuild.gardenLoad=status;});
-   void Promise.all([loadCivitaMeasuredTerrain(THREE,measuredLayer,{streetY,onStatus:message=>{group.userData.cityBuild.terrainStatus=message;}}),walksReady,gardensReady]).then(([result,walkData,gardenData])=>{
+   void Promise.all([loadCivitaMeasuredTerrain(THREE,measuredLayer,{streetY,walksReady,onStatus:message=>{group.userData.cityBuild.terrainStatus=message;}}),walksReady,gardensReady]).then(([result,walkData,gardenData])=>{
      walks=walkData;measuredWorld=result;gardenSource=gardenData;
      sourceRelief={heightAtLocal:result.heightAt};
      Object.assign(group.userData.cityBuild,{terrainReliefSource:result.data.source.attribution,terrainElevationSurveyed:true,terrainSurveyScale:result.data.source.scale});
