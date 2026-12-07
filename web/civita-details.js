@@ -1,3 +1,4 @@
+import {buildCrownClearance} from './civita-tree-clearance.mjs?v=mayor254';
 import {applyNearCrownDetail} from './civita-crown-relief.js?v=mayor249';
 import {finishCitySurface} from './civita-surface-finish.js?v=mayor248';
 import {gateOgivalHeight} from './civita-buildings.js?v=mayor187-ogival';
@@ -186,6 +187,7 @@ function buildSurveyedTreeBranches(THREE,layer,segments){
 function buildTrees(THREE,layer,data,surfaceHeightAt){
  const branchSegments=[];
  const all=[...data.trees_measured.map(t=>[...t,1]),...data.trees_scattered.map(t=>[...t,0])];
+ const clearance=buildCrownClearance(data.volumes),clearanceResults=[];
  const random=rng(82),excluded=treeBuildingExclusions(data),omittedIndices=new Set(excluded.map(e=>e.index+data.trees_measured.length)),count=all.length-excluded.length;
  let installed=0;
  const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.2,1,5),new THREE.MeshStandardMaterial({color:0x4a3a2a,roughness:1}),count);
@@ -198,15 +200,20 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
   // Surveyed trees in and beside the village are often cypresses; the rest are low, broad oaks and scrub.
   const measured=all[sourceIndex][3]===1,village=x>-135&&x<175&&z>-115&&z<75,cypress=measured&&village&&random()<.4;
   const h=cypress?8+random()*5:3.6+random()*4.6,r=cypress?.62+random()*.3:1.9+random()*2.1;
+  // Source roots remain fixed; only an existing interpretive upper geometry envelope can shrink.
+  const envelope=1.001*Math.max(r,cypress?r*.62+.01:r*1.30);
+  const cap=village&&!omitted?clearance(x,z,y,y+h*1.12,envelope):{scale:1,status:'clear'};
+  const horizontalScale=cap.scale;
+  if(cap.status!=='clear')clearanceResults.push({sourceIndex:sourceIndex,measured,x,z,...cap});
   e.set(0,random()*6.28,0);q.setFromEuler(e);
-  if(measured&&!cypress&&!omitted)branchSegments.push(...treeBranchSegments(x,z,y,h,r,e.y));
+  if(measured&&!cypress&&!omitted)branchSegments.push(...treeBranchSegments(x,z,y,h,r*horizontalScale,e.y));
   const trunkTop=h*(cypress?.4:.41),rootDepth=.08;
   p.set(x,y+(trunkTop-rootDepth)/2,z);s.set(cypress?.7:1+r*.12,trunkTop+rootDepth,cypress?.7:1+r*.12);m.compose(p,q,s);if(!omitted)trunk.setMatrixAt(i,m);
   const profile=treeCanopyProfile({measured,village,cypress,h,r});
-  p.set(x,y+profile.mainY,z);s.set(profile.mainWidth,profile.mainHeight,profile.mainDepth);m.compose(p,q,s);if(!omitted)crown.setMatrixAt(i,m);
+  p.set(x,y+profile.mainY,z);s.set(profile.mainWidth*horizontalScale,profile.mainHeight,profile.mainDepth*horizontalScale);m.compose(p,q,s);if(!omitted)crown.setMatrixAt(i,m);
   if(cypress)c.setRGB(.05+random()*.03,.1+random()*.04,.05+random()*.02);else c.setRGB(.1+random()*.08,.17+random()*.1,.06+random()*.04);if(!omitted)crown.setColorAt(i,c);
   // A second, offset mass breaks the lollipop outline.
-  const a=random()*6.28,k=profile.sideOffset;p.set(x+Math.cos(a)*k,y+profile.sideY,z+Math.sin(a)*k);s.set(profile.sideRadius,profile.sideHeight,profile.sideRadius);m.compose(p,q,s);if(!omitted)side.setMatrixAt(i,m);
+  const a=random()*6.28,k=profile.sideOffset*horizontalScale;p.set(x+Math.cos(a)*k,y+profile.sideY,z+Math.sin(a)*k);s.set(profile.sideRadius*horizontalScale,profile.sideHeight,profile.sideRadius*horizontalScale);m.compose(p,q,s);if(!omitted)side.setMatrixAt(i,m);
   c.multiplyScalar(.8+random()*.3);if(!omitted){side.setColorAt(i,c);installed++;}
  });
  for(const mesh of [trunk,crown,side]){mesh.count=installed;mesh.userData.sourceTreeRows=all.length;mesh.userData.excludedProceduralRoots=excluded.length;mesh.instanceMatrix.needsUpdate=true;mesh.castShadow=true;mesh.frustumCulled=false;}
@@ -221,6 +228,7 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
   mesh.dispose(); // Release only the unused instance buffers, not shared assets.
  }
  buildSurveyedTreeBranches(THREE,layer,branchSegments);
+ layer.userData.treeCrownClearance={interpretive:true,results:clearanceResults};
  return installed;
 }
 
