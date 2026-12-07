@@ -72,9 +72,11 @@ export function stageSurveyLayer(THREE,parent,make,validate=()=>true,prepare=()=
    parent.add(next.layer);
    return next;
  }catch(error){
-   const geometries=new Set(),materials=new Set(),liveMaterials=new Set();
-   parent.traverse(o=>{for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)liveMaterials.add(m);});
-   staging.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.isInstancedMesh)o.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])if(m&&!liveMaterials.has(m))materials.add(m);});
+   const geometries=new Set(),materials=new Set(),liveMaterials=new Set(),liveGeometries=new Set();
+   // The scene can reuse geometry across districts and layers; do not invalidate a live buffer.
+   let liveRoot=parent;while(liveRoot.parent)liveRoot=liveRoot.parent;
+   liveRoot.traverse(o=>{if(o.geometry)liveGeometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)liveMaterials.add(m);});
+   staging.traverse(o=>{if(o.geometry&&!liveGeometries.has(o.geometry))geometries.add(o.geometry);if(o.isInstancedMesh)o.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])if(m&&!liveMaterials.has(m))materials.add(m);});
    for(const g of geometries)g.dispose();for(const m of materials)m.dispose();
    staging.clear();throw error;
  }
