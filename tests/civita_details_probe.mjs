@@ -608,3 +608,27 @@ await import('./civita_spatial_instances_probe.mjs');
  console.log('CIVITA-NEAR-CROWN-DETAIL-OK',{near,far,baseTriangles:bp.count/3,nearTriangles:fp.count/3});
  base.dispose();fine.dispose();
 }
+
+// Independent source-envelope regressions run in the existing data job.
+await import('./civita_tree_clearance_probe.mjs');
+
+ // MAYOR-254: verify source-root preservation and installed primary crown transforms, not only helper math.
+ {
+  const evidence=d.layer.userData.treeCrownClearance;
+  assert.equal(evidence?.interpretive,true);
+  assert.ok(Array.isArray(evidence.results));
+  const primary=d.layer.getObjectByName('civita-tree-crowns'),trunks=d.layer.getObjectByName('civita-tree-trunks');
+  const mat=new THREE.Matrix4(),pos=new THREE.Vector3(),rot=new THREE.Quaternion(),scale=new THREE.Vector3();
+  function instances(group){
+   const out=[];group.traverse(o=>{if(!o.isInstancedMesh)return;for(let i=0;i<o.count;i++){o.getMatrixAt(i,mat);mat.decompose(pos,rot,scale);out.push({x:pos.x,z:pos.z,rx:scale.x,rz:scale.z});}});return out;
+  }
+  const crowns=instances(primary),roots=instances(trunks);
+  for(const row of evidence.results){
+   assert.ok(roots.some(r=>Math.hypot(r.x-row.x,r.z-row.z)<.005),'existing source root retained');
+   if(row.status!=='reduced'){assert.equal(row.scale,1);continue;}
+   const crown=crowns.find(r=>Math.hypot(r.x-row.x,r.z-row.z)<.005);
+   assert.ok(crown,'primary crown at retained root');
+   assert.ok(1.001*Math.max(crown.rx,crown.rz)+.08<=row.distance+.005,'installed main crown fits conservative measured shell envelope');
+  }
+  console.log('CIVITA-CROWN-RUNTIME-ENVELOPE-OK',{reduced:evidence.results.filter(x=>x.status==='reduced').length,unresolved:evidence.results.filter(x=>x.status!=='reduced').length});
+ }
