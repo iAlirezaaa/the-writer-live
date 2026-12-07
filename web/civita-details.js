@@ -1,3 +1,4 @@
+import {applyNearCrownDetail} from './civita-crown-relief.js?v=mayor249';
 import {finishCitySurface} from './civita-surface-finish.js?v=mayor248';
 import {gateOgivalHeight} from './civita-buildings.js?v=mayor187-ogival';
 import {partitionStaticInstances} from './civita-spatial-instances.js?v=mayor240';
@@ -215,7 +216,8 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
  // camera, even when most of the forest was behind it or beyond the frustum.
  for(const mesh of [trunk,crown,side]){
   // Finer cells near the inhabited plateau; preserve outer 200m grid and every source transform.
-  layer.add(partitionStaticInstances(THREE,mesh,{nearBounds:[-160,-140,210,110],nearCellSize:64}));
+  const group=partitionStaticInstances(THREE,mesh,{nearBounds:[-160,-140,210,110],nearCellSize:64});
+  layer.add(mesh===trunk?group:applyNearCrownDetail(THREE,group));
   mesh.dispose(); // Release only the unused instance buffers, not shared assets.
  }
  buildSurveyedTreeBranches(THREE,layer,branchSegments);
