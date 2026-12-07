@@ -283,7 +283,9 @@ async function sourceCensus(){
     const outer=initial.outerWoodland;
     assert.ok(['ready','empty'].includes(outer.status),'Outer woodland source must resolve without runtime failure');
     assert.ok(outer.patches>=0&&outer.patches<=480);
-    assert.equal(outer.instances,outer.patches*3);
+    assert.equal(outer.lobes,outer.patches*3);
+    assert.ok(outer.diagnostics&&outer.diagnostics.planned===outer.diagnostics.accepted+outer.diagnostics.rejected);
+    assert.equal(outer.diagnostics.accepted,outer.patches);
     assert.equal(outer.triangles,outer.patches*60);
     console.log('CIVITA-OUTER-WOODLAND-ACTUAL',JSON.stringify(outer));
     assert.ok(initial.paving.sanDonatoGravelCells>0,'San Donato must install source-bounded gravel finish');

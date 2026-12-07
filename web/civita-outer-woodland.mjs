@@ -1,3 +1,4 @@
+import {buildOuterPatchVertices} from './civita-outer-woodland-contact.mjs?v=mayor247';
 // MAYOR-224: bounded interpretive volume on existing licensed outer DBGT drape; not a tree survey.
 export function woodlandWeight(r,g,b,a=255){
  if(a!==255||![r,g,b].every(v=>Number.isFinite(v)&&v>=0&&v<=255))return 0;
@@ -52,18 +53,34 @@ export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightA
  const e=grid.extent,weight=(x,z)=>{const u=(x-e[0])/(e[2]-e[0]),v=(z-e[1])/(e[3]-e[1]);if(!Number.isFinite(u+v)||u<0||u>1||v<0||v>1)return 0;
  const i=4*(Math.min(canvas.height-1,Math.floor(v*canvas.height))*canvas.width+Math.min(canvas.width-1,Math.floor(u*canvas.width)));return woodlandWeight(pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]);};
  const plan=planOuterWoodland(e,innerExtent,weight,heightAt,data);
- layer.userData.outerWoodlandStatus=plan.length?'ready':'empty';
- layer.userData.outerWoodlandPatches=plan.length;
- if(!plan.length)return;
- const geometry=new THREE.IcosahedronGeometry(1,0),material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
- // Render in spatial blocks so near-town cameras do not submit the whole outer valley.
- const blocks=new Map();
- for(const patch of plan){const k=Math.floor(patch.x/160)+','+Math.floor(patch.z/160);if(!blocks.has(k))blocks.set(k,[]);blocks.get(k).push(patch);}
- const group=new THREE.Group();group.name='civita-outer-woodland-study';group.userData={interpretive:true,source:'Regione Lazio DBGT 2014 colour drape proxy',patches:plan.length,triangles:plan.length*60,physicalCollider:false};
- const dummy=new THREE.Object3D(),color=new THREE.Color();
- for(const [key,patches] of blocks){const mesh=new THREE.InstancedMesh(geometry,material,patches.length*3);mesh.name='outer-woodland-'+key;let i=0;
- for(const p of patches)for(const l of p.lobes){dummy.position.set(l.x,l.y,l.z);dummy.rotation.set(0,l.yaw,0);dummy.scale.set(l.sx,l.sy,l.sz);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);color.setRGB(.06+p.tone*.035,.115+p.tone*.055,.03+p.tone*.018);mesh.setColorAt(i++,color);}
- mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();mesh.receiveShadow=true;group.add(mesh);
+ const template=new THREE.IcosahedronGeometry(1,0);
+ const positions=template.attributes.position.array,blocks=new Map();
+ let accepted=0,rejected=0,triangles=0;
+ // Keep existing candidate locations. Reject unsupported full geometry; no new plants or mask.
+ for(const patch of plan){
+  const verts=buildOuterPatchVertices(patch,positions,heightAt,weight);
+  if(!verts){rejected++;continue;}
+  const key=Math.floor(patch.x/160)+','+Math.floor(patch.z/160);
+  if(!blocks.has(key))blocks.set(key,{positions:[],colors:[]});
+  const block=blocks.get(key),color=[.06+patch.tone*.035,.115+patch.tone*.055,.03+patch.tone*.018];
+  block.positions.push(...verts);
+  for(let i=0;i<verts.length/3;i++)block.colors.push(...color);
+  accepted++;triangles+=verts.length/9;
+ }
+ template.dispose();
+ layer.userData.outerWoodlandStatus=accepted?'ready':'empty';
+ layer.userData.outerWoodlandPatches=accepted;
+ layer.userData.outerWoodlandDiagnostics={planned:plan.length,accepted,rejected};
+ if(!accepted)return;
+ const material=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,flatShading:true});
+ const group=new THREE.Group();group.name='civita-outer-woodland-study';
+ group.userData={interpretive:true,source:'Regione Lazio DBGT 2014 colour drape proxy',patches:accepted,lobes:accepted*3,triangles,physicalCollider:false};
+ for(const [key,block] of blocks){
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(block.positions,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(block.colors,3));
+  geo.computeVertexNormals();geo.computeBoundingSphere();
+  const mesh=new THREE.Mesh(geo,material);mesh.name='outer-woodland-'+key;mesh.receiveShadow=true;group.add(mesh);
  }
  layer.add(group);
 }
