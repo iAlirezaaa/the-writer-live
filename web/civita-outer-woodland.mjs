@@ -47,34 +47,42 @@ export function planOuterWoodland(extent,innerExtent,weightAt,heightAt,data={},l
 
 /* MAYOR-285: north apron understory from the existing coarse DBGT colour drape.
  * 10m outer DEM, no new tree identities, not a garden or measured canopy map. */
-export function planNorthApron(extent,inner,weight,height,data,walks,patches=[]){
+export function planNorthApron(extent,inner,weight,height,data,walks,patches=[],step=10){
+ if(step!==10&&step!==5)return [];
  if(!Array.isArray(extent)||!Array.isArray(inner)||extent.length!==4||inner.length!==4||![...extent,...inner].every(Number.isFinite)||!walks?.routes?.length||!data?.volumes?.length)return [];
  const valid=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
  const boxes=data.volumes.filter(v=>v.ring?.length>=3&&v.ring.every(valid)&&Number.isFinite(v.base_y)).map(v=>({base:v.base_y,b:[Math.min(...v.ring.map(p=>p[0])),Math.min(...v.ring.map(p=>p[1])),Math.max(...v.ring.map(p=>p[0])),Math.max(...v.ring.map(p=>p[1]))]}));
  const bd=(x,z,b)=>Math.hypot(Math.max(b[0]-x,0,x-b[2]),Math.max(b[1]-z,0,z-b[3]));
  const dist=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);};
- const pad=Math.SQRT2*5,segments=[],offset=walks.osm_offset?.length===2&&walks.osm_offset.every(Number.isFinite)?walks.osm_offset:[0,0];
+ const half=step/2,pad=Math.SQRT2*half,segments=[],offset=walks.osm_offset?.length===2&&walks.osm_offset.every(Number.isFinite)?walks.osm_offset:[0,0];
  const add=(line,clear)=>{if(Array.isArray(line))for(let i=1;i<line.length;i++)if(valid(line[i-1])&&valid(line[i]))segments.push([line[i-1],line[i],clear+pad]);};
  for(const r of walks.routes)add(r.points,6);
  for(const r of data.paths||[])add((r.points||[]).map(p=>valid(p)?[p[0]+offset[0],p[1]+offset[1]]:null),3);
  for(const r of [...(data.bridge_edges||[]),...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[])])add(r,3);
- const roots=(data.trees_measured||[]).filter(valid),cells=[];
+ const roots=[...(data.trees_measured||[]),...(step===5?(data.trees_scattered||[]):[])].filter(valid),cells=[];
  // Align to outer survey grid; do not extrapolate into the inner mesh or beyond a bounded northern apron.
- const ring=[[0,0],[0,5],[0,10],[5,10],[10,10],[10,5],[10,0],[5,0],[5,5]];
- for(let x=extent[0]+Math.max(0,Math.ceil((-145-extent[0])/10))*10;x+10<=Math.min(180,extent[2]);x+=10)
- for(let z=extent[1]+Math.max(0,Math.ceil((-250-extent[1])/10))*10;z+10<=Math.min(inner[1]-2,extent[3]);z+=10){
-  const cx=x+5,cz=z+5;
+ const ring=[[0,0],[0,half],[0,step],[half,step],[step,step],[step,half],[step,0],[half,0],[half,half]];
+ for(let x=extent[0]+Math.max(0,Math.ceil((-145-extent[0])/step))*step;x+step<=Math.min(180,extent[2]);x+=step)
+ for(let z=extent[1]+Math.max(0,Math.ceil((-250-extent[1])/step))*step;z+step<=Math.min(inner[1]-2,extent[3]);z+=step){
+  const cx=x+half,cz=z+half;
   let nearest=null,d=Infinity;for(const v of boxes){const q=bd(cx,cz,v.b);if(q<d){d=q;nearest=v;}}
   if(!nearest||d<pad+6||d>140||segments.some(([a,b,p])=>dist(cx,cz,a,b)<p)||roots.some(r=>Math.hypot(cx-r[0],cz-r[1])<pad+.55)||patches.some(p=>Math.hypot(cx-p.x,cz-p.z)<pad+p.radius))continue;
   const points=ring.map(([a,b])=>[x+a,height(x+a,z+b),z+b]);
   if(points.some(p=>!Number.isFinite(p[1])||p[1]>nearest.base-12||!(weight(p[0],p[2])>=.92)))continue;
   let steep=false;for(let a=0;a<points.length;a++)for(let b=a+1;b<points.length;b++)if(Math.abs(points[a][1]-points[b][1])>.65*Math.hypot(points[a][0]-points[b][0],points[a][2]-points[b][2]))steep=true;
-  if(!steep)cells.push({x,z,points});
+  if(!steep)cells.push({x,z,points,step});
  }
  return cells;
 }
+// MAYOR-286: smaller render cells on the same coarse interpolated DEM, not higher-resolution survey.
+export function refineNorthApron(extent,inner,weight,height,data,walks,patches=[]){
+ const coarse=planNorthApron(extent,inner,weight,height,data,walks,patches,10);
+ const occupied=new Set(coarse.map(c=>Math.round((c.x-extent[0])/10)+','+Math.round((c.z-extent[1])/10)));
+ const fine=planNorthApron(extent,inner,weight,height,data,walks,patches,5).filter(c=>!occupied.has(Math.floor((c.x-extent[0]+1e-7)/10)+','+Math.floor((c.z-extent[1]+1e-7)/10)));
+ return {cells:[...coarse,...fine],coarseCells:coarse.length,fineCells:fine.length,areaM2:coarse.length*100+fine.length*25};
+}
 export function northApronVertices(cells){
- const out=[];for(const c of cells){const points=c.points.map((p,i)=>[p[0],p[1]+(i===8?.28:.035),p[2]]);
+ const out=[];for(const c of cells){const points=c.points.map((p,i)=>[p[0],p[1]+(i===8?(c.step===5?.14:.28):.035),p[2]]);
  for(let i=0;i<8;i++)out.push(...points[8],...points[i],...points[(i+1)%8]);}
  return out;
 }
@@ -84,7 +92,7 @@ function attachNorthApron(THREE,layer,cells){
  geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.computeVertexNormals();geo.computeBoundingSphere();
  const material=new THREE.MeshStandardMaterial({color:0x344825,roughness:1,flatShading:true});
  const mesh=new THREE.Mesh(geo,material);mesh.name='civita-north-apron-understory-study';mesh.receiveShadow=true;
- mesh.userData={interpretive:true,source:'Regione Lazio DBGT 2014 outer colour drape proxy',cells:cells.length,areaM2:cells.length*100,physicalCollider:false};layer.add(mesh);
+ mesh.userData={interpretive:true,source:'Regione Lazio DBGT 2014 outer colour drape proxy',cells:cells.length,areaM2:cells.reduce((sum,c)=>sum+(c.step||10)**2,0),physicalCollider:false};layer.add(mesh);
 }
 
 export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightAt,data,walks){
@@ -113,9 +121,9 @@ export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightA
  template.dispose();
  layer.userData.outerWoodlandStatus=accepted?'ready':'empty';
  layer.userData.outerWoodlandPatches=accepted;
- const north=planNorthApron(e,innerExtent,weight,heightAt,data,walks,plan);
- attachNorthApron(THREE,layer,north);
- layer.userData.outerWoodlandDiagnostics={planned:plan.length,accepted,rejected,northApronCells:north.length,northApronM2:north.length*100};
+ const north=refineNorthApron(e,innerExtent,weight,heightAt,data,walks,plan);
+ attachNorthApron(THREE,layer,north.cells);
+ layer.userData.outerWoodlandDiagnostics={planned:plan.length,accepted,rejected,northApronCells:north.cells.length,northApronM2:north.areaM2,northApronCoarseCells:north.coarseCells,northApronFineCells:north.fineCells};
  if(!accepted)return;
  const material=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,flatShading:true});
  const group=new THREE.Group();group.name='civita-outer-woodland-study';

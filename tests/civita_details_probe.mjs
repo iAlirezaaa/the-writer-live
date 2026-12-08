@@ -851,3 +851,17 @@ await import('./civita_tree_clearance_probe.mjs');
  assert.equal(planNorthApron(e,inner,()=>1,()=>0,data,{}).length,0);
  console.log('CIVITA-NORTH-APRON-OK',JSON.stringify({fixtureCells:cells.length,fixtureM2:cells.length*100}));
 }
+
+// MAYOR-286: adaptive rendering on existing 10m source; no extra source resolution.
+{
+ const {planNorthApron,refineNorthApron,northApronVertices}=await import('../web/civita-outer-woodland.mjs');
+ const e=[-150,-250,180,100],inner=[-100,-110,180,100],data={volumes:[{ring:[[-5,-100],[5,-100],[5,-90],[-5,-90]],base_y:30}],trees_measured:[[15,-175,0]],trees_scattered:[[22,-185,0]]},walks={routes:[{points:[[-140,-165,3],[160,-165,3]]}]};
+ const coarse=planNorthApron(e,inner,()=>1,()=>0,data,walks),r=refineNorthApron(e,inner,()=>1,()=>0,data,walks);
+ assert.equal(r.coarseCells,coarse.length);assert.ok(r.fineCells>0);assert.equal(r.areaM2,r.coarseCells*100+r.fineCells*25);
+ assert.ok(r.cells.filter(c=>c.step===5).every(c=>!coarse.some(k=>c.x<k.x+10&&c.x+5>k.x&&c.z<k.z+10&&c.z+5>k.z)));
+ assert.ok(r.cells.filter(c=>c.step===5).every(c=>Math.hypot(c.x+2.5-22,c.z+2.5+185)>=Math.SQRT2*2.5+.55));
+ assert.equal(refineNorthApron(e,inner,()=>.91,()=>0,data,walks).areaM2,0);
+ assert.equal(refineNorthApron(e,inner,()=>1,()=>19,data,walks).areaM2,0);
+ assert.equal(northApronVertices(r.cells).length,r.cells.length*72);
+ console.log('CIVITA-NORTH-APRON-REFINEMENT-OK',JSON.stringify({fixtureCoarse:r.coarseCells,fixtureFine:r.fineCells,fixtureM2:r.areaM2}));
+}
