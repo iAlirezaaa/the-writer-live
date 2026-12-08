@@ -204,10 +204,10 @@ function townDoor(THREE,g,b,K,x,y,z,name,{w=DOOR_W,h=DOOR_H,fill=K.doorWood}={})
  const m=new THREE.Mesh(tileUV(new THREE.ExtrudeGeometry(frame,{depth:.16,bevelEnabled:false,curveSegments:14})),K.peperino);m.position.set(x,y,z-.01);m.name='peperino-'+name+'-frame';m.castShadow=m.receiveShadow=true;g.add(m);
  return door;
 }
-function leaves(THREE,g,list){
- const colors=[0x4f7a2e,0x5f8a34,0x3f6a2a,0x6f9440,0x7c9c44],mesh=new THREE.InstancedMesh(new THREE.CircleGeometry(.15,5),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.75,side:THREE.DoubleSide}),Math.max(1,list.length));
+function leaves(THREE,g,list,{radius=.15,canopy=false}={}){
+ const colors=[0x4f7a2e,0x5f8a34,0x3f6a2a,0x6f9440,0x7c9c44],mesh=new THREE.InstancedMesh(new THREE.CircleGeometry(radius,5),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.75,side:THREE.DoubleSide}),Math.max(1,list.length));
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),p=new THREE.Vector3(),s=new THREE.Vector3(),c=new THREE.Color(),r=seeded(211);
- list.forEach((it,i)=>{e.set((r()-.5)*.9,(r()-.5)*.9,r()*6.3);q.setFromEuler(e);p.set(...it);s.setScalar(.8+r()*.8);m.compose(p,q,s);mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(colors[Math.floor(r()*colors.length)]));});
+ list.forEach((it,i)=>{e.set((canopy?-Math.PI/2:0)+(r()-.5)*.9,(r()-.5)*.9,r()*6.3);q.setFromEuler(e);p.set(...it);s.setScalar(.8+r()*.8);m.compose(p,q,s);mesh.setMatrixAt(i,m);mesh.setColorAt(i,c.setHex(colors[Math.floor(r()*colors.length)]));});
  mesh.count=list.length;mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;mesh.frustumCulled=false;mesh.name='vine-leaves';g.add(mesh);
 }
 
@@ -292,7 +292,8 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
   if(Math.sin(x*4.4)+Math.cos(zz*5.7)<-.55)continue;
   vine.push([x,beamY+.13+ar()*.07,zz]);
  }
- leaves(THREE,arbor,vine);arbor.children.at(-1).name='arbor-vine-leaves';
+ leaves(THREE,arbor,vine,{canopy:true});arbor.children.at(-1).name='arbor-vine-leaves';
+ arbor.children.at(-1).castShadow=true;arbor.children.at(-1).receiveShadow=true;
  // MAYOR-208: the Institute terrace photo shows woody vine branches, not
  // disconnected foliage. Original geometry limited to existing support posts
  // and roof beams; no measured vine age, species or house identity claim.
@@ -354,6 +355,25 @@ export function buildWriterFacade(THREE,parent,{storey=STOREY,groundAt=null,drop
  b.cyl(.019,.019,.035,K.iron,lc+1.25,y0+2.273,z+.38,'lantern-hanger');
  b.box(.26,.18,.02,K.ceramic,lc+1.15,y0+1.55,z+.02,'house-number-tile');
  for(const [x,flower] of [[lx0+.5,true],[lc,false],[lx1-.5,true]]){b.cyl(.14,.1,.2,K.clay,x,1.1,z+ld-.12,'landing-pot');attachWriterPot(THREE,g,K,x,1.2,z+ld-.12,.14,flower,'landing-plant',x);}
+ // MAYOR-271: 2019 Institute program summary, p.4, documents trailing
+ // foliage at the terrace coping. Interpretive cascade from the existing
+ // central pot, not a new root, exact placement, or measured species.
+ const cascade=new THREE.Group();cascade.name='writer-terrace-trailing-foliage';g.add(cascade);
+ const trailing=[],bark=new THREE.MeshStandardMaterial({color:0x61513a,roughness:1});
+ for(let k=-2;k<=2;k++){
+  const points=[[lc+k*.028,1.25,z+ld-.08],[lc+k*.065,1.10,z+ld+.023]];
+  for(let j=0;j<8;j++){
+   const t=j/7,x=lc+k*(.07+.065*t)+.04*Math.sin(j*.9+k),y=1.02-.70*t+.045*Math.abs(k)*t,zz=z+ld+.025;
+   points.push([x,y,zz]);
+   for(const side of [-1,1])trailing.push([x+side*.055,y+.018*side,zz+.005]);
+  }
+  const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+  const stem=new THREE.Mesh(new THREE.TubeGeometry(curve,16,.012,5,false),bark);
+  stem.name='trailing-vine-stem';cascade.add(stem);
+ }
+ leaves(THREE,cascade,trailing,{radius:.075});
+ cascade.children.at(-1).name='trailing-vine-leaves';cascade.children.at(-1).castShadow=true;
+ cascade.userData={interpretive:true,physicalCollider:false,existingPlanter:true,leafCount:trailing.length,source:'Civita Institute 2019 program summary p.4; terrace visual study'};
  const potX=lx1+.5,potZ=z+1.3,plinth=groundPlanterSupport(ground,potX,potZ),potY=plinth?.top??ground(potX,potZ);
  if(plinth)b.stone(plinth.width,plinth.top-plinth.bottom,plinth.width,potX,(plinth.top+plinth.bottom)/2,potZ,'door-pot-plinth');
  b.cyl(.2,.15,.36,K.clay,potX,potY+.18-.002,potZ,'door-pot');attachWriterPot(THREE,g,K,potX,potY+.358,potZ,.2,false,'door-plant');
