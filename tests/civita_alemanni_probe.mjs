@@ -89,9 +89,15 @@ for(const o of principal){
 }
 
 const stonework=model.layer.getObjectByName('civita-alemanni-stonework');
-assert.ok(stonework&&stonework.isInstancedMesh&&stonework.count===10);
+assert.ok(stonework&&stonework.isInstancedMesh&&stonework.count===11);
 assert.equal(stonework.userData.metricDetailsInterpretive,true);
 assert.equal(stonework.userData.sourceUrl,ALEMANNI_FACADE_REFERENCE.sourceUrl);
+const atticCourse=profile.courses.find(c=>c.kind==='attic-sill');
+assert.ok(atticCourse&&atticCourse.y+atticCourse.h<attic[0].y-attic[0].frameSill);
+const museum=model.layer.getObjectByName('civita-alemanni-museum-front');
+const jambs=[];museum.traverse(o=>{if(o.name==='museum-portal-jamb-block')jambs.push(o);});
+assert.ok(jambs.length>=10&&jambs.length%2===0);
+for(const j of jambs){const w=j.geometry.parameters.width;assert.ok(Math.abs(j.position.x)-w/2>portal.w/2,'rusticated blocks stay outside the actual portal');assert.ok(j.position.y-j.geometry.parameters.height/2>=0);assert.ok(j.position.y+j.geometry.parameters.height/2<=portal.h-portal.w/2);}
 let courseRays=0;
 for(const c of profile.courses)for(const t of [.06,.24,.43,.64,.87]){
  const x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;
