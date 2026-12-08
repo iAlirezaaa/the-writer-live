@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,wallGroundNode,doorPlanterSupport,arch,stairTerrainBacking,firstStairTop,planSanDonatoFront,planBellTower} from '../web/civita-details.js';
+import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,wallGroundNode,boundaryWallTop,wallSideUV,doorPlanterSupport,arch,stairTerrainBacking,firstStairTop,planSanDonatoFront,planBellTower} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -742,4 +742,31 @@ await import('./civita_tree_clearance_probe.mjs');
  const group=buildWoodlandCover(THREE,new THREE.Group(),plan,texture,extent,material),normals=new Map();let shared=0,meshes=0;
  group.traverse(o=>{if(!o.isMesh)return;meshes++;assert.equal(o.material,material);assert.equal(o.material.onBeforeCompile,shaderHook);assert.equal(o.material.vertexColors,false);const p=o.geometry.attributes.position,n=o.geometry.attributes.normal;for(let i=0;i<p.count;i++){const k=[p.getX(i),p.getY(i),p.getZ(i)].join(','),v=[n.getX(i),n.getY(i),n.getZ(i)];assert.ok(v[1]>0&&Math.abs(Math.hypot(...v)-1)<1e-6);if(normals.has(k)){assert.deepEqual(normals.get(k),v);shared++;}normals.set(k,v);}o.geometry.dispose();});
  assert.ok(meshes>=2&&shared>0);assert.equal(material.map,texture);material.dispose();texture.dispose();console.log('CIVITA-WOODLAND-SHADER-PARITY-OK',JSON.stringify({meshes,shared}));
+}
+// MAYOR-265: real survey walls and explicit side UV, retaining the source centreline.
+{
+ const stats=d.layer.getObjectByName('civita-survey-walls').userData.support;
+ assert.ok(stats.sideLengthM>1000);
+ assert.ok(stats.boundaryAdjustedOverHalf>0&&stats.boundaryPreviouslyBuried>0);
+ assert.ok(stats.boundaryMaxAdjustmentM>1);
+ assert.equal(stats.boundaryAppliedAdjustments,0,'untested crest changes must not enter release geometry');
+ assert.equal(stats.boundaryHeightMode,'legacy-crest-diagnostic-only');
+ assert.equal(boundaryWallTop(2,3,5,()=>NaN),5);
+ assert.equal(boundaryWallTop(2,3,5,(x,z)=>x+z),6.25);
+ const a=[0,0,0],b=[3,0,4],c=[3,1,4],e=[0,1,0];
+ const uv=wallSideUV(a,b,c,e,0,5),uv2=wallSideUV(b,[3,0,9],[3,1,9],c,5,10);
+ assert.equal(uv[1][0],uv2[0][0]);assert.equal(uv[2][0],uv2[3][0]);
+ assert.ok(Math.abs(uv[1][0]-5/3.6)<1e-12);
+ assert.ok(Math.abs(uv[2][1]-1/3.6)<1e-12);
+ const mesh=d.layer.getObjectByName('civita-survey-walls'),p=mesh.geometry.attributes.position,u=mesh.geometry.attributes.uv;
+ let verticalSideQuads=0;
+ for(let i=0;i<p.count;i+=6){
+  const span=Math.hypot(p.getX(i+1)-p.getX(i),p.getZ(i+1)-p.getZ(i));
+  const vertical=Math.hypot(p.getX(i+2)-p.getX(i+1),p.getZ(i+2)-p.getZ(i+1))<1e-5&&p.getY(i+2)>p.getY(i+1);
+  if(!vertical||span<.03)continue;
+  for(let j=0;j<6;j++)assert.ok(Math.abs(u.getY(i+j)-p.getY(i+j)/3.6)<1e-4,'vertical wall UV height');
+  verticalSideQuads++;
+ }
+ assert.ok(verticalSideQuads>1000);
+ console.log('CIVITA-WALL-CONTINUOUS-SIDE-UV-AND-BOUNDARY-TOP-OK',JSON.stringify(stats),verticalSideQuads);
 }
