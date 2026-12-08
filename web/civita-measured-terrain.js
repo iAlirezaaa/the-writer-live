@@ -230,9 +230,22 @@ float civitaRockPlanes(vec3 p,vec3 n){
  // Use actual triangle orientation (fallback to interpolated normal for degenerate fragments).
  float woodlandUp=length(faceCross)>.00001?abs(faceNormal.y):abs(vCivitaNormal.y);
  float woodlandFaceSupport=smoothstep(.26,.70,woodlandUp);
+ // MAYOR-275: multi-scale canopy shading only on the existing source woodland mask.
+ // Derivatives are evaluated outside the branch so coarse views do not shimmer.
+ vec2 canopyXZ=vCivitaPos.xz;
+ float canopyFootprint=length(fwidth(canopyXZ));
+ float canopyFine=1.0-smoothstep(.24,1.15,canopyFootprint);
+ float canopyMedium=1.0-smoothstep(1.0,3.8,canopyFootprint);
  if(woodland>.001&&woodlandFaceSupport>.001){
-  float crownClumps=.68*civitaNoise(vCivitaPos.xz*.44)+.32*civitaNoise(vCivitaPos.xz*1.6);
-  vec3 forestCover=mix(vec3(.035,.065,.018),vec3(.14,.23,.065),crownClumps);
+  vec2 canopyWarp=vec2(civitaNoise(canopyXZ*.17),civitaNoise(canopyXZ*.17+vec2(13.1,7.7)))-.5;
+  vec2 canopyP=canopyXZ+canopyWarp*1.35;
+  float canopyBroad=civitaNoise(canopyP*.18);
+  float canopyCrown=civitaNoise(canopyP*.56);
+  float canopyGap=1.0-smoothstep(.22,.55,canopyCrown);
+  float canopyLeaf=civitaNoise(canopyP*2.2);
+  float canopyTone=clamp(.26+.52*canopyBroad+.30*(canopyCrown-.5)*canopyMedium+.16*(canopyLeaf-.5)*canopyFine,0.0,1.0);
+  vec3 forestCover=mix(vec3(.027,.049,.015),vec3(.155,.252,.076),canopyTone);
+  forestCover*=1.0-.30*canopyGap*canopyMedium;
   diffuseColor.rgb=mix(diffuseColor.rgb,forestCover,woodland*woodlandFaceSupport*(.58+.28*clumps));
  }
  // The drape marks lanes and squares in neutral grey; in the village they are grey basalt cobbles.

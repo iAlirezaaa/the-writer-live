@@ -317,3 +317,19 @@ await import('./civita_gardens_probe.mjs');
  assert.equal(gd,0);assert.equal(md,0);assert.equal(owned,1);assert.equal(other.children[0].geometry,geometry);assert.equal(root.children.length,0);
  console.log('CIVITA-OPTIONAL-LAYER-SHARED-RESOURCE-OK');
 }
+
+// MAYOR-275: source-gated woodland finish and derivative-safe distance filtering.
+// This verifies actual shader injection and the intended bounded fade, not GPU compilation.
+{
+ const f=shader.fragmentShader;
+ const footprint=f.indexOf('float canopyFootprint=length(fwidth(canopyXZ));');
+ const branch=f.indexOf('if(woodland>.001&&woodlandFaceSupport>.001)');
+ assert.ok(footprint>=0&&branch>footprint);
+ assert.ok(f.includes('float canopyFine=1.0-smoothstep(.24,1.15,canopyFootprint)'));
+ assert.ok(f.includes('float canopyMedium=1.0-smoothstep(1.0,3.8,canopyFootprint)'));
+ assert.ok(f.includes('forestCover*=1.0-.30*canopyGap*canopyMedium'));
+ assert.ok(f.includes('woodland*woodlandFaceSupport*(.58+.28*clumps)'));
+ const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+ for(const [a,b] of [[.24,1.15],[1,3.8]]){let prev=1;for(let i=0;i<=500;i++){const w=1-smooth(a,b,i/100);assert.ok(w>=0&&w<=prev+1e-12);prev=w;}assert.equal(prev,0);}
+ console.log('CIVITA-WOODLAND-CANOPY-FINISH-OK');
+}
