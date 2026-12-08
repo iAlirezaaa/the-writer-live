@@ -12,7 +12,7 @@ function rng(seed){let s=seed>>>0||1;return ()=>{s=(s*1664525+1013904223)>>>0;re
 
 class Strip{
  constructor(){this.p=[];this.n=[];this.uv=[];}
- quad(a,b,c,d){
+ quad(a,b,c,d,explicitUV=null){
   // Surveyed quads can be non-planar: use each actual triangle's normal.
   const normal=(u,v,w)=>{
    const x=v[0]-u[0],y=v[1]-u[1],z=v[2]-u[2],X=w[0]-u[0],Y=w[1]-u[1],Z=w[2]-u[2];
@@ -24,7 +24,8 @@ class Strip{
   for(const n of [n1,n2])for(let i=0;i<3;i++)this.n.push(...n);
   // Texture runs along the face: horizontally by whichever axis it follows, flat tops by plan position.
   const flat=Math.abs(y)>.7,alongX=Math.abs(x)<Math.abs(z),uv=q=>flat?[q[0]/3.6,q[2]/3.6]:[(alongX?q[0]:q[2])/3.6,q[1]/3.6];
-  this.uv.push(...uv(a),...uv(b),...uv(c),...uv(a),...uv(c),...uv(d));
+  const [ua,ub,uc,ud]=explicitUV||[uv(a),uv(b),uv(c),uv(d)];
+  this.uv.push(...ua,...ub,...uc,...ua,...uc,...ud);
  }
  geometry(THREE){const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(this.p,3));
@@ -55,6 +56,17 @@ export function wallGroundNode(x,z,ox,oz,base,surfaceHeightAt){
  const finite=samples.filter(Number.isFinite);
  return {bottom:finite.length?Math.min(base,...finite.map(y=>y-.15)):base,missing:3-finite.length};
 }
+// MAYOR-265: the boundary wall height is an interpretive 1.25 m, not surveyed.
+// Sample the original DEM along the measured centreline instead of bridging
+// terrain undulations with a straight line between source endpoints.
+export function boundaryWallTop(x,z,oldTop,heightAt){
+ const y=heightAt(x,z);
+ return Number.isFinite(y)?y+1.25:oldTop;
+}
+// Keep a consistent horizontal stone scale along bends, independent of azimuth.
+export function wallSideUV(a,b,c,d,u0,u1){
+ return [[u0/3.6,a[1]/3.6],[u1/3.6,b[1]/3.6],[u1/3.6,c[1]/3.6],[u0/3.6,d[1]/3.6]];
+}
 function addWalls(strip,lines,heightAt,kind,width,bounds,surfaceHeightAt,stats){
  const vector=(p,q)=>[q[0]-p[0],q[1]-p[1]];
  const valid=(p,q)=>{if(!p||!q)return false;const l=Math.hypot(...vector(p,q)),P=wallProfile(p,heightAt,kind),Q=wallProfile(q,heightAt,kind);return l>=.05&&l<=60&&[P.top,P.bottom,Q.top,Q.bottom].every(Number.isFinite);};
@@ -68,11 +80,16 @@ function addWalls(strip,lines,heightAt,kind,width,bounds,surfaceHeightAt,stats){
    const raw=nodes.map(n=>n.bottom);
    nodes.forEach((n,i)=>{n.bottom=Math.min(raw[i],raw[i-1]??raw[i],raw[i+1]??raw[i]);if(n.bottom<n.base-1e-7)stats.lowered++;});
    const p=(n,y,k)=>[n.x+n.ox*k,y,n.z+n.oz*k];
+   let chainage=0;
    for(let j=0;j<nodes.length-1;j++){
     const a=nodes[j],b=nodes[j+1];
     const al=p(a,a.bottom,1),ar=p(a,a.bottom,-1),bl=p(b,b.bottom,1),br=p(b,b.bottom,-1);
     const at=p(a,a.top,1),au=p(a,a.top,-1),bt=p(b,b.top,1),bu=p(b,b.top,-1);
-    strip.quad(al,bl,bt,at);strip.quad(br,ar,au,bu);strip.quad(at,bt,bu,au);
+    const end=chainage+Math.hypot(b.x-a.x,b.z-a.z);
+    strip.quad(al,bl,bt,at,wallSideUV(al,bl,bt,at,chainage,end));
+    strip.quad(br,ar,au,bu,wallSideUV(br,ar,au,bu,end,chainage));
+    strip.quad(at,bt,bu,au);
+    stats.sideLengthM+=end-chainage;chainage=end;
     if(j===0)strip.quad(ar,al,at,au);
     if(j===nodes.length-2)strip.quad(bl,br,bu,bt);
     stats.spans++;
@@ -88,7 +105,14 @@ function addWalls(strip,lines,heightAt,kind,width,bounds,surfaceHeightAt,stats){
    const n=Math.ceil(Math.hypot(...v)/.5);
    for(let j=nodes.length?1:0;j<=n;j++){
     const t=j/n,x=a[0]+v[0]*t,z=a[1]+v[1]*t,ox=ax+(bx-ax)*t,oz=az+(bz-az)*t;
-    const top=A.top+(B.top-A.top)*t,base=A.bottom+(B.bottom-A.bottom)*t;
+    const oldTop=A.top+(B.top-A.top)*t,base=A.bottom+(B.bottom-A.bottom)*t;
+    const top=kind==='boundary'?boundaryWallTop(x,z,oldTop,heightAt):oldTop;
+    if(kind==='boundary'){
+     const delta=top-oldTop;
+     if(Math.abs(delta)>.5)stats.boundaryAdjustedOverHalf++;
+     if(delta>=1.25)stats.boundaryPreviouslyBuried++;
+     stats.boundaryMaxAdjustmentM=Math.max(stats.boundaryMaxAdjustmentM,Math.abs(delta));
+    }
     const support=wallGroundNode(x,z,ox,oz,base,surfaceHeightAt);
     stats.nodes++;stats.missing+=support.missing;
     nodes.push({x,z,ox,oz,top,base,bottom:support.bottom});
@@ -836,7 +860,7 @@ function buildStreetLife(THREE,layer,data,heightAt,doors,planterClear){
 
 export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages=[],wallMap=null,surfaceHeightAt=heightAt,planterClear=()=>true}={}){
  const layer=new THREE.Group();layer.name='civita-measured-details';
- const strip=new Strip(),bounds=[-520,-300,330,330],wallSupport={nodes:0,spans:0,lowered:0,missing:0};
+ const strip=new Strip(),bounds=[-520,-300,330,330],wallSupport={nodes:0,spans:0,lowered:0,missing:0,sideLengthM:0,boundaryAdjustedOverHalf:0,boundaryPreviouslyBuried:0,boundaryMaxAdjustmentM:0};
  addWalls(strip,data.retaining_walls,heightAt,'retaining',.45,bounds,surfaceHeightAt,wallSupport);
  addWalls(strip,data.boundary_walls,heightAt,'boundary',.35,bounds,surfaceHeightAt,wallSupport);
  const walls=new THREE.Mesh(strip.geometry(THREE),new THREE.MeshStandardMaterial({color:wallMap?0xe6dccb:0x927c5c,map:wallMap,roughness:.97,side:THREE.DoubleSide}));
