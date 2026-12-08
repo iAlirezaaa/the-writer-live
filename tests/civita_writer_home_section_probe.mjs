@@ -800,3 +800,21 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  for(const aspect of [0,-1,NaN,Infinity])assert.throws(()=>cellarViewPose(aspect),RangeError);
  console.log('CIVITA-CELLAR-FRAMING-OK');
 }
+
+// MAYOR-271: check actual transformed instance bounds, orientation and the
+// conservative facade envelope. No foliage in the stair or ground arch.
+{
+ const canopy=facade.group.getObjectByName('arbor-vine-leaves');
+ const m=new THREE.Matrix4(),normal=new THREE.Vector3(0,0,1);
+ let horizontal=0;
+ for(let i=0;i<canopy.count;i++){canopy.getMatrixAt(i,m);if(Math.abs(normal.clone().transformDirection(m).y)>.75)horizontal++;}
+ assert.ok(horizontal>=canopy.count*.75,'existing canopy leaves shade terrace from above');
+ assert.equal(canopy.castShadow,true);
+ const cascade=facade.group.getObjectByName('writer-terrace-trailing-foliage');
+ assert.ok(cascade.userData.interpretive&&cascade.userData.existingPlanter&&!cascade.userData.physicalCollider);
+ const leaf=cascade.getObjectByName('trailing-vine-leaves');assert.equal(leaf.count,80);
+ assert.equal(cascade.children.filter(o=>o.name==='trailing-vine-stem').length,5);
+ const bb=bounds(cascade);assert.ok(bb.min.x>-2.25&&bb.max.x<-.95&&bb.min.y>.12&&bb.max.y<1.45&&bb.min.z>4.55&&bb.max.z<4.95,'trailing plant stays at centre coping, above arch and away from stair');
+ assert.equal(home.houseIdentityVerified,false);assert.equal(section.targets.length,3);
+ console.log('CIVITA-WRITER-TERRACE-CANOPY-OK',{horizontal,leaves:canopy.count,trailing:leaf.count});
+}
