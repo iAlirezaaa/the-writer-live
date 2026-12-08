@@ -332,11 +332,13 @@ async function sourceCensus(){
     if(name==='desktop'&&shard==='west'&&!smoke)await attempt('forced-architecture-failure',async()=>{
      injectArchitectureFailure=true;
      await page.reload({waitUntil:'domcontentloaded',timeout:120000});
-     await page.waitForFunction(()=>{const q=window.__civitaQA?.();return q?.writerPlacementReady&&q.fallbackMassingCount>450&&q.frame>2&&!q.moving;},{},{timeout:180000});
+     await page.waitForFunction(()=>{const q=window.__civitaQA?.();return q?.writerPlacementReady&&q.fallbackMassingCount>450&&q.details?.trees>0&&q.details?.columns>0&&q.frame>2&&!q.moving;},{},{timeout:180000});
      const q=await state();
      assert.match(q.buildingStatus,/CIVITA_TEST_INJECTED_ARCHITECTURE_FAILURE/);
      assert.equal(q.ready,false,'A degraded city cannot claim normal readiness');
      assert.ok(q.triangles>1000,'Actual fallback must render');
+     assert.match(q.detailStatus,/degraded: source details retained/);
+     assert.ok(q.details.trees>0&&q.details.columns>0,'Surveyed vegetation and bridge survive missing architecture and walks');
      await page.evaluate(async()=>{await window.__civitaQAControl.pause();});
      try{
       const file='desktop-forced-architecture-failure.png';
