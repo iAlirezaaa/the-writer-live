@@ -719,7 +719,7 @@ await import('./civita_tree_clearance_probe.mjs');
  assert.equal(triangles,plan.cells.length*8);console.log('CIVITA-CONTINUOUS-WOODLAND-OK',JSON.stringify({fixtureCells:plan.cells.length,fixtureAreaM2:plan.areaM2,triangles}));
 }
 
-// MAYOR-260: geographic drape UVs and neutral tapered shared boundary.
+// MAYOR-260/280: geographic drape UVs and neutral tapered shared boundary; revised intentional interior relief cap 1.15m. All other constraints unchanged.
 {
  const {planContinuousWoodland,woodlandCoverBlocks,woodlandCoverUV,buildWoodlandCover}=await import('../web/civita-continuous-woodland.mjs');
  const extent=[-8,-8,8,8],src={volumes:[{ring:[[20,20],[22,20],[22,22],[20,22]],base_y:25}]},walks={routes:[{points:[[-8,-8,2],[-8,8,2]]}]};
@@ -727,7 +727,7 @@ await import('./civita_tree_clearance_probe.mjs');
  const shared=new Map();let boundary=0;
  for(const b of woodlandCoverBlocks(plan).values()){
   const uv=woodlandCoverUV(b.positions,extent);assert.equal(uv.length,b.positions.length/3*2);
-  for(let i=0,j=0;i<b.positions.length;i+=3,j+=2){const [x,y,z]=b.positions.slice(i,i+3),rgb=b.colors.slice(i,i+3);assert.ok(y>=.035-1e-8&&y<=.32+1e-8);assert.ok(Math.abs(uv[j]-(x+8)/16)<1e-6);assert.ok(Math.abs(uv[j+1]-(1-(z+8)/16))<1e-6);assert.ok(rgb.every(c=>c>=.90&&c<=1));if(y<=.035+1e-8){assert.deepEqual(rgb,[1,1,1]);boundary++;}const k=x+','+z,v=[y,...rgb,uv[j],uv[j+1]];if(shared.has(k))assert.deepEqual(shared.get(k),v);shared.set(k,v);}
+  for(let i=0,j=0;i<b.positions.length;i+=3,j+=2){const [x,y,z]=b.positions.slice(i,i+3),rgb=b.colors.slice(i,i+3);assert.ok(y>=.035-1e-8&&y<=1.15+1e-8);assert.ok(Math.abs(uv[j]-(x+8)/16)<1e-6);assert.ok(Math.abs(uv[j+1]-(1-(z+8)/16))<1e-6);assert.ok(rgb.every(c=>c>=.90&&c<=1));if(y<=.035+1e-8){assert.deepEqual(rgb,[1,1,1]);boundary++;}const k=x+','+z,v=[y,...rgb,uv[j],uv[j+1]];if(shared.has(k))assert.deepEqual(shared.get(k),v);shared.set(k,v);}
  }
  assert.ok(boundary>0);assert.throws(()=>woodlandCoverUV([0,0,0],[0,0,0,1]));
  const texture=new THREE.Texture(),group=buildWoodlandCover(THREE,new THREE.Group(),plan,texture,extent);let triangles=0;group.traverse(o=>{if(o.isMesh){assert.equal(o.material.map,texture);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);triangles+=o.geometry.attributes.position.count/3;o.geometry.dispose();}});assert.equal(triangles,plan.cells.length*8);texture.dispose();console.log('CIVITA-WOODLAND-DRAPE-OK',JSON.stringify({fixtureCells:plan.cells.length,boundaryVertices:boundary,triangles}));
