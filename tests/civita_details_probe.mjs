@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,wallGroundNode,doorPlanterSupport,arch,stairTerrainBacking,firstStairTop,planSanDonatoFront,planBellTower} from '../web/civita-details.js';
+import {buildCivitaDetails,bridgeEdges,wallProfile,wallOffset,wallGroundNode,boundaryWallTop,wallSideUV,doorPlanterSupport,arch,stairTerrainBacking,firstStairTop,planSanDonatoFront,planBellTower} from '../web/civita-details.js';
 import {buildCivitaBuildings} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -47,7 +47,7 @@ bulbs.geometry.computeBoundingBox();arms.geometry.computeBoundingBox();
 for(let i=0;i<bulbs.count;i++){bulbs.getMatrixAt(i,mat);bb.copy(bulbs.geometry.boundingBox).applyMatrix4(mat);arms.getMatrixAt(i,mat);ab.copy(arms.geometry.boundingBox).applyMatrix4(mat);assert.ok(bb.intersectsBox(ab),'lamp contact '+i);}
 console.log('CIVITA-BRIDGE-SOLID-RAILS-AND-LAMPS-OK',posts.geometry.attributes.position.count/36,bulbs.count);
 
-// MAYOR-099: actual round-headed header spans the gate depth, not a front-only trim.
+// MAYOR-187: actual pointed header spans the gate depth, not a front-only trim.
 {
 const gate=d.layer.getObjectByName('civita-porta-santa-maria'),passage=walks.passages[0];
 assert.equal(gate.userData.openPassage,true);
@@ -59,8 +59,29 @@ const ray=(x,y)=>new THREE.Raycaster(gate.localToWorld(new THREE.Vector3(x,y,4))
 const w=passage.width_m/2,crown=passage.arch_top_above_ground_m,spring=crown-w;
 assert.equal(ray(0,crown-.08),0,'crown open');
 assert.equal(ray(w*.9,spring-.08),0,'jamb opening clear');
-assert.ok(ray(w*.9,spring+w*.65)>0,'round shoulder is solid through the depth');
+assert.ok(ray(w*.9,spring+w*.65)>0,'pointed shoulder is solid through the depth');
 assert.ok(ray(0,crown+.15)>0,'above crown is masonry');
+assert.equal(gate.userData.archProfile,'ogival-interpretive');
+assert.ok(gate.getObjectByName('gate-ogival-frame'));
+// MAYOR-188: named, bounded facade studies must never obstruct the existing passage.
+const arc=gate.getObjectByName('gate-upper-arcade-study'),win=gate.getObjectByName('gate-central-window-study'),eave=gate.getObjectByName('gate-terracotta-eave-study');
+assert.ok(arc&&win&&eave);
+assert.equal(arc.children.filter(o=>o.name==='gate-arcade-inset').length,3);
+assert.equal(arc.children.filter(o=>o.name==='gate-arcade-pier').length,4);
+assert.equal(eave.children.filter(o=>o.name==='gate-eave-tile').length,24);
+assert.equal(win.position.x,0);
+const reliefs=gate.children.filter(o=>o.name==='gate-lion-relief-study');
+assert.equal(reliefs.length,2);
+for(const r of reliefs){
+ assert.ok(Math.abs(r.position.x)-.46>w,'relief stays outside usable opening');
+ assert.ok(r.children.length>=9);
+ assert.ok(r.children.every(o=>o.geometry&&o.geometry.attributes.position.count>0));
+}
+assert.ok(Math.abs(reliefs[0].position.x+reliefs[1].position.x)<1e-8);
+console.log('CIVITA-GATE-FACADE-STUDIES-OK',3,4,2,24);
+
+assert.ok(ray(w*.5,crown-w*.20)>0,'ogival shoulder differs from prior round opening');
+assert.equal(ray(w*.5,crown-w*.40),0,'usable mid-width opening remains clear');
 header.geometry.computeBoundingBox();assert.ok(Math.abs(header.geometry.boundingBox.max.z-header.geometry.boundingBox.min.z-3.2)<1e-6);
 for(const pier of piers){
  assert.equal(pier.userData.terrainSamplesFinite,true);
@@ -397,10 +418,305 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  const g=treeCanopyGeometry(THREE),base=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position,n=g.attributes.normal;
  assert.equal(p.count,base.attributes.position.count);assert.equal(n.count,p.count);
  let min=Infinity,max=0;
- for(let i=0;i<p.count;i++){const r=new THREE.Vector3().fromBufferAttribute(p,i).length(),v=new THREE.Vector3().fromBufferAttribute(n,i);min=Math.min(min,r);max=Math.max(max,r);assert.ok(r>=.81&&r<=1.001);assert.ok(Math.abs(v.length()-1)<1e-5);}
- assert.ok(max-min>.07);
- for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){const group=d.layer.getObjectByName(name);assert.equal(group.userData.instanceCount,d.counts.trees);assert.equal(group.children.reduce((s,m)=>s+m.count,0),d.counts.trees);for(const m of group.children){assert.equal(m.geometry.attributes.position.count,p.count);assert.equal(m.material.flatShading,false);assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));}}
+ for(let i=0;i<p.count;i++){const r=new THREE.Vector3().fromBufferAttribute(p,i).length(),v=new THREE.Vector3().fromBufferAttribute(n,i);min=Math.min(min,r);max=Math.max(max,r);assert.ok(r<=1.001,'preserve original crown envelope');assert.ok(Math.abs(v.length()-1)<1e-5);}
+ assert.ok(min>=.659&&max-min>.15,'connected lobes preserve directional surface variation');
+ assert.equal(g.userData.crownLobes,4);assert.equal(g.userData.interpretive,true);
+ assert.ok(g.boundingBox.min.x<-.6&&g.boundingBox.max.x>.6&&g.boundingBox.max.y>.65&&g.boundingBox.min.z<-.4&&g.boundingBox.max.z>.6,'broad three-dimensional lobe distribution');
+ const colors=g.attributes.color;assert.equal(colors.count,p.count);assert.ok(colors.array.every(v=>Number.isFinite(v)&&v>=.5&&v<=1));
+ assert.ok(Math.max(...colors.array)-Math.min(...colors.array)>.15,'foliage has internal colour variation');
+ for(const name of ['civita-tree-crowns','civita-tree-side-crowns'])for(const m of d.layer.getObjectByName(name).children)assert.equal(m.material.vertexColors,true);
+ for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){const group=d.layer.getObjectByName(name);assert.equal(group.userData.instanceCount,d.counts.trees);assert.equal(group.children.reduce((s,m)=>s+m.count,0),d.counts.trees);for(const m of group.children){assert.equal(m.geometry.attributes.position.count,p.count*(m.userData.cellBand==='near'?4:1));assert.equal(m.material.flatShading,false);assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));}}
+ // MAYOR-235: weld positions for a closed single-shell topology check.
+ const points=new Map(),edges=new Map(),adj=new Map();
+ const id=i=>{const v=new THREE.Vector3().fromBufferAttribute(p,i),k=v.toArray().map(x=>Math.round(x*100000)).join(',');if(!points.has(k))points.set(k,points.size);return points.get(k);};
+ for(let i=0;i<p.count;i+=3){const ids=[id(i),id(i+1),id(i+2)];assert.equal(new Set(ids).size,3);for(let j=0;j<3;j++){const a=ids[j],b=ids[(j+1)%3],k=[a,b].sort((a,b)=>a-b).join(',');edges.set(k,(edges.get(k)||0)+1);if(!adj.has(a))adj.set(a,[]);if(!adj.has(b))adj.set(b,[]);adj.get(a).push(b);adj.get(b).push(a);}}
+ assert.ok([...edges.values()].every(v=>v===2),'closed crown, no holes or lobe seams');
+ const seen=new Set([0]),queue=[0];while(queue.length){for(const k of adj.get(queue.pop())||[])if(!seen.has(k)){seen.add(k);queue.push(k);}}
+ assert.equal(seen.size,points.size,'one connected crown');assert.equal(points.size-edges.size+p.count/3,2);assert.equal(g.userData.connectedCrown,true);
+ assert.ok(p.array.every(Number.isFinite)&&n.array.every(Number.isFinite));
+ const colors235=g.attributes.color;assert.equal(colors235.count,p.count);assert.ok(colors235.array.every(v=>Number.isFinite(v)&&v>=.5&&v<=1));
+ assert.ok(Math.max(...colors235.array)-Math.min(...colors235.array)>.15);
+ for(const name of ['civita-tree-crowns','civita-tree-side-crowns'])for(const m of d.layer.getObjectByName(name).children)assert.equal(m.material.vertexColors,true);
  console.log('CIVITA-TREE-CANOPY-STUDY-OK',{trees:d.counts.trees,min,max,trianglesPerCrown:p.count/3});
+}
+
+// MAYOR-173: independent original relief, no measured iconography claim.
+{
+ const g=d.layer.getObjectByName('civita-san-donato-facade'),r=g.getObjectByName('san-donato-ceramic-group-study');
+ assert.ok(r&&r.userData.interpretive&&!r.userData.measured);assert.equal(r.children.length,3);
+ assert.equal(r.children.filter(o=>o.name==='san-donato-central-devotional-study').length,1);
+ for(const figure of r.children){assert.ok(figure.position.toArray().every(Number.isFinite));figure.traverse(m=>{if(!m.isMesh)return;m.geometry.computeBoundingBox();assert.ok(figure.position.z+m.position.z+m.geometry.boundingBox.max.z*m.scale.z<=.8);assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));});}
+ console.log('CIVITA-SAN-DONATO-CERAMIC-STUDY-OK',r.children.length);
+}
+
+// MAYOR-177: original material function is deterministic, bounded and installed
+// on the full church frontage without changing geometry or protected room.
+{
+ const {sanDonatoFinishTone}=await import('../web/civita-details.js');
+ for(const kind of ['plaster','stone']){
+  const samples=[];for(let i=0;i<=32;i++)for(let j=0;j<=32;j++){const t=sanDonatoFinishTone(i/32,j/32,kind);assert.ok(Number.isFinite(t)&&t>=.71&&t<=1.07);assert.equal(t,sanDonatoFinishTone(i/32,j/32,kind));samples.push(t);}
+  assert.ok(Math.max(...samples)-Math.min(...samples)>.10);
+ }
+ const church=d.layer.getObjectByName('civita-san-donato-facade');
+ for(const name of ['san-donato-lower-front','san-donato-central-upper','san-donato-stone-dado']){
+  const m=church.getObjectByName(name);assert.ok(m?.material?.userData?.originalProceduralFinish);assert.ok(m.material.userData.interpretive);
+ }
+ console.log('CIVITA-SAN-DONATO-ORIGINAL-FINISH-OK');
+}
+
+// MAYOR-205: every rendered trunk is rooted on the actual surface at its existing horizontal position.
+{
+ const {treeRenderBase}=await import('../web/civita-details.js');
+ assert.equal(treeRenderBase(1,2,3,()=>4),4);
+ assert.equal(treeRenderBase(1,2,3,()=>NaN),3);
+ const group=d.layer.getObjectByName('civita-tree-trunks'),positions=new Map();
+ for(const [x,z,y] of [...data.trees_measured,...data.trees_scattered])positions.set(x.toFixed(3)+','+z.toFixed(3),y);
+ const matrix=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();let roots=0;
+ group.traverse(o=>{if(!o.isInstancedMesh)return;for(let i=0;i<o.count;i++){
+  o.getMatrixAt(i,matrix);matrix.decompose(p,q,s);
+  const key=p.x.toFixed(3)+','+p.z.toFixed(3);
+  // Float32 transforms can cross rounding boundaries: compare actual sampled surface directly.
+  const ground=surfaceHeightAt(p.x,p.z);
+  if(Number.isFinite(ground)){assert.ok(Math.abs(p.y-s.y/2-ground+.08)<.035,'trunk root matches rendered terrain');roots++;}
+ }});
+ assert.ok(roots>1000,'actual rendered source trees checked');
+ console.log('CIVITA-TREE-ROOTS-OK',roots);
+}
+
+// MAYOR-208: source points and instance budget stay fixed; woodland crown profile is interpretive.
+{
+ const {treeCanopyProfile}=await import('../web/civita-details.js');
+ const legacy=treeCanopyProfile({measured:true,village:false,cypress:false,h:6,r:3});
+ const woods=treeCanopyProfile({measured:false,village:false,cypress:false,h:6,r:3});
+ const town=treeCanopyProfile({measured:false,village:true,cypress:false,h:6,r:3});
+ assert.deepEqual(town,legacy);assert.equal(woods.woodland,true);
+ assert.ok(woods.mainY<legacy.mainY&&woods.mainHeight>legacy.mainHeight);
+ assert.ok(woods.mainY+woods.mainHeight<=legacy.mainY+legacy.mainHeight+1e-8);
+ assert.ok(woods.sideOffset+woods.sideRadius<=legacy.sideOffset+legacy.sideRadius+1e-8);
+ assert.ok(woods.mainY-woods.mainHeight>=0&&woods.sideY-woods.sideHeight>=0);
+ const sample=data.trees_scattered.find(([x,z])=>!(x>-135&&x<175&&z>-115&&z<75));
+ assert.ok(sample);
+ const findInstance=name=>{
+  const group=d.layer.getObjectByName(name),m=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();let hit;
+  group.traverse(o=>{if(!o.isInstancedMesh||hit)return;for(let i=0;i<o.count;i++){o.getMatrixAt(i,m);m.decompose(p,q,s);if(Math.abs(p.x-sample[0])<.003&&Math.abs(p.z-sample[1])<.003){hit={p:p.clone(),s:s.clone()};break;}}});
+  assert.ok(hit,name);return hit;
+ };
+ const trunk=findInstance('civita-tree-trunks'),crown=findInstance('civita-tree-crowns');
+ const h=(trunk.s.y-.08)/.41,base=trunk.p.y-trunk.s.y/2+.08;
+ assert.ok(Math.abs(crown.p.y-base-h*.52)<.035);
+ assert.ok(Math.abs(crown.s.y-h*.48)<.01);
+ assert.ok(Math.abs(crown.s.x/crown.s.z-1.18/1.06)<.002,'rendered broad woodland aspect');
+ console.log('CIVITA-WOODLAND-PROFILE-OK',{sourcePoint:sample.slice(0,2),measuredPreserved:true,instanceCount:d.counts.trees});
+}
+
+// MAYOR-209: actual source root conflicts, not a tree-count fidelity score.
+{
+ const {treeBuildingExclusions,treeCanopyProfile}=await import('../web/civita-details.js');
+ const excluded=treeBuildingExclusions(data);
+ assert.deepEqual(excluded.map(e=>e.index),[332,3617,5705,5706,5708,5710,5717,5720,5724]);
+ const trunk=d.layer.getObjectByName('civita-tree-trunks'),actual=[];
+ const m=new THREE.Matrix4(),v=new THREE.Vector3();
+ trunk.traverse(o=>{if(o.isInstancedMesh)for(let i=0;i<o.count;i++){o.getMatrixAt(i,m);v.setFromMatrixPosition(m);actual.push([v.x,v.z]);}});
+ const near=(x,z)=>actual.some(p=>Math.abs(p[0]-x)<.003&&Math.abs(p[1]-z)<.003);
+ for(const [x,z] of data.trees_measured)assert.ok(near(x,z),'measured tree retained');
+ for(const e of excluded)assert.ok(!near(e.x,e.z),'procedural building root omitted');
+ assert.equal(actual.length,data.trees_measured.length+data.trees_scattered.length-excluded.length);
+ assert.equal(trunk.userData.sourceTreeRows,data.trees_measured.length+data.trees_scattered.length);
+ assert.equal(trunk.userData.excludedProceduralRoots,excluded.length);
+ const p=treeCanopyProfile({measured:false,village:false,cypress:false,h:6,r:3});
+ assert.ok(p.mainWidth>3&&p.mainDepth>3&&p.mainWidth<=p.sideOffset+p.sideRadius);
+ console.log('CIVITA-WOODLAND-CLEARANCE-OK',{sourceRows:trunk.userData.sourceTreeRows,actual:actual.length,excluded:excluded.length,measuredPreserved:data.trees_measured.length});
+}
+
+// MAYOR-221: run the mapped garden geometry and real terrain support probe in the existing city data gate.
+await import('./civita_gardens_probe.mjs');
+
+// MAYOR-222: actual woody forks use admitted roots and finite, bounded geometry.
+{
+ const {treeBranchSegments}=await import('../web/civita-details.js');
+ const sample=treeBranchSegments(10,-5,2,6,3,.4);
+ assert.equal(sample.length,3);
+ for(const s of sample){
+  assert.equal(s.from[0],10);assert.equal(s.from[2],-5);
+  assert.ok(s.from[1]>2&&s.from[1]<2+6*.4);
+  assert.ok(s.to[1]>s.from[1]&&s.to[1]<2+6*.65);
+  assert.ok(Math.hypot(s.to[0]-10,s.to[2]+5)<3*.6);
+ }
+ assert.deepEqual(treeBranchSegments(0,0,NaN,6,3,0),[]);
+ const group=d.layer.getObjectByName('civita-surveyed-tree-branches');
+ assert.ok(group?.userData?.interpretive);
+ const matrix=new THREE.Matrix4(),base=new THREE.Vector3(),top=new THREE.Vector3();
+ let branches=0;group.traverse(o=>{if(!o.isInstancedMesh)return;for(let i=0;i<o.count;i++){
+  o.getMatrixAt(i,matrix);base.set(0,-.5,0).applyMatrix4(matrix);top.set(0,.5,0).applyMatrix4(matrix);
+  assert.ok([...base.toArray(),...top.toArray()].every(Number.isFinite));
+  assert.ok(top.y>base.y);
+  assert.ok(data.trees_measured.some(([x,z])=>Math.hypot(x-base.x,z-base.z)<.005),'branch starts at a surveyed root XY');branches++;
+ }});
+ assert.ok(branches>0&&branches%3===0&&branches<=data.trees_measured.length*3);
+ assert.equal(branches,group.userData.instanceCount);
+ console.log('CIVITA-SURVEYED-WOODY-FORKS-OK',branches);
+}
+
+await import('./civita_outer_woodland_probe.mjs');
+
+await import('./civita_writer_pot_probe.mjs');
+
+await import('./civita_slope_woodland_probe.mjs');
+
+// MAYOR-240: include the real survey frustum regression in the existing data QA entry point.
+await import('./civita_spatial_instances_probe.mjs');
+
+// MAYOR-246: test the two material hooks without claiming GLSL execution.
+{
+ const {finishCitySurface}=await import('../web/civita-surface-finish.js');
+ const compile=kind=>{const m=finishCitySurface(new THREE.MeshStandardMaterial(),kind);const s={vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>'};m.onBeforeCompile(s);assert.ok(s.vertexShader.includes('varying vec3 vCityFinish'));assert.ok(s.fragmentShader.includes('cfNoise'));assert.ok(s.fragmentShader.includes('diffuseColor.rgb*='));return {m,s};};
+ const roof=compile('roof'),canopy=compile('canopy');
+ assert.ok(roof.s.vertexShader.includes('modelMatrix * vec4(transformed,1.0)'));
+ assert.ok(canopy.s.vertexShader.includes('vCityFinish=position'));
+ assert.notEqual(roof.m.customProgramCacheKey(),canopy.m.customProgramCacheKey());
+ assert.throws(()=>finishCitySurface({},'unknown'),RangeError);
+}
+
+// MAYOR-249: real Three.js geometry, preserved source transforms/counts and bounded close crowns.
+{
+ const {crownEdgePoint,refineCrownGeometry}=await import('../web/civita-crown-relief.js');
+ const {treeCanopyGeometry}=await import('../web/civita-details.js');
+ const base=treeCanopyGeometry(THREE),fine=refineCrownGeometry(THREE,base);
+ const bp=base.attributes.position,fp=fine.attributes.position;
+ assert.equal(fp.count,bp.count*4);
+ assert.deepEqual(crownEdgePoint([.8,0,0],[0,.8,0]),crownEdgePoint([0,.8,0],[.8,0,0]));
+ const key=(a,i)=>[a.getX(i),a.getY(i),a.getZ(i)].map(x=>x.toFixed(6)).join(',');
+ const old=new Set(Array.from({length:bp.count},(_,i)=>key(bp,i)));
+ const points=new Set(),edges=new Map();
+ for(let i=0;i<fp.count;i+=3){
+  const ids=[0,1,2].map(j=>key(fp,i+j));assert.equal(new Set(ids).size,3);
+  for(let j=0;j<3;j++){points.add(ids[j]);const k=[ids[j],ids[(j+1)%3]].sort().join('|');edges.set(k,(edges.get(k)||0)+1);}
+ }
+ assert.ok([...old].every(k=>points.has(k)),'retain original crown vertices');
+ assert.ok([...edges.values()].every(n=>n===2),'subdivision is closed at shared edges');
+ for(let i=0;i<fp.count;i++){const v=new THREE.Vector3().fromBufferAttribute(fp,i);assert.ok(v.length()<=1.001);assert.ok(Number.isFinite(v.length()));}
+ let near=0,far=0;
+ for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){
+  const g=d.layer.getObjectByName(name);
+  assert.equal(g.userData.instanceCount,d.counts.trees);
+  assert.equal(g.children.reduce((s,m)=>s+m.count,0),d.counts.trees);
+  let local=0;
+  for(const cell of g.children){if(cell.userData.cellBand==='near'){assert.equal(cell.geometry.attributes.position.count,fp.count);assert.ok(cell.geometry.userData.nearCrownRelief);local+=cell.count;near+=cell.count;}else{assert.equal(cell.geometry.attributes.position.count,bp.count);far+=cell.count;}}
+  assert.equal(local,g.userData.nearDetailedInstances);
+ }
+ assert.ok(near>0&&far>0,'real near and far crown batches');
+ console.log('CIVITA-NEAR-CROWN-DETAIL-OK',{near,far,baseTriangles:bp.count/3,nearTriangles:fp.count/3});
+ base.dispose();fine.dispose();
+}
+
+// Independent source-envelope regressions run in the existing data job.
+await import('./civita_tree_clearance_probe.mjs');
+
+ // MAYOR-254: verify source-root preservation and installed primary crown transforms, not only helper math.
+ {
+  const evidence=d.layer.userData.treeCrownClearance;
+  assert.equal(evidence?.interpretive,true);
+  assert.ok(Array.isArray(evidence.results));
+  const primary=d.layer.getObjectByName('civita-tree-crowns'),trunks=d.layer.getObjectByName('civita-tree-trunks');
+  const mat=new THREE.Matrix4(),pos=new THREE.Vector3(),rot=new THREE.Quaternion(),scale=new THREE.Vector3();
+  function instances(group){
+   const out=[];group.traverse(o=>{if(!o.isInstancedMesh)return;for(let i=0;i<o.count;i++){o.getMatrixAt(i,mat);mat.decompose(pos,rot,scale);out.push({x:pos.x,z:pos.z,rx:scale.x,rz:scale.z});}});return out;
+  }
+  const crowns=instances(primary),roots=instances(trunks);
+  for(const row of evidence.results){
+   assert.ok(roots.some(r=>Math.hypot(r.x-row.x,r.z-row.z)<.005),'existing source root retained');
+   if(row.status!=='reduced'){assert.equal(row.scale,1);continue;}
+   const crown=crowns.find(r=>Math.hypot(r.x-row.x,r.z-row.z)<.005);
+   assert.ok(crown,'primary crown at retained root');
+   assert.ok(1.001*Math.max(crown.rx,crown.rz)+.08<=row.distance+.005,'installed main crown fits conservative measured shell envelope');
+  }
+  console.log('CIVITA-CROWN-RUNTIME-ENVELOPE-OK',{reduced:evidence.results.filter(x=>x.status==='reduced').length,unresolved:evidence.results.filter(x=>x.status!=='reduced').length});
+ }
+
+
+ // MAYOR-257: real mesh/source checks; no arbitrary new elevations or moved grid vertices.
+ {
+  const {createScarpPlan,scarpHeightAt}=await import('../web/civita-scarp-refinement.mjs');
+  const {terrainGeometry}=await import('../web/civita-measured-terrain.js');
+  const inner=decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),outer=decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding);
+  assert.equal(createScarpPlan(inner,data,null),null,'no route evidence, no refinement');
+  const plan=createScarpPlan(inner,data,walks);
+  assert.ok(plan.selected.length>0&&plan.selected.length<=plan.controls.length);
+  const base=terrainGeometry(THREE,inner),next=terrainGeometry(THREE,inner,null,plan);
+  assert.equal(next.attributes.position.count,base.attributes.position.count+plan.selected.length);
+  assert.equal(next.index.count,base.index.count+6*plan.selected.length);
+  const original=base.attributes.position.array,actual=next.attributes.position.array;
+  for(let i=0;i<original.length;i++)assert.equal(actual[i],original[i],'original grid vertices unchanged');
+  const mesh=new THREE.Mesh(next,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));mesh.updateMatrixWorld(true);
+  const sample=createTerrainSurfaceSampler(inner,outer,plan),ray=new THREE.Raycaster();
+  for(const q of plan.selected){
+   const [x,z,y]=q.p;assert.ok(Math.abs(scarpHeightAt(plan,inner,x,z)-y)<1e-7);
+   assert.ok(Math.abs(sample(x,z)-y)<1e-5);
+   ray.set(new THREE.Vector3(x,y+50,z),new THREE.Vector3(0,-1,0));
+   const hit=ray.intersectObject(mesh)[0];assert.ok(hit&&Math.abs(hit.point.y-y)<.002,'actual triangle matches measured control');
+  }
+  for(const route of walks.routes)for(const p of route.points)assert.equal(scarpHeightAt(plan,inner,p[0],p[1]),null,'route outside refined triangles');
+  for(const p of data.trees_measured)assert.equal(scarpHeightAt(plan,inner,p[0],p[1]),null,'measured roots untouched');
+  console.log('CIVITA-SCARP-CONTROLS-OK',JSON.stringify({controls:plan.controls.length,selected:plan.selected.length,addedTriangles:2*plan.selected.length,rejected:plan.rejected}));
+  base.dispose();next.dispose();mesh.material.dispose();
+ }
+
+
+// MAYOR-258: actual source and actual Three.js mesh; segment midpoints are derived, not independent survey points.
+{
+ const {createScarpPlan,scarpHeightAt}=await import('../web/civita-scarp-refinement.mjs');
+ const {deriveScarpSegmentControls,createSegmentScarpPlan}=await import('../web/civita-scarp-segments.mjs');
+ const {terrainGeometry}=await import('../web/civita-measured-terrain.js');
+ const inner=decodeDem(buf(data.dem.inner),data.dem.inner,data.dem.encoding),outer=decodeDem(buf(data.dem.outer),data.dem.outer,data.dem.encoding);
+ assert.equal(createSegmentScarpPlan(inner,data,null,createScarpPlan),null);
+ const original=createScarpPlan(inner,data,walks),plan=createSegmentScarpPlan(inner,data,walks,createScarpPlan);
+ const derived=deriveScarpSegmentControls(inner,data);
+ assert.ok(plan.sourceBreaklines.selectedDerived>0,'additional source-derived controls');
+ assert.equal(plan.sourceBreaklines.selectedMeasured,original.selected.length);
+ assert.equal(new Set(plan.selected.map(q=>q.key)).size,plan.selected.length);
+ for(const q of original.selected)assert.deepEqual(plan.lookup.get(q.key).p,q.p,'preserve every previously selected measured control');
+ for(const q of derived){
+  const a=data.scarps[q.line][q.segment],b=data.scarps[q.line][q.segment+1];
+  assert.ok(q.t>0&&q.t<1&&q.spanM>0);
+  for(let i=0;i<3;i++)assert.ok(Math.abs(q.p[i]-(a[i]+(b[i]-a[i])*q.t))<1e-8,'derived sample lies on existing survey segment');
+ }
+ const base=terrainGeometry(THREE,inner,null,original),next=terrainGeometry(THREE,inner,null,plan);
+ assert.equal(next.attributes.position.count-base.attributes.position.count,plan.sourceBreaklines.selectedDerived);
+ assert.equal(next.index.count-base.index.count,6*plan.sourceBreaklines.selectedDerived);
+ const origGrid=inner.cols*inner.rows*3;
+ for(let i=0;i<origGrid;i++)assert.equal(next.attributes.position.array[i],base.attributes.position.array[i],'original terrain grid unchanged');
+ const sample=createTerrainSurfaceSampler(inner,outer,plan),mesh=new THREE.Mesh(next,new THREE.MeshBasicMaterial({side:THREE.DoubleSide})),ray=new THREE.Raycaster();mesh.updateMatrixWorld(true);
+ for(const q of plan.selected){
+  const [x,z,y]=q.p;
+  assert.ok(Math.abs(scarpHeightAt(plan,inner,x,z)-y)<1e-7);
+  assert.ok(Math.abs(sample(x,z)-y)<1e-5);
+  ray.set(new THREE.Vector3(x,y+50,z),new THREE.Vector3(0,-1,0));
+  const hit=ray.intersectObject(mesh)[0];assert.ok(hit&&Math.abs(hit.point.y-y)<.002,'actual triangle matches control');
+ }
+ for(const q of original.controls){
+  assert.equal(scarpHeightAt(original,inner,q.x,q.z),scarpHeightAt(plan,inner,q.x,q.z),'unchanged measured-cell result');
+ }
+ for(const route of walks.routes)for(const p of route.points)assert.equal(scarpHeightAt(plan,inner,p[0],p[1]),null,'route outside all refined triangles');
+ for(const p of data.trees_measured)assert.equal(scarpHeightAt(plan,inner,p[0],p[1]),null,'measured roots untouched');
+ console.log('CIVITA-SCARP-SEGMENTS-OK',JSON.stringify(plan.sourceBreaklines));
+ base.dispose();next.dispose();mesh.material.dispose();
+}
+
+ // MAYOR-259: source mask, route/terrain constraints and actual Three.js mesh.
+{
+ const {coverWoodlandWeight,planContinuousWoodland,woodlandCoverBlocks,buildWoodlandCover}=await import('../web/civita-continuous-woodland.mjs');
+ const extent=[-16,-16,16,16],source={volumes:[{ring:[[20,20],[22,20],[22,22],[20,22]],base_y:25}],trees_measured:[[8,8,0]],boundary_walls:[[[-14,-12],[-6,-12]]]},network={routes:[{points:[[0,-16,2],[0,16,2]]}]};
+ const weight=(x,z)=>x>=0&&z>=-12&&!(x>=8&&x<=12&&z>=-6&&z<=-2)?1:0,flat=()=>0;
+ assert.ok(coverWoodlandWeight(58,74,44)>.85);assert.equal(coverWoodlandWeight(58,74,44,0),0);assert.equal(coverWoodlandWeight(134,132,84),0);
+ assert.equal(planContinuousWoodland(extent,weight,flat,source,null).cells.length,0);
+ assert.equal(planContinuousWoodland(extent,()=>0,flat,source,network).cells.length,0);
+ assert.equal(planContinuousWoodland(extent,weight,(x,z)=>x*2,source,network).cells.length,0);
+ const plan=planContinuousWoodland(extent,weight,flat,source,network);assert.ok(plan.cells.length>0);assert.equal(plan.areaM2,plan.cells.length*4);assert.equal(Object.values(plan.bySector).reduce((a,b)=>a+b,0),plan.areaM2);
+ for(const c of plan.cells){assert.ok(c.x+1>2+Math.SQRT2);assert.ok(c.samples.every(q=>q.w>=.85));assert.ok(Math.hypot(c.x+1-8,c.z+1-8)>=.55+Math.SQRT2);}
+ const same=new Map();for(const block of woodlandCoverBlocks(plan).values())for(let i=0;i<block.positions.length;i+=3){const [x,y,z]=block.positions.slice(i,i+3),k=x+','+z;assert.ok(y>=.035-1e-8&&y<.67);if(same.has(k))assert.equal(same.get(k),y,'shared vertex elevation');same.set(k,y);}
+ const parent=new THREE.Group(),group=buildWoodlandCover(THREE,parent,plan);assert.equal(group.userData.physicalCollider,false);let triangles=0;
+ group.traverse(o=>{if(!o.isMesh)return;const p=o.geometry.attributes.position,n=o.geometry.attributes.normal;triangles+=p.count/3;for(let i=0;i<n.count;i++)assert.ok(n.getY(i)>0,'up-facing terrain cover');o.geometry.dispose();});
+ assert.equal(triangles,plan.cells.length*8);console.log('CIVITA-CONTINUOUS-WOODLAND-OK',JSON.stringify({fixtureCells:plan.cells.length,fixtureAreaM2:plan.areaM2,triangles}));
 }
 
 // MAYOR-260/280: geographic drape UVs and neutral tapered shared boundary; revised intentional interior relief cap 1.15m. All other constraints unchanged.
@@ -417,6 +733,74 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  const texture=new THREE.Texture(),group=buildWoodlandCover(THREE,new THREE.Group(),plan,texture,extent);let triangles=0;group.traverse(o=>{if(o.isMesh){assert.equal(o.material.map,texture);assert.equal(o.geometry.attributes.uv.count,o.geometry.attributes.position.count);triangles+=o.geometry.attributes.position.count/3;o.geometry.dispose();}});assert.equal(triangles,plan.cells.length*8);texture.dispose();console.log('CIVITA-WOODLAND-DRAPE-OK',JSON.stringify({fixtureCells:plan.cells.length,boundaryVertices:boundary,triangles}));
 }
 
+// MAYOR-261: shared material and smooth shared normals across batch boundaries.
+{
+ const {planContinuousWoodland,buildWoodlandCover}=await import('../web/civita-continuous-woodland.mjs');
+ const extent=[40,-8,56,8],src={volumes:[{ring:[[65,20],[67,20],[67,22],[65,22]],base_y:25}]},walks={routes:[{points:[[40,-8,2],[40,8,2]]}]};
+ const plan=planContinuousWoodland(extent,()=>1,(x,z)=>.08*x+.03*z,src,walks);assert.ok(plan.cells.length>0);
+ const texture=new THREE.Texture(),material=new THREE.MeshStandardMaterial({map:texture});const shaderHook=()=>{};material.onBeforeCompile=shaderHook;
+ const group=buildWoodlandCover(THREE,new THREE.Group(),plan,texture,extent,material),normals=new Map();let shared=0,meshes=0;
+ group.traverse(o=>{if(!o.isMesh)return;meshes++;assert.equal(o.material,material);assert.equal(o.material.onBeforeCompile,shaderHook);assert.equal(o.material.vertexColors,false);const p=o.geometry.attributes.position,n=o.geometry.attributes.normal;for(let i=0;i<p.count;i++){const k=[p.getX(i),p.getY(i),p.getZ(i)].join(','),v=[n.getX(i),n.getY(i),n.getZ(i)];assert.ok(v[1]>0&&Math.abs(Math.hypot(...v)-1)<1e-6);if(normals.has(k)){assert.deepEqual(normals.get(k),v);shared++;}normals.set(k,v);}o.geometry.dispose();});
+ assert.ok(meshes>=2&&shared>0);assert.equal(material.map,texture);material.dispose();texture.dispose();console.log('CIVITA-WOODLAND-SHADER-PARITY-OK',JSON.stringify({meshes,shared}));
+}
+// MAYOR-265: real survey walls and explicit side UV, retaining the source centreline.
+{
+ const stats=d.layer.getObjectByName('civita-survey-walls').userData.support;
+ assert.ok(stats.sideLengthM>1000);
+ assert.ok(stats.boundaryAdjustedOverHalf>0&&stats.boundaryPreviouslyBuried>0);
+ assert.ok(stats.boundaryMaxAdjustmentM>1);
+ assert.equal(stats.boundaryAppliedAdjustments,0,'untested crest changes must not enter release geometry');
+ assert.equal(stats.boundaryHeightMode,'legacy-crest-diagnostic-only');
+ assert.equal(boundaryWallTop(2,3,5,()=>NaN),5);
+ assert.equal(boundaryWallTop(2,3,5,(x,z)=>x+z),6.25);
+ const a=[0,0,0],b=[3,0,4],c=[3,1,4],e=[0,1,0];
+ const uv=wallSideUV(a,b,c,e,0,5),uv2=wallSideUV(b,[3,0,9],[3,1,9],c,5,10);
+ assert.equal(uv[1][0],uv2[0][0]);assert.equal(uv[2][0],uv2[3][0]);
+ assert.ok(Math.abs(uv[1][0]-5/3.6)<1e-12);
+ assert.ok(Math.abs(uv[2][1]-1/3.6)<1e-12);
+ const mesh=d.layer.getObjectByName('civita-survey-walls'),p=mesh.geometry.attributes.position,u=mesh.geometry.attributes.uv;
+ let verticalSideQuads=0;
+ for(let i=0;i<p.count;i+=6){
+  const span=Math.hypot(p.getX(i+1)-p.getX(i),p.getZ(i+1)-p.getZ(i));
+  const vertical=Math.hypot(p.getX(i+2)-p.getX(i+1),p.getZ(i+2)-p.getZ(i+1))<1e-5&&p.getY(i+2)>p.getY(i+1);
+  if(!vertical||span<.03)continue;
+  for(let j=0;j<6;j++)assert.ok(Math.abs(u.getY(i+j)-p.getY(i+j)/3.6)<1e-4,'vertical wall UV height');
+  verticalSideQuads++;
+ }
+ assert.ok(verticalSideQuads>1000);
+ console.log('CIVITA-WALL-CONTINUOUS-SIDE-UV-AND-BOUNDARY-TOP-OK',JSON.stringify(stats),verticalSideQuads);
+}
+
+// MAYOR-276: actual geometry colours and near-cell shadow admission.
+{
+ const {treeCanopyGeometry,canopySurfaceTint}=await import('../web/civita-details.js');
+ const g=treeCanopyGeometry(THREE),colors=g.attributes.color;
+ assert.equal(colors.count,g.attributes.position.count);
+ assert.ok(colors.array.every(v=>Number.isFinite(v)&&v>=.5&&v<=1));
+ assert.ok(Math.max(...colors.array)-Math.min(...colors.array)>.15);
+ for(let i=0;i<=1000;i++){const y=1-2*i/1000,a=i*2.399963229728653,r=Math.sqrt(Math.max(0,1-y*y));assert.ok(canopySurfaceTint(r*Math.cos(a),y,r*Math.sin(a)).every(v=>Number.isFinite(v)&&v>=.5&&v<=1));}
+ for(const name of ['civita-tree-trunks','civita-tree-crowns','civita-tree-side-crowns']){
+  const cells=d.layer.getObjectByName(name).children;
+  assert.ok(cells.some(m=>m.receiveShadow),'near shadow receivers installed');
+  assert.ok(cells.some(m=>!m.receiveShadow),'far receivers remain disabled');
+  for(const m of cells){assert.equal(m.receiveShadow,m.userData.cellBand==='near');}
+ }
+ g.dispose();console.log('CIVITA-CANOPY-LIGHT-OK');
+}
+
+// MAYOR-277: installed woody silhouette; former taper envelope and all roots retained.
+ {
+  const {treeTrunkGeometry}=await import('../web/civita-details.js');
+  const g=treeTrunkGeometry(THREE),p=g.attributes.position,n=g.attributes.normal;
+  assert.ok(p.count>new THREE.CylinderGeometry(.12,.2,1,5).attributes.position.count);
+  assert.equal(n.count,p.count);
+  for(let i=0;i<p.count;i++){const y=p.getY(i),r=Math.hypot(p.getX(i),p.getZ(i));assert.ok(Number.isFinite(r)&&r<=.2-.08*(y+.5)+1e-6);assert.ok(y>=-.500001&&y<=.500001);assert.ok(Number.isFinite(n.getX(i)+n.getY(i)+n.getZ(i)));}
+  assert.ok(Math.abs(g.boundingBox.min.y+.5)<1e-6&&Math.abs(g.boundingBox.max.y-.5)<1e-6);
+  const group=d.layer.getObjectByName('civita-tree-trunks');
+  assert.equal(group.children.reduce((s,m)=>s+m.count,0),d.counts.trees);
+  for(const m of group.children){assert.equal(m.geometry.userData.sourceRootUnchanged,true);assert.equal(m.geometry.attributes.position.count,p.count);}
+  g.dispose();console.log('CIVITA-WOODLAND-WOODY-SILHOUETTE-OK');
+ }
 
 // MAYOR-283: source-gated western bridge-slope coverage on existing inner DEM.
 // Synthetic fixture only; actual browser reports the real area and visual result.
