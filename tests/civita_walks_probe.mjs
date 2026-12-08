@@ -611,7 +611,7 @@ console.log('CIVITA-WELL-INWARD-LINING-OK');
    assert.match(String(url),/civita-walks\.json$/);
    assert.equal(options.cache,calls?'reload':'default');
    const r=responses[calls++];if(r instanceof Error)throw r;return r;
-  },e=>events.push(e));
+  },e=>events.push(e),{allowRecovery:false});
   assert.equal(value,expected);assert.equal(calls,count);assert.equal(events.at(-1).reason,reason);
   assert.equal(events.at(-1).retrying,false);
  }
@@ -624,4 +624,33 @@ console.log('CIVITA-WELL-INWARD-LINING-OK');
  await scenario([{ok:true,json:async()=>{throw new Error('body')}} ,ok],walks,'ready',2);
  await scenario([{ok:true,json:async()=>({...walks,routes:[]})}],null,'invalid source',1);
  console.log('CIVITA-WALK-SOURCE-RECOVERY-OK', {routes:walks.routes.length,hubs:walks.hubs.length,scenarios:8});
+ }
+
+ // MAYOR-273 — a static alternative URL must carry EXACTLY the same licensed source bytes.
+ {
+ const {loadCivitaWalkSource}=await import('../web/civita-walk-source.mjs');
+ const primaryBytes=readFileSync(new URL('../web/data/civita-walks.json',import.meta.url));
+ const backupBytes=readFileSync(new URL('../web/data/civita-walks-recovery.json',import.meta.url));
+ assert.ok(primaryBytes.equals(backupBytes),'recovery asset must be updated atomically with primary');
+ const ok={ok:true,json:async()=>JSON.parse(backupBytes.toString('utf8'))};
+ async function fallback(primary,recovery,expected,callsExpected){
+  const calls=[],events=[];
+  const result=await loadCivitaWalkSource(async url=>{
+   const alternate=String(url).endsWith('civita-walks-recovery.json');
+   calls.push(alternate?'recovery':'primary');
+   const value=alternate?recovery:primary;
+   if(value instanceof Error)throw value;return value;
+  },e=>events.push(e));
+  assert.deepEqual(calls,callsExpected);
+  assert.equal(events.at(-1).source,callsExpected.at(-1));
+  assert.equal(events.at(-1).reason,expected);
+  if(expected==='recovery-ready'||expected==='ready')assert.deepEqual(result,walks);else assert.equal(result,null);
+ }
+ await fallback(ok,null,'ready',['primary']);
+ await fallback({ok:false,status:404},ok,'recovery-ready',['primary','recovery']);
+ await fallback(new Error('offline'),ok,'recovery-ready',['primary','primary','recovery']);
+ await fallback({ok:true,json:async()=>({})},ok,'recovery-ready',['primary','recovery']);
+ await fallback({ok:false,status:404},{ok:false,status:404},'HTTP 404',['primary','recovery']);
+ await fallback({ok:false,status:404},{ok:true,json:async()=>({})},'invalid source',['primary','recovery']);
+ console.log('CIVITA-WALK-ALTERNATE-ASSET-OK',{bytes:primaryBytes.length,scenarios:6});
  }

@@ -10,7 +10,7 @@ export function validateWalkSource(d){
   !Array.isArray(d.passages)||!d.passages.some(g=>g?.name==='Porta Santa Maria'&&positive(g.width_m)&&Array.isArray(g.axis)&&g.axis.length>=2&&g.axis.every(xy)&&Array.isArray(g.volumes)&&g.volumes.length))return false;
  return true;
 }
-export async function loadCivitaWalkSource(fetcher=globalThis.fetch,onStatus=()=>{}){
+async function loadPrimaryWalkSource(fetcher=globalThis.fetch,onStatus=()=>{}){
  const url=new URL('./data/civita-walks.json',import.meta.url);
  for(let attempt=1;attempt<=2;attempt++){
   const status=(reason,retrying=false)=>onStatus({attempt,reason,retrying});
@@ -28,4 +28,20 @@ export async function loadCivitaWalkSource(fetcher=globalThis.fetch,onStatus=()=
   status('ready');return data;
  }
  return null;
+}
+
+// MAYOR-273: an alternate static URL for the exact same approved source bytes.
+// CI requires byte equality. Never use a generated approximation to recover a network.
+export async function loadCivitaWalkSource(fetcher=globalThis.fetch,onStatus=()=>{},{allowRecovery=true}={}){
+ const primary=await loadPrimaryWalkSource(fetcher,event=>onStatus({...event,source:'primary'}));
+ if(primary||!allowRecovery)return primary;
+ const url=new URL('./data/civita-walks-recovery.json',import.meta.url);
+ const status=reason=>onStatus({attempt:1,reason,retrying:false,source:'recovery'});
+ try{
+  const response=await fetcher(url,{cache:'default',signal:AbortSignal.timeout(7500)});
+  if(!response.ok){status('HTTP '+response.status);return null;}
+  const data=await response.json();
+  if(!validateWalkSource(data)){status('invalid source');return null;}
+  status('recovery-ready');return data;
+ }catch(e){status(e instanceof SyntaxError?'invalid JSON':'recovery transport');return null;}
 }
