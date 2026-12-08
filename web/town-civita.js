@@ -17,7 +17,7 @@ import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor275
 import {buildCivitaBuildings,overlapsSite} from './civita-buildings.js?v=mayor249-crown-relief';
 import {buildCivitaDetails} from './civita-details.js?v=mayor277-woodland-geometry';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor197-approach';
-import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor263-rosette';
+import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor278-source-disk-petals';
 
 // MAYOR-157: emergency visual envelope from the already licensed Lazio volumes.
  // No proxy roofs or doors, and never a collider. Exclude known passage volumes
