@@ -90,8 +90,10 @@ for(const x of [-.35,0,.35]){const y=crownSurfaceHeight(crown,x,0);assert.ok(Num
 assert.equal(crownSurfaceHeight(crown,2,0),null);
 crown.dispose();
 const herb=gardenHerbGeometry(THREE),hp=herb.attributes.position;
-assert.ok(hp.count>60&&hp.count<200);
-for(let i=0;i<hp.count;i++)assert.ok(Math.hypot(hp.getX(i),hp.getZ(i))<=.059&&Math.abs(hp.getY(i))<=.500001,'leaf fits existing .11m clearance envelope after side offset');
+assert.ok(hp.count>144&&hp.count<200,'two-tier leaves with bounded vertex budget');
+assert.ok(Math.max(...Array.from({length:hp.count},(_,i)=>Math.hypot(hp.getX(i),hp.getZ(i))))>.07,'broader existing herb silhouette');
+assert.ok(hp.array.every(Number.isFinite)&&herb.attributes.normal.array.every(Number.isFinite));
+for(let i=0;i<hp.count;i++)assert.ok(Math.hypot(hp.getX(i),hp.getZ(i))<=.074&&Math.abs(hp.getY(i))<=.500001,'leaf fits existing .11m clearance envelope after side offset');
 herb.dispose();
 const parent=new THREE.Group(),built=buildCivitaGardens(THREE,parent,source,data,walks,heightAt);assert.equal(buildCivitaGardens(THREE,parent,null,data,walks,heightAt),null);
 assert.equal(built.layer.getObjectByName('civita-garden-groundcover'),undefined,'no opaque replacement terrain or fake terrace');
@@ -141,7 +143,7 @@ for(const it of plan.plants.filter(p=>p.flower))for(const side of [-1,0,1]){
 }
 assert.equal(flowerIndex,flowerMesh.count);
 const blades=built.layer.getObjectByName('civita-garden-rooted-groundcover');
-assert.equal(blades.count,plan.tufts.length*3);assert.equal(built.counts.groundcoverBlades,blades.count);assert.equal(built.counts.herbLeaves,blades.count*5);
+assert.equal(blades.count,plan.tufts.length*3);assert.equal(built.counts.groundcoverBlades,blades.count);assert.equal(built.counts.herbLeaves,blades.count*12);
 let bladeRootContacts=0,maxBladePenetration=0;
 const bp=blades.geometry.attributes.position;
 for(let i=0;i<blades.count;i++){

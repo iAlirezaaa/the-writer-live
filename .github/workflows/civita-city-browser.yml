@@ -7,6 +7,7 @@ on:
       - "index.html"
       - "tests/civita_city_browser.cjs"
       - "tests/civita_public_realm_probe.mjs"
+      - "tests/civita_gardens_probe.mjs"
       - "tests/civita_atlas_probe.mjs"
       - "tests/civita_details_probe.mjs"
       - "tests/civita_buildings_probe.mjs"
@@ -19,7 +20,7 @@ permissions:
   contents: read
 concurrency:
   group: civita-city-browser-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   chromium:
     runs-on: ubuntu-latest
@@ -66,6 +67,7 @@ jobs:
           node-version: '22'
       - run: node tests/civita_atlas_probe.mjs
       - run: node tests/civita_public_realm_probe.mjs
+      - run: node tests/civita_gardens_probe.mjs
       - run: node tests/civita_details_probe.mjs
       - run: node tests/civita_buildings_probe.mjs
       - run: node tests/civita_walks_probe.mjs
