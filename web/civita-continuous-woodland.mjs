@@ -35,7 +35,15 @@ export function planContinuousWoodland(extent,weightAt,heightAt,data,walks){
  const offset=Array.isArray(walks.osm_offset)&&walks.osm_offset.length===2&&walks.osm_offset.every(Number.isFinite)?walks.osm_offset:[0,0];
  for(const p of data.paths||[])if(Array.isArray(p.points))line(p.points.map(q=>valid(q)?[q[0]+offset[0],q[1]+offset[1]]:null),2);
  for(const p of [...(data.bridge_edges||[]),...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[])])line(p,2);
- const roots=(data.trees_measured||[]).filter(valid),cells=[],bySector={},diagnostics={sourceRejected:0,structureRejected:0,routeRejected:0,rootRejected:0,heightRejected:0,slopeRejected:0,bridgeExtensionCells:0,bridgeExtensionM2:0};
+ const roots=(data.trees_measured||[]).filter(valid),cells=[],bySector={},diagnostics={sourceRejected:0,structureRejected:0,routeRejected:0,rootRejected:0,heightRejected:0,slopeRejected:0,bridgeExtensionCells:0,bridgeExtensionM2:0,southExtensionCells:0,southExtensionM2:0};
+ // Index fixed surveyed roots; exact radial exclusion is unchanged.
+ const rootBuckets=new Map(),rootBin=8,rootPad=.55+Math.SQRT2;
+ for(const r of roots){const k=key(Math.floor(r[0]/rootBin),Math.floor(r[1]/rootBin));if(!rootBuckets.has(k))rootBuckets.set(k,[]);rootBuckets.get(k).push(r);}
+ const rootBlocked=(x,z)=>{for(let i=Math.floor((x-rootPad)/rootBin);i<=Math.floor((x+rootPad)/rootBin);i++)for(let j=Math.floor((z-rootPad)/rootBin);j<=Math.floor((z+rootPad)/rootBin);j++)if((rootBuckets.get(key(i,j))||[]).some(p=>Math.hypot(x-p[0],z-p[1])<rootPad))return true;return false;};
+ // Additional southern slope: only near existing surveyed scarps, within
+ // the existing inner grid and strong BOSCO-derived drape. No new roots.
+ const southScarps=(data.scarps||[]).flatMap(line=>Array.isArray(line)?line.slice(1).map((b,i)=>[line[i],b]):[]).filter(([a,b])=>valid(a)&&valid(b)&&Math.max(a[0],b[0])>=CORE_AREA[0]&&Math.min(a[0],b[0])<=CORE_AREA[2]&&Math.max(a[1],b[1])>=25&&Math.min(a[1],b[1])<=75&&Math.hypot(a[0]-b[0],a[1]-b[1])<=30);
+ const southAnchor=(x,z)=>x>=CORE_AREA[0]+1&&x<=CORE_AREA[2]-1&&z>=CORE_AREA[3]+1&&z<=AREA[3]-1&&southScarps.some(([a,b])=>dist(x,z,a,b)<=70);
  const deckEdges=(data.bridge_edges||[]).filter(e=>e.length>8&&e.every(p=>p.length>=3&&p.slice(0,3).every(Number.isFinite)&&p[0]>-400&&p[0]<-100&&p[1]>0&&p[1]<220));
  const deckSegments=deckEdges.length===2?deckEdges.flatMap(e=>e.slice(1).map((b,i)=>[e[i],b])):[];
  const bridgeAnchor=(x,z)=>{
@@ -53,21 +61,23 @@ export function planContinuousWoodland(extent,weightAt,heightAt,data,walks){
   const x=x0+i*STEP,z=z0+j*STEP,cx=x+1,cz=z+1;
   const core=x>=CORE_AREA[0]&&x+STEP<=CORE_AREA[2]&&z>=CORE_AREA[1]&&z+STEP<=CORE_AREA[3];
   const bridge=core?null:bridgeAnchor(cx,cz);
-  if(!core&&!bridge)continue;
+  const south=!core&&!bridge&&southAnchor(cx,cz);
+  if(!core&&!bridge&&!south)continue;
   const threshold=core?MIN_WEIGHT:.92;
   if(!(weightAt(cx,cz)>=threshold)){diagnostics.sourceRejected++;continue;}
   let nearest=null,d=Infinity;for(const v of boxes){const q=boxDist(cx,cz,v.box);if(q<d){d=q;nearest=v;}}
-  if(!nearest||d<4+Math.SQRT2||(core&&d>100)){diagnostics.structureRejected++;continue;}
+  if(!nearest||d<4+Math.SQRT2||((core||south)&&d>100)){diagnostics.structureRejected++;continue;}
   if((buckets.get(bkey(cx,cz))||[]).some(s=>dist(cx,cz,s.a,s.b)<s.pad)){diagnostics.routeRejected++;continue;}
-  if(roots.some(p=>Math.hypot(cx-p[0],cz-p[1])<.55+Math.SQRT2)){diagnostics.rootRejected++;continue;}
+  if(rootBlocked(cx,cz)){diagnostics.rootRejected++;continue;}
   const samples=[...ring,[.5,.5]].map(([a,b])=>{const px=x+a*STEP,pz=z+b*STEP;return {x:px,z:pz,y:heightAt(px,pz),w:weightAt(px,pz)};});
   if(samples.some(q=>!Number.isFinite(q.w)||q.w<threshold)){diagnostics.sourceRejected++;continue;}
-  if(samples.some(q=>!Number.isFinite(q.y)||q.y>(core?nearest.base-12:bridge.y-4))){diagnostics.heightRejected++;continue;}
+  if(samples.some(q=>!Number.isFinite(q.y)||q.y>(bridge?bridge.y-4:nearest.base-12))){diagnostics.heightRejected++;continue;}
   let steep=false;for(let a=0;a<samples.length;a++)for(let b=a+1;b<samples.length;b++){const q=samples[a],r=samples[b];if(Math.abs(q.y-r.y)>MAX_SLOPE*Math.hypot(q.x-r.x,q.z-r.z)+1e-7)steep=true;}
   if(steep){diagnostics.slopeRejected++;continue;}
   const sector=(cz<0?'north':'south')+'-'+(cx<0?'west':'east');bySector[sector]=(bySector[sector]||0)+4;
-  if(!core){diagnostics.bridgeExtensionCells++;diagnostics.bridgeExtensionM2+=4;}
-  cells.push({i,j,x,z,samples,...(!core?{bridgeExtension:true}:{})});
+  if(bridge){diagnostics.bridgeExtensionCells++;diagnostics.bridgeExtensionM2+=4;}
+  if(south){diagnostics.southExtensionCells++;diagnostics.southExtensionM2+=4;}
+  cells.push({i,j,x,z,samples,...(bridge?{bridgeExtension:true}:south?{southExtension:true}:{})});
  }
  return {cells,areaM2:cells.length*4,bySector,diagnostics,reason:cells.length?'ready':'empty'};
 }
