@@ -228,7 +228,11 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  const group=model.layer.getObjectByName('civita-alemanni-museum-front');assert.ok(group&&group.userData.interpretive);
  let banners=0,stones=0;group.traverse(o=>{if(o.name==='museum-banner')banners++;if(o.name==='museum-portal-voussoir')stones++;});
  assert.equal(banners,2);assert.equal(stones,11);
- console.log('CIVITA-ALEMANNI-MUSEUM-FRONT-OK',{banners,stones});
+ const jambs=[];group.traverse(o=>{if(o.name==='museum-portal-jamb-block')jambs.push(o);});
+ assert.equal(jambs.length,p.jambs.length);
+ for(const [i,j] of jambs.entries()){const q=p.jambs[i];assert.equal(j.position.x,q.x);assert.equal(j.position.y,q.y);assert.ok(Math.abs(q.x)-q.w/2>p.door.w/2);assert.ok(q.y-q.h/2>=0&&q.y+q.h/2<=p.door.h-p.door.w/2);}
+ assert.ok(facade.courses.some(c=>c.kind==='attic-sill'));
+ console.log('CIVITA-ALEMANNI-MUSEUM-FRONT-OK',{banners,stones,jambs:jambs.length});
  }
 
  // MAYOR-153: physical tile courses and chimney cap envelope.
@@ -295,8 +299,9 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  // GLSL ES 3.00 reserves `patch`; the synthetic hook test alone did not catch this.
  assert.doesNotMatch(shader.fragmentShader,/\bfloat\s+patch\b/);
  assert.match(shader.fragmentShader,/\bfloat stuccoMask\b/);
- assert.match(shader.fragmentShader,/smoothstep\(\.33,\.58,stuccoMask\)/);
- assert.ok(shader.fragmentShader.includes('vMasonryStyle>.5')&&shader.fragmentShader.includes('coverage*.89')&&shader.fragmentShader.includes('float wHash'));
+ assert.match(shader.fragmentShader,/smoothstep\(\.63,\.84,stuccoMask\)/);
+ assert.match(shader.fragmentShader,/stucco,coverage\*\.42/);
+ assert.ok(shader.fragmentShader.includes('vMasonryStyle>.5')&&shader.fragmentShader.includes('coverage*.42')&&shader.fragmentShader.includes('float wHash'));
  console.log('CIVITA-DISTRICT-MASONRY-OK',JSON.stringify({volumes:rec.volumeCount,edges:rec.records.length,linearM:rec.records.reduce((n,r)=>n+r.lengthM,0),coursedEdges:rec.records.filter(r=>r.style===1).length,stuccoEdges:rec.records.filter(r=>r.style===2).length}));
 }
 
