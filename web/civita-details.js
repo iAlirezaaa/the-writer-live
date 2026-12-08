@@ -143,13 +143,27 @@ export function canopySurfaceTint(x,y,z){
  const t=.65+.21*h+.08*leaf+.035*fold;
  return [t*.97,t,t*(.92+.06*h)];
 }
+// MAYOR-277: bounded original woody silhouette on existing source roots.
+// No surveyed trunk dimensions, species, root movement or new planting.
+export function treeTrunkGeometry(THREE){
+ const g=new THREE.CylinderGeometry(.12,.2,1,7,3),p=g.attributes.position;
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=p.getY(i),z=p.getZ(i),t=Math.max(0,Math.min(1,y+.5));
+  const mid=Math.sin(Math.PI*t),radius=.2-.08*t;
+  // The lean plus reduced midsection stays inside the former tapered cylinder.
+  const bend=.11*radius*mid,shrink=1-.15*mid;
+  p.setXYZ(i,x*shrink+bend,y,z*shrink+.025*radius*mid);
+ }
+ g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+ g.userData={interpretive:true,sourceRootUnchanged:true};return g;
+}
 export function treeCanopyGeometry(THREE){
  const g=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position;
  const lobes=[[.10,.98,.10],[-.87,.22,.42],[.80,.36,-.46],[.30,-.22,.93]].map(v=>new THREE.Vector3(...v).normalize());
  const radial=(x,y,z)=>{
   const l=Math.hypot(x,y,z)||1;x/=l;y/=l;z/=l;
   let peak=0;for(const v of lobes)peak=Math.max(peak,Math.max(0,x*v.x+y*v.y+z*v.z)**3);
-  return Math.max(.66,Math.min(.99,.69+.29*peak+.017*Math.sin(7*x+3*y)*Math.cos(5*z-2*y)));
+  return Math.max(.66,Math.min(.99,.69+.29*peak+.017*Math.sin(7*x+3*y)*Math.cos(5*z-2*y)+.022*Math.cos(5*x-6*z+2*y)));
  };
  const normals=[],colours=[],d=new THREE.Vector3(),grad=new THREE.Vector3(),n=new THREE.Vector3(),eps=.001;
  for(let i=0;i<p.count;i++){
@@ -227,7 +241,7 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
  const clearance=buildCrownClearance(data.volumes),clearanceResults=[];
  const random=rng(82),excluded=treeBuildingExclusions(data),omittedIndices=new Set(excluded.map(e=>e.index+data.trees_measured.length)),count=all.length-excluded.length;
  let installed=0;
- const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.2,1,5),new THREE.MeshStandardMaterial({color:0x4a3a2a,roughness:1}),count);
+ const trunk=new THREE.InstancedMesh(treeTrunkGeometry(THREE),new THREE.MeshStandardMaterial({color:0x4a3a2a,roughness:1}),count);
  const crown=new THREE.InstancedMesh(treeCanopyGeometry(THREE),finishCitySurface(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.94,flatShading:false,vertexColors:true}),'canopy'),count);
  const side=new THREE.InstancedMesh(crown.geometry,crown.material,count);
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),s=new THREE.Vector3(),p=new THREE.Vector3(),c=new THREE.Color();
