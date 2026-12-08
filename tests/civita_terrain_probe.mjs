@@ -75,7 +75,11 @@ for(const mesh of fallback.children){
  const v=byId.get(mesh.userData.sourceId);assert.ok(v&&!exclude.has(v.id));
  assert.equal(mesh.userData.physicalCollider,false);
  const box=new THREE.Box3().setFromObject(mesh);
- assert.ok(Math.abs(box.max.y-v.eave_y)<.001);
+ // Flat unless the existing survey point supports an explicitly interpretive roof.
+ const study=mesh.userData.roofStudy;
+ const expectedRoofY=study?.interpretive===true?v.roof_point_y:v.eave_y;
+ if(study?.interpretive===true)assert.ok(Number.isFinite(v.roof_point_y)&&v.roof_point_y-v.eave_y>.5&&v.roof_point_y-v.eave_y<5);
+ assert.ok(Number.isFinite(expectedRoofY)&&Math.abs(box.max.y-expectedRoofY)<.001);
  assert.ok(box.min.y<=v.base_y);
  assert.ok(Math.abs(box.min.x-Math.min(...v.ring.map(p=>p[0])))<.001);
  assert.ok(Math.abs(box.max.z-Math.max(...v.ring.map(p=>p[1])))<.001);

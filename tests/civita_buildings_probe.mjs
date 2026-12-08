@@ -551,3 +551,35 @@ await import('./civita_alemanni_probe.mjs');
  for(const id of ['VT334_0000036750-253','VT334_0000034072-003','VT334_0000036776-300','VT334_0000036755-260'])assert.equal(ordinaryVillagePalette(data.volumes.find(v=>v.id===id)),null);
  console.log('CIVITA-DETACHED-HIP-PALETTE-OK',JSON.stringify({roofs:DETACHED_HIP_IDS.length,areaTotal,paletteVolumes:ordinary.length}));
 }
+
+// MAYOR-282: bounded roof-point study for emergency envelopes; real source and real Three.
+{
+ const {planFallbackRoof,finishFallbackEnvelope}=await import('../web/civita-fallback-roof.mjs');
+ const {buildSurveyMassingFallback}=await import('../web/town-civita.js');
+ const layer=buildSurveyMassingFallback(THREE,data,heightAt);
+ const excluded=new Set(['VT334_0000036750-253','VT334_0000036755-260']);
+ assert.equal(layer.children.length,data.volumes.filter(v=>!excluded.has(v.id)).length);
+ const byId=new Map(data.volumes.map(v=>[v.id,v]));let roofs=0,area=0;
+ for(const mesh of layer.children){
+  const v=byId.get(mesh.userData.sourceId),study=planFallbackRoof(THREE,v);
+  assert.equal(mesh.userData.roofUnknown,true);assert.equal(mesh.userData.physicalCollider,false);
+  assert.equal(Boolean(mesh.userData.roofStudy),Boolean(study));
+  const p=mesh.geometry.attributes.position,c=mesh.geometry.attributes.color;
+  assert.equal(c.count,p.count);assert.ok(Array.from(p.array).every(Number.isFinite));
+  mesh.geometry.computeBoundingBox();const bounds=mesh.geometry.boundingBox;
+  assert.ok(bounds.max.y<=v.eave_y+(study?.riseM||0)+.001);
+  if(study){
+   roofs++;area+=study.areaM2;
+   assert.ok(study.tops.length>0&&Math.abs(study.areaM2-v.area_m2)<.5);
+   for(const tri of study.tops)for(const point of tri)assert.ok(point[1]>=v.eave_y-1e-8&&point[1]<=v.roof_point_y+1e-8);
+  }
+ }
+ assert.ok(roofs>=20&&roofs<layer.children.length);
+ const fixture={ring:[[0,0],[6,0],[6,6],[4,6],[4,2],[2,2],[2,6],[0,6]],eave_y:10,roof_point_y:12,roof:{ridge:[3,3,1,0],dmax:3}};
+ const study=planFallbackRoof(THREE,fixture);assert.ok(study);assert.ok(Math.abs(study.areaM2-28)<1e-7);
+ assert.equal(planFallbackRoof(THREE,{...fixture,roof_point_y:null}),null);
+ assert.equal(planFallbackRoof(THREE,{...fixture,roof_point_y:18}),null);
+ assert.equal(planFallbackRoof(THREE,{...fixture,roof:{ridge:[3,30,1,0],dmax:3}}),null);
+ layer.traverse(o=>o.geometry?.dispose());layer.children[0].material.dispose();
+ console.log('CIVITA-FALLBACK-ROOF-STUDY-OK',{envelopes:layer.children.length,roofs,areaM2:area});
+}

@@ -5,6 +5,7 @@
  */
 import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivita,CAMERA_TARGET_LIMITS} from './civita-geo.mjs?v=mayor139';
 import {loadCivitaWalkSource} from './civita-walk-source.mjs';
+import {finishFallbackEnvelope} from './civita-fallback-roof.mjs?v=mayor282';
 import {attachCivitaVectors} from './civita-osm-render.js';
 import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor104';
@@ -19,15 +20,15 @@ import {buildCivitaDetails} from './civita-details.js?v=mayor277-woodland-geomet
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor197-approach';
 import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor278-source-disk-petals';
 
-// MAYOR-157: emergency visual envelope from the already licensed Lazio volumes.
- // No proxy roofs or doors, and never a collider. Exclude known passage volumes
+// MAYOR-157/282: source envelopes; roof-point-supported interpretive profiles only.
+ // No invented doors, no roofs without admissible source relief, never a collider. Exclude known passage volumes
  // and the protected authored house rather than visually sealing their openings.
 export function buildSurveyMassingFallback(THREE,data,heightAt,passages=[],home=null){
  const layer=new THREE.Group();layer.name='civita-survey-massing-fallback';
  // The source-backed gate passage must remain clear even if the walks JSON failed.
  const excluded=new Set([home?.volumeId,'VT334_0000036750-253','VT334_0000036755-260',...passages.flatMap(p=>p.volumes.map(v=>v.volume))]);
- const material=new THREE.MeshStandardMaterial({color:0xb6a087,roughness:1});
- let rejected=0;
+ const material=new THREE.MeshStandardMaterial({color:0xb6a087,roughness:1,vertexColors:true});
+ let rejected=0,roofStudies=0;
  for(const v of data.volumes){
   if(excluded.has(v.id))continue;
   const ring=v.ring;
@@ -37,10 +38,12 @@ export function buildSurveyMassingFallback(THREE,data,heightAt,passages=[],home=
   ring.forEach(([x,z],i)=>i?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
   const geometry=new THREE.ExtrudeGeometry(shape,{depth:v.eave_y-bottom,bevelEnabled:false,steps:1});
   geometry.rotateX(-Math.PI/2);geometry.translate(0,bottom,0);
-  const mesh=new THREE.Mesh(geometry,material);mesh.name='survey-envelope-'+v.id;mesh.receiveShadow=true;
-  mesh.userData={sourceId:v.id,measuredEave:true,roofUnknown:true,physicalCollider:false};layer.add(mesh);
+  const finished=finishFallbackEnvelope(THREE,v,geometry);
+  if(finished.plan)roofStudies++;
+  const mesh=new THREE.Mesh(finished.geometry,material);mesh.name='survey-envelope-'+v.id;mesh.receiveShadow=true;
+  mesh.userData={sourceId:v.id,measuredEave:true,roofUnknown:true,roofStudy:finished.plan?{interpretive:true,riseM:finished.plan.riseM,areaM2:finished.plan.areaM2}:null,physicalCollider:false};layer.add(mesh);
  }
- layer.userData={source:'Regione Lazio DBGT 2014 (CC BY 4.0)',fallback:true,physicalCollider:false,volumes:layer.children.length,rejected,excluded:[...excluded].filter(Boolean)};
+ layer.userData={source:'Regione Lazio DBGT 2014 (CC BY 4.0)',fallback:true,physicalCollider:false,volumes:layer.children.length,roofStudies,rejected,excluded:[...excluded].filter(Boolean)};
  return layer;
 }
 
