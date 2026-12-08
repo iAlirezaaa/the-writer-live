@@ -178,3 +178,20 @@ console.log('CIVITA-GARDENS-OK',JSON.stringify({...built.counts,supportRaycasts,
   for(const t of data.trees_measured||[])assert.ok(Math.hypot(p.x-t[0],p.z-t[1])>=.60+p.r-1e-9,'all planting passes protect surveyed tree roots');
  console.log('CIVITA-GARDEN-MAPPED-ROOT-CLEARANCE-OK');
 }
+
+// MAYOR-278: actual flower mesh plus an adversarial concave source outline.
+{
+ const {gardenDiskInside,gardenFlowerGeometry}=await import('../web/civita-gardens.js');
+ const square=[[0,0],[10,0],[10,10],[0,10],[0,0]];
+ assert.equal(gardenDiskInside(5,5,2,square),true);
+ assert.equal(gardenDiskInside(.5,5,1,square),false);
+ const notch=[[0,0],[10,0],[10,10],[6.05,10],[6.05,5.3],[5.95,5.3],[5.95,10],[0,10],[0,0]];
+ assert.equal(gardenDiskInside(5,5,1.1,notch),false);
+ const flower=gardenFlowerGeometry(THREE),p=flower.attributes.position,n=flower.attributes.normal;
+ assert.equal(p.count,60);assert.equal(p.count,n.count);
+ for(let i=0;i<p.count;i++){
+  assert.ok(Math.hypot(p.getX(i),p.getY(i),p.getZ(i))<=.045001);
+  assert.ok(n.getY(i)>0,'all upward-facing petal triangles are visible');
+ }
+ flower.dispose();console.log('CIVITA-GARDEN-DISK-AND-PETALS-OK');
+}
