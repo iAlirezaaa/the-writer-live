@@ -106,9 +106,14 @@ function addWalls(strip,lines,heightAt,kind,width,bounds,surfaceHeightAt,stats){
    for(let j=nodes.length?1:0;j<=n;j++){
     const t=j/n,x=a[0]+v[0]*t,z=a[1]+v[1]*t,ox=ax+(bx-ax)*t,oz=az+(bz-az)*t;
     const oldTop=A.top+(B.top-A.top)*t,base=A.bottom+(B.bottom-A.bottom)*t;
-    const top=kind==='boundary'?boundaryWallTop(x,z,oldTop,heightAt):oldTop;
+    // MAYOR-266: the terrain-following crest is diagnostic only: its first
+    // actual render occluded the protected home street view. Preserve the
+    // previous crest until independent wall height/access evidence exists.
+    const candidateTop=kind==='boundary'?boundaryWallTop(x,z,oldTop,heightAt):oldTop;
+    const top=oldTop;
     if(kind==='boundary'){
-     const delta=top-oldTop;
+     const delta=candidateTop-oldTop;
+     if(top!==oldTop)stats.boundaryAppliedAdjustments++;
      if(Math.abs(delta)>.5)stats.boundaryAdjustedOverHalf++;
      if(delta>=1.25)stats.boundaryPreviouslyBuried++;
      stats.boundaryMaxAdjustmentM=Math.max(stats.boundaryMaxAdjustmentM,Math.abs(delta));
@@ -860,7 +865,7 @@ function buildStreetLife(THREE,layer,data,heightAt,doors,planterClear){
 
 export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages=[],wallMap=null,surfaceHeightAt=heightAt,planterClear=()=>true}={}){
  const layer=new THREE.Group();layer.name='civita-measured-details';
- const strip=new Strip(),bounds=[-520,-300,330,330],wallSupport={nodes:0,spans:0,lowered:0,missing:0,sideLengthM:0,boundaryAdjustedOverHalf:0,boundaryPreviouslyBuried:0,boundaryMaxAdjustmentM:0};
+ const strip=new Strip(),bounds=[-520,-300,330,330],wallSupport={nodes:0,spans:0,lowered:0,missing:0,sideLengthM:0,boundaryAdjustedOverHalf:0,boundaryPreviouslyBuried:0,boundaryMaxAdjustmentM:0,boundaryAppliedAdjustments:0,boundaryHeightMode:'legacy-crest-diagnostic-only'};
  addWalls(strip,data.retaining_walls,heightAt,'retaining',.45,bounds,surfaceHeightAt,wallSupport);
  addWalls(strip,data.boundary_walls,heightAt,'boundary',.35,bounds,surfaceHeightAt,wallSupport);
  const walls=new THREE.Mesh(strip.geometry(THREE),new THREE.MeshStandardMaterial({color:wallMap?0xe6dccb:0x927c5c,map:wallMap,roughness:.97,side:THREE.DoubleSide}));

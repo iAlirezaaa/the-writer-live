@@ -749,6 +749,8 @@ await import('./civita_tree_clearance_probe.mjs');
  assert.ok(stats.sideLengthM>1000);
  assert.ok(stats.boundaryAdjustedOverHalf>0&&stats.boundaryPreviouslyBuried>0);
  assert.ok(stats.boundaryMaxAdjustmentM>1);
+ assert.equal(stats.boundaryAppliedAdjustments,0,'untested crest changes must not enter release geometry');
+ assert.equal(stats.boundaryHeightMode,'legacy-crest-diagnostic-only');
  assert.equal(boundaryWallTop(2,3,5,()=>NaN),5);
  assert.equal(boundaryWallTop(2,3,5,(x,z)=>x+z),6.25);
  const a=[0,0,0],b=[3,0,4],c=[3,1,4],e=[0,1,0];
