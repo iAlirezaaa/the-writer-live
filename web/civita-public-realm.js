@@ -7,6 +7,18 @@ const CELL=.5, LIFT=.028, AREA=[-126,-112,180,85];
 const inside=(x,z,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;};
 const dist=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);};
 const inArea=(x,z)=>x>=AREA[0]&&x<=AREA[2]&&z>=AREA[1]&&z<=AREA[3];
+// MAYOR-281: detect footprint edges strictly inside a paving cell, including thin polygons missed by nine point samples.
+export function realmPavingFootprintIndex(volumes,passages=[]){
+ const cuts=new Map();for(const p of passages)if(p.name==='Porta Santa Maria')for(const c of p.volumes||[])if(c.volume==='VT334_0000036755-260'&&c.soffit?.length&&c.pieces?.length)cuts.set(c.volume,c);
+ const buckets=new Map(),key=(x,z)=>x+','+z;
+ for(const v of volumes)for(const ring of cuts.get(v.id)?.pieces||[v.ring])for(let i=0;i<ring.length;i++){
+  const a=ring[i],b=ring[(i+1)%ring.length];if(![a[0],a[1],b[0],b[1]].every(Number.isFinite))continue;
+  for(let x=Math.floor(Math.min(a[0],b[0])/8);x<=Math.floor(Math.max(a[0],b[0])/8);x++)for(let z=Math.floor(Math.min(a[1],b[1])/8);z<=Math.floor(Math.max(a[1],b[1])/8);z++){const k=key(x,z);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push([a,b]);}
+ }
+ const crosses=(a,b,x,z,size)=>{const eps=1e-8;let lo=0,hi=1;for(let k=0;k<2;k++){const min=(k?z:x)+eps,max=(k?z:x)+size-eps,d=b[k]-a[k];if(Math.abs(d)<eps){if(a[k]<min||a[k]>max)return false;continue;}const t0=(min-a[k])/d,t1=(max-a[k])/d;lo=Math.max(lo,Math.min(t0,t1));hi=Math.min(hi,Math.max(t0,t1));if(lo>hi)return false;}return true;};
+ return (x,z,size=CELL)=>{for(let i=Math.floor(x/8);i<=Math.floor((x+size)/8);i++)for(let j=Math.floor(z/8);j<=Math.floor((z+size)/8);j++)if((buckets.get(key(i,j))||[]).some(([a,b])=>crosses(a,b,x,z,size)))return true;return false;};
+}
+
 export function realmSolidIndex(volumes){
  const buckets=new Map(),k=(x,z)=>x+','+z;
  for(const v of volumes){const r=v.ring,x=r.map(p=>p[0]),z=r.map(p=>p[1]);for(let i=Math.floor(Math.min(...x)/8);i<=Math.floor(Math.max(...x)/8);i++)for(let j=Math.floor(Math.min(...z)/8);j<=Math.floor(Math.max(...z)/8);j++){const key=k(i,j);if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(r);}}
@@ -32,6 +44,7 @@ export function realmPavingSolidIndex(volumes,passages=[]){
 // pedestrian and residential lanes. Existing route cells are the seeds;
 // no free-space flood fill, no inferred named venue, no terrain/route change.
 export function planLocalLaneCoverage(data,walks,heightAt,baseCells,reservedKeys=new Set()){
+ const footprintCrosses=realmPavingFootprintIndex(data.volumes,walks?.passages);
  const [dx,dz]=walks?.osm_offset||[0,0],key=(x,z)=>x+','+z;
  const sources=[];
  for(const p of data.paths||[]){
@@ -60,7 +73,7 @@ export function planLocalLaneCoverage(data,walks,heightAt,baseCells,reservedKeys
    const source=sources.find(s=>dist(x+CELL/2,z+CELL/2,s.a,s.b)<=1.65);
    if(!source)continue;
    const probes=[];for(const u of [0,.5,1])for(const v of [0,.5,1])probes.push([x+u*CELL,z+v*CELL]);
-   if(probes.some(p=>solid(...p)))continue;
+   if(probes.some(p=>solid(...p))||footprintCrosses(x,z))continue;
    // The cell centre plus half-diagonal and 0.15m clearance excludes even
    // a thin wall crossing a cell between the terrain probes.
    if(barriers.some(s=>dist(x+CELL/2,z+CELL/2,s.a,s.b)<.51))continue;
@@ -75,6 +88,7 @@ export function planLocalLaneCoverage(data,walks,heightAt,baseCells,reservedKeys
 // MAYOR-189: source-bounded gate cut and axis surface continuity.
 // Interpretive stone only; never modify elevations, routes or source geometry.
 export function planGateSurfaceCoverage(data,walks,heightAt,baseCells){
+ const footprintCrosses=realmPavingFootprintIndex(data.volumes,walks?.passages);
  const gate=walks?.passages?.find(p=>p.name==='Porta Santa Maria');
  const cut=gate?.volumes?.find(c=>c.volume==='VT334_0000036755-260'&&c.soffit?.length&&c.pieces?.length);
  const none={cells:[],steep:0,blocked:0,unconnected:0};
@@ -101,7 +115,7 @@ export function planGateSurfaceCoverage(data,walks,heightAt,baseCells){
   if(seen.has(k)||!inArea(x+CELL/2,z+CELL/2))continue;
   const probes=[];for(const a of [0,.5,1])for(const b of [0,.5,1])probes.push([x+a*CELL,z+b*CELL]);
   if(!probes.every(([a,b])=>cutContains(a,b)||nearAxis(a,b)))continue;
-  if(probes.some(q=>solid(...q))||(!probes.every(q=>cutContains(...q))&&barriers.some(([a,b])=>dist(x+CELL/2,z+CELL/2,a,b)<.51))){blocked++;continue;}
+  if(probes.some(q=>solid(...q))||footprintCrosses(x,z)||(!probes.every(q=>cutContains(...q))&&barriers.some(([a,b])=>dist(x+CELL/2,z+CELL/2,a,b)<.51))){blocked++;continue;}
   const h=probes.map(q=>heightAt(...q));
   if(h.some(y=>!Number.isFinite(y))||Math.max(...h)-Math.min(...h)>.48){steep++;continue;}
   eligible.set(k,{x,z,kind:'lane',finish:'stone',heights:h.map(y=>y+LIFT),gateSurfaceCoverage:true,...(probes.some(q=>ordinary(...q))?{gatePassage:true}:{})});
@@ -117,6 +131,7 @@ export function planGateSurfaceCoverage(data,walks,heightAt,baseCells){
 // Italia.it confirms the steep climb; reference photos show a stone finish. The route
 // comes from Lazio free space and the OSM passage. Width and finish remain interpretive.
 export function planBridgeApproachFinish(data,walks,heightAt,baseCells){
+ const footprintCrosses=realmPavingFootprintIndex(data.volumes,walks?.passages);
  const none={cells:[],existing:[],steep:0,blocked:0,unconnected:0,lengthM:0};
  const head=walks?.hubs?.findIndex(h=>h.name==='Bridge head')??-1,gate=walks?.hubs?.findIndex(h=>h.name==='Porta Santa Maria')??-1;
  const passage=walks?.passages?.find(p=>p.name==='Porta Santa Maria');
@@ -146,7 +161,7 @@ export function planBridgeApproachFinish(data,walks,heightAt,baseCells){
   if(seen.has(k)||!inArea(x+CELL/2,z+CELL/2))continue;
   const probes=[];for(const a of [0,.5,1])for(const b of [0,.5,1])probes.push([x+a*CELL,z+b*CELL]);
   if(!probes.every(p=>near(...p)))continue;
-  if(probes.some(p=>solid(...p))||barriers.some(([a,b])=>dist(x+CELL/2,z+CELL/2,a,b)<.51)){blocked++;continue;}
+  if(probes.some(p=>solid(...p))||footprintCrosses(x,z)||barriers.some(([a,b])=>dist(x+CELL/2,z+CELL/2,a,b)<.51)){blocked++;continue;}
   const h=probes.map(p=>heightAt(...p));
   // A draped finish can follow a steeper existing surface without asserting that
   // it is a measured walkable grade. Never alter source height or allow cliff-wide fill.
@@ -161,6 +176,7 @@ export function planBridgeApproachFinish(data,walks,heightAt,baseCells){
 }
 
 export function planPublicPaving(data,walks,heightAt){
+ const footprintCrosses=realmPavingFootprintIndex(data.volumes,walks?.passages);
  const cells=new Map(),gravelCells=new Set(),solid=realmPavingSolidIndex(data.volumes,walks?.passages),originalSolid=realmSolidIndex(data.volumes),key=(i,j)=>i+','+j;
  const add=(i,j,kind)=>{const x=(i+.5)*CELL,z=(j+.5)*CELL;if(!inArea(x,z))return;const k=key(i,j);if(!cells.has(k)||kind==='square')cells.set(k,kind);};
  const unique=new Set();
@@ -192,7 +208,7 @@ export function planPublicPaving(data,walks,heightAt){
  }
  for(const [k,kind] of cells){const [i,j]=k.split(',').map(Number),x=i*CELL,z=j*CELL;
   const probes=[];for(const u of [0,.5,1])for(const v of [0,.5,1])probes.push([x+u*CELL,z+v*CELL]);
-  if(probes.some(p=>solid(...p))){rejected++;continue;}
+  if(probes.some(p=>solid(...p))||footprintCrosses(x,z)){rejected++;continue;}
   const h=probes.map(p=>heightAt(...p));if(h.some(y=>!Number.isFinite(y))||Math.max(...h)-Math.min(...h)>.48){rejected++;continue;}
   // Split into four sub-quads so the finish follows the rendered terrain.
   output.push({x,z,kind,finish:gravelCells.has(k)?'san-donato-gravel':'stone',heights:h.map(y=>y+LIFT),...(probes.some(p=>originalSolid(...p))?{gatePassage:true}:{})});
@@ -208,7 +224,7 @@ export function planPublicPaving(data,walks,heightAt){
    const source=namedStreetSegments.find(s=>dist(x+CELL/2,z+CELL/2,s.a,s.b)<=2.0);
    if(!source)continue;
    const probes=[];for(const u of [0,.5,1])for(const v of [0,.5,1])probes.push([x+u*CELL,z+v*CELL]);
-   if(probes.some(p=>originalSolid(...p)))continue;
+   if(probes.some(p=>originalSolid(...p))||footprintCrosses(x,z))continue;
    const h=probes.map(p=>heightAt(...p));if(h.some(y=>!Number.isFinite(y))||Math.max(...h)-Math.min(...h)>.30)continue;
    extensionSeen.add(k);extension.push({x,z,kind:'lane',finish:'stone',heights:h.map(y=>y+LIFT),extensionSourceId:source.id});
   }
