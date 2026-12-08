@@ -232,3 +232,12 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
  }
  console.log('CIVITA-BRIDGE-APPROACH-FINISH-OK',{added:added.length,addedM2:added.length*.25,finishedM2:finished.length*.25,lengthM:result.counts.approachLengthM,steep:result.counts.approachSteep,blocked:result.counts.approachBlocked,unconnected:result.counts.approachUnconnected});
 }
+
+// MAYOR-281: narrow polygons missed by all nine point samples.
+{
+ const {realmPavingFootprintIndex,realmSolidIndex}=await import('../web/civita-public-realm.js');
+ for(const ring of [[[-.1,.10],[.6,.10],[.6,.12],[-.1,.12]],[[.09,.09],[.12,.09],[.12,.12],[.09,.12]]]){const v={id:'fixture',ring};const solid=realmSolidIndex([v]);for(const x of [0,.25,.5])for(const z of [0,.25,.5])assert.ok(!solid(x,z));assert.ok(realmPavingFootprintIndex([v])(0,0));}
+ assert.ok(!realmPavingFootprintIndex([{id:'border',ring:[[-.1,-.2],[.6,-.2],[.6,0],[-.1,0]]}])(0,0));
+ const cross=realmPavingFootprintIndex(data.volumes,walks.passages);for(const q of result.plan.cells)assert.ok(!cross(q.x,q.z));
+ console.log('CIVITA-EXACT-PAVING-FOOTPRINT-OK',result.plan.cells.length);
+}
