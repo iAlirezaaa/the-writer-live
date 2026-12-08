@@ -820,3 +820,20 @@ await import('./civita_tree_clearance_probe.mjs');
  assert.equal(planContinuousWoodland(extent,()=>1,()=>27,source,network).diagnostics.bridgeExtensionCells,0);
  console.log('CIVITA-BRIDGE-WOODLAND-COVER-OK',JSON.stringify({fixtureCells:extra.length,fixtureAreaM2:extra.length*4}));
 }
+
+// MAYOR-284: southern source-proxy band on existing DEM, no new root positions.
+{
+ const {planContinuousWoodland}=await import('../web/civita-continuous-woodland.mjs');
+ const extent=[-20,70,40,150],network={routes:[{points:[[-20,100,3],[40,100,3]]}]};
+ const source={volumes:[{ring:[[0,50],[4,50],[4,54],[0,54]],base_y:30}],scarps:[[[-15,55,10],[15,55,10]]],trees_measured:[[7.9,111,0]]};
+ const plan=planContinuousWoodland(extent,()=>1,()=>0,source,network),extra=plan.cells.filter(c=>c.southExtension);
+ assert.ok(extra.length>100,'source-gated southern patch');
+ assert.equal(plan.diagnostics.southExtensionCells,extra.length);
+ assert.equal(plan.diagnostics.southExtensionM2,extra.length*4);
+ assert.ok(extra.every(c=>c.z>=90&&Math.hypot(c.x+1-7.9,c.z+1-111)>=.55+Math.SQRT2));
+ assert.ok(extra.every(c=>Math.abs(c.z+1-100)>=3+Math.SQRT2));
+ assert.equal(planContinuousWoodland(extent,()=>1,()=>0,{...source,scarps:[]},network).diagnostics.southExtensionCells,0);
+ assert.equal(planContinuousWoodland(extent,()=>.90,()=>0,source,network).diagnostics.southExtensionCells,0);
+ assert.equal(planContinuousWoodland(extent,()=>1,()=>19,source,network).diagnostics.southExtensionCells,0);
+ console.log('CIVITA-SOUTH-WOODLAND-OK',JSON.stringify({fixtureCells:extra.length,fixtureAreaM2:extra.length*4}));
+}
