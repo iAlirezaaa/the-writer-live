@@ -134,6 +134,15 @@ function addWalls(strip,lines,heightAt,kind,width,bounds,surfaceHeightAt,stats){
 // conservative unit-sphere envelope; no species or surveyed crown claim.
 // MAYOR-235: connected crown, four directional lobes, same 80 triangles.
 // Existing roots and instance transforms retained; not a measured plant profile.
+// MAYOR-276: original local leaf-tone study on existing crown meshes.
+ // No new roots, species, dimensions or surveyed canopy evidence.
+export function canopySurfaceTint(x,y,z){
+ const h=Math.max(0,Math.min(1,(y+1)*.5));
+ const leaf=.5+.5*Math.sin(12*x+5*z)*Math.cos(10*z-4*y);
+ const fold=.5+.5*Math.cos(6*x-7*y+3*z);
+ const t=.65+.21*h+.08*leaf+.035*fold;
+ return [t*.97,t,t*(.92+.06*h)];
+}
 export function treeCanopyGeometry(THREE){
  const g=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position;
  const lobes=[[.10,.98,.10],[-.87,.22,.42],[.80,.36,-.46],[.30,-.22,.93]].map(v=>new THREE.Vector3(...v).normalize());
@@ -148,8 +157,7 @@ export function treeCanopyGeometry(THREE){
   p.setXYZ(i,x*r,y*r,z*r);
   grad.set((radial(x+eps,y,z)-radial(x-eps,y,z))/(2*eps),(radial(x,y+eps,z)-radial(x,y-eps,z))/(2*eps),(radial(x,y,z+eps)-radial(x,y,z-eps))/(2*eps));
   grad.addScaledVector(d,-grad.dot(d));n.copy(d).addScaledVector(grad,-1/r).normalize();normals.push(n.x,n.y,n.z);
-  const upper=(y+1)*.5,shade=.64+.17*upper+.10*(r-.66)/.33+.025*Math.sin(5*x+4*z);
-  colours.push(shade*.96,shade,shade*(.90+.08*upper));
+  colours.push(...canopySurfaceTint(x,y,z));
  }
  g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
  g.setAttribute('color',new THREE.Float32BufferAttribute(colours,3));
@@ -253,6 +261,8 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
  for(const mesh of [trunk,crown,side]){
   // Finer cells near the inhabited plateau; preserve outer 200m grid and every source transform.
   const group=partitionStaticInstances(THREE,mesh,{nearBounds:[-160,-140,210,110],nearCellSize:64});
+  // Receive architectural/canopy shadows in inhabited near cells only; keep far batches cheap.
+  for(const cell of group.children)cell.receiveShadow=cell.userData.cellBand==='near';
   layer.add(mesh===trunk?group:applyNearCrownDetail(THREE,group));
   mesh.dispose(); // Release only the unused instance buffers, not shared assets.
  }

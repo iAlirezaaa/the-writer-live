@@ -770,3 +770,20 @@ await import('./civita_tree_clearance_probe.mjs');
  assert.ok(verticalSideQuads>1000);
  console.log('CIVITA-WALL-CONTINUOUS-SIDE-UV-AND-BOUNDARY-TOP-OK',JSON.stringify(stats),verticalSideQuads);
 }
+
+// MAYOR-276: actual geometry colours and near-cell shadow admission.
+{
+ const {treeCanopyGeometry,canopySurfaceTint}=await import('../web/civita-details.js');
+ const g=treeCanopyGeometry(THREE),colors=g.attributes.color;
+ assert.equal(colors.count,g.attributes.position.count);
+ assert.ok(colors.array.every(v=>Number.isFinite(v)&&v>=.5&&v<=1));
+ assert.ok(Math.max(...colors.array)-Math.min(...colors.array)>.15);
+ for(let i=0;i<=1000;i++){const y=1-2*i/1000,a=i*2.399963229728653,r=Math.sqrt(Math.max(0,1-y*y));assert.ok(canopySurfaceTint(r*Math.cos(a),y,r*Math.sin(a)).every(v=>Number.isFinite(v)&&v>=.5&&v<=1));}
+ for(const name of ['civita-tree-trunks','civita-tree-crowns','civita-tree-side-crowns']){
+  const cells=d.layer.getObjectByName(name).children;
+  assert.ok(cells.some(m=>m.receiveShadow),'near shadow receivers installed');
+  assert.ok(cells.some(m=>!m.receiveShadow),'far receivers remain disabled');
+  for(const m of cells){assert.equal(m.receiveShadow,m.userData.cellBand==='near');}
+ }
+ g.dispose();console.log('CIVITA-CANOPY-LIGHT-OK');
+}
