@@ -13,7 +13,7 @@ import {bridgeEdges} from './civita-details.js?v=mayor268-regional-clearance';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor261-woodland-shader';
-import {buildCivitaBuildings} from './civita-buildings.js?v=mayor249-crown-relief';
+import {buildCivitaBuildings,overlapsSite} from './civita-buildings.js?v=mayor249-crown-relief';
 import {buildCivitaDetails} from './civita-details.js?v=mayor268-regional-clearance';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor197-approach';
 import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor263-rosette';
@@ -45,11 +45,12 @@ export function buildSurveyMassingFallback(THREE,data,heightAt,passages=[],home=
 
 // Stage the detailed renderer off-scene. Never replace the last usable layer
 // until the new one is built and validated; a partial result must not leak.
-export function stageSurveyBuildings(THREE,parent,make,prepare=()=>{}){
+export function stageSurveyBuildings(THREE,parent,make,prepare=()=>{},expectedVolumes=null){
  const staging=new THREE.Group();
  try{
    const next=make(staging);
    if(!next?.layer||next.layer.parent!==staging||!next.counts?.volumes)throw new Error('Incomplete survey architecture');
+   if(expectedVolumes!==null&&(next.counts.volumes!==expectedVolumes||!next.layer.children.length))throw new Error('Incomplete survey architecture: expected '+expectedVolumes+' volumes, received '+next.counts.volumes);
    prepare(next);
    parent.add(next.layer);
    return next;
@@ -171,7 +172,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
  const renderMeasuredBuildings=()=>{
    if(!measuredWorld)return;
    const previous=buildingModel;
-   buildingModel=stageSurveyBuildings(THREE,measuredLayer,staging=>buildCivitaBuildings(THREE,staging,measuredWorld.data,measuredWorld.heightAt,{site:writerSite,home:writerHome,passages:walks?.passages||[],surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt,walkClear:walks?.routes?.length?routeClearanceIndex(walks):null}),next=>next.cutHome?.(homeCut,writerHome));
+   buildingModel=stageSurveyBuildings(THREE,measuredLayer,staging=>buildCivitaBuildings(THREE,staging,measuredWorld.data,measuredWorld.heightAt,{site:writerSite,home:writerHome,passages:walks?.passages||[],surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt,walkClear:walks?.routes?.length?routeClearanceIndex(walks):null}),next=>next.cutHome?.(homeCut,writerHome),writerHome?measuredWorld.data.volumes.length:measuredWorld.data.volumes.filter(v=>!overlapsSite(v,writerSite)).length);
    if(previous){measuredLayer.remove(previous.layer);releaseGeometry(previous.layer);}
    if(fallbackMassing){measuredLayer.remove(fallbackMassing);releaseGeometry(fallbackMassing);fallbackMassing.children[0]?.material.dispose();fallbackMassing=null;group.userData.cityBuild.fallbackMassingCount=0;}
    Object.assign(group.userData.cityBuild,{buildingStatus:'ready',realBuildingHeightsMeasured:true,measuredBuildingCount:buildingModel.counts.volumes,
@@ -216,6 +217,28 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    }catch(error){group.userData.cityBuild.gardenStatus='failed: '+String(error.message)+(gardens?'; retained previous garden':'');}
    try{populate();group.userData.cityBuild.populationStatus=ambientPedestrians?'ready':'waiting';}catch(error){group.userData.cityBuild.populationStatus='failed: '+String(error.message);}
  };
+ // Preserve independent city layers even when detailed architecture fails. No door-derived
+ // furnishings or new routes in degraded mode; recover only existing source-grounded layers.
+ const recoverSurveyDistricts=()=>{
+   if(!fallbackMassing?.children.length)return;
+   const {data,heightAt}=measuredWorld,surfaceHeightAt=measuredWorld.surfaceHeightAt||heightAt;
+   if(!detailModel)try{
+     detailModel=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaDetails(THREE,staging,data,heightAt,{passages:walks?.passages||[],surfaceHeightAt,planterClear:()=>false}),n=>n.counts.trees>0&&n.counts.columns>0);
+     bridgeLayer.visible=false;
+     group.userData.cityBuild.detailCounts=detailModel.counts;
+     group.userData.cityBuild.detailStatus='degraded: source details retained';
+   }catch(error){group.userData.cityBuild.detailStatus='degraded details failed: '+String(error.message).slice(0,100);}
+   if(walks&&!publicRealm)try{
+     publicRealm=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaPublicRealm(THREE,staging,data,walks,surfaceHeightAt),n=>n.counts.pavingCells>0);
+     group.userData.cityBuild.publicRealmCounts=publicRealm.counts;
+     group.userData.cityBuild.publicRealmStatus='degraded: mapped paving retained';
+   }catch(error){group.userData.cityBuild.publicRealmStatus='degraded paving failed: '+String(error.message).slice(0,100);}
+   if(walks&&gardenSource&&!gardens)try{
+     gardens=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaGardens(THREE,staging,gardenSource,data,walks,surfaceHeightAt),n=>n.counts.gardenSources>0);
+     group.userData.cityBuild.gardenCounts=gardens.counts;
+     group.userData.cityBuild.gardenStatus='degraded: mapped garden retained';
+   }catch(error){group.userData.cityBuild.gardenStatus='degraded garden failed: '+String(error.message).slice(0,100);}
+ };
  // Retry from a source-backed envelope or keep the last valid architecture.
  const tryRenderMeasuredBuildings=()=>{
    if(!measuredWorld)return;
@@ -224,7 +247,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      const message=String(error?.message||error).slice(0,140);
      group.userData.cityBuild.buildingStatus='failed: '+message;
      if(buildingModel){group.userData.cityBuild.buildingStatus+='; retained previous architecture';return;}
-     if(fallbackMassing?.children.length){group.userData.cityBuild.buildingStatus+='; surveyed envelopes only ('+fallbackMassing.children.length+')';return;}
+     if(fallbackMassing?.children.length){group.userData.cityBuild.buildingStatus+='; surveyed envelopes only ('+fallbackMassing.children.length+')';recoverSurveyDistricts();return;}
      try{
        const next=buildSurveyMassingFallback(THREE,measuredWorld.data,measuredWorld.surfaceHeightAt||measuredWorld.heightAt,walks?.passages||[],writerHome);
        if(!next.children.length)throw new Error('no valid surveyed envelopes');
@@ -232,6 +255,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
        group.userData.cityBuild.fallbackMassingCount=next.userData.volumes;
        group.userData.cityBuild.buildingStatus+='; surveyed envelopes only ('+next.userData.volumes+')';
      }catch(fallbackError){group.userData.cityBuild.buildingStatus+='; envelope fallback failed: '+String(fallbackError.message).slice(0,80);}
+     recoverSurveyDistricts();
    }
  };
  const groundSourceGeometry=()=>{
