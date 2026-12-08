@@ -1,4 +1,4 @@
-import {buildCrownClearance} from './civita-tree-clearance.mjs?v=mayor254';
+import {buildCrownClearance} from './civita-tree-clearance.mjs?v=mayor268-regional-clearance';
 import {applyNearCrownDetail} from './civita-crown-relief.js?v=mayor249';
 import {finishCitySurface} from './civita-surface-finish.js?v=mayor248';
 import {gateOgivalHeight} from './civita-buildings.js?v=mayor187-ogival';
@@ -231,7 +231,7 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
   const h=cypress?8+random()*5:3.6+random()*4.6,r=cypress?.62+random()*.3:1.9+random()*2.1;
   // Source roots remain fixed; only an existing interpretive upper geometry envelope can shrink.
   const envelope=1.001*Math.max(r,cypress?r*.62+.01:r*1.30);
-  const cap=village&&!omitted?clearance(x,z,y,y+h*1.12,envelope):{scale:1,status:'clear'};
+  const cap=!omitted?clearance(x,z,y,y+h*1.12,envelope):{scale:1,status:'clear'};
   const horizontalScale=cap.scale;
   if(cap.status!=='clear')clearanceResults.push({sourceIndex:sourceIndex,measured,x,z,...cap});
   e.set(0,random()*6.28,0);q.setFromEuler(e);
