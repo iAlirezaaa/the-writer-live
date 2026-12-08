@@ -44,7 +44,50 @@ export function planOuterWoodland(extent,innerExtent,weightAt,heightAt,data={},l
  }
  return candidates.sort((a,b)=>a.hash-b.hash||a.x-b.x||a.z-b.z).slice(0,cap);
 }
-export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightAt,data){
+
+/* MAYOR-285: north apron understory from the existing coarse DBGT colour drape.
+ * 10m outer DEM, no new tree identities, not a garden or measured canopy map. */
+export function planNorthApron(extent,inner,weight,height,data,walks,patches=[]){
+ if(!Array.isArray(extent)||!Array.isArray(inner)||extent.length!==4||inner.length!==4||![...extent,...inner].every(Number.isFinite)||!walks?.routes?.length||!data?.volumes?.length)return [];
+ const valid=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
+ const boxes=data.volumes.filter(v=>v.ring?.length>=3&&v.ring.every(valid)&&Number.isFinite(v.base_y)).map(v=>({base:v.base_y,b:[Math.min(...v.ring.map(p=>p[0])),Math.min(...v.ring.map(p=>p[1])),Math.max(...v.ring.map(p=>p[0])),Math.max(...v.ring.map(p=>p[1]))]}));
+ const bd=(x,z,b)=>Math.hypot(Math.max(b[0]-x,0,x-b[2]),Math.max(b[1]-z,0,z-b[3]));
+ const dist=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);};
+ const pad=Math.SQRT2*5,segments=[],offset=walks.osm_offset?.length===2&&walks.osm_offset.every(Number.isFinite)?walks.osm_offset:[0,0];
+ const add=(line,clear)=>{if(Array.isArray(line))for(let i=1;i<line.length;i++)if(valid(line[i-1])&&valid(line[i]))segments.push([line[i-1],line[i],clear+pad]);};
+ for(const r of walks.routes)add(r.points,6);
+ for(const r of data.paths||[])add((r.points||[]).map(p=>valid(p)?[p[0]+offset[0],p[1]+offset[1]]:null),3);
+ for(const r of [...(data.bridge_edges||[]),...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[])])add(r,3);
+ const roots=(data.trees_measured||[]).filter(valid),cells=[];
+ // Align to outer survey grid; do not extrapolate into the inner mesh or beyond a bounded northern apron.
+ const ring=[[0,0],[0,5],[0,10],[5,10],[10,10],[10,5],[10,0],[5,0],[5,5]];
+ for(let x=extent[0]+Math.max(0,Math.ceil((-145-extent[0])/10))*10;x+10<=Math.min(180,extent[2]);x+=10)
+ for(let z=extent[1]+Math.max(0,Math.ceil((-250-extent[1])/10))*10;z+10<=Math.min(inner[1]-2,extent[3]);z+=10){
+  const cx=x+5,cz=z+5;
+  let nearest=null,d=Infinity;for(const v of boxes){const q=bd(cx,cz,v.b);if(q<d){d=q;nearest=v;}}
+  if(!nearest||d<pad+6||d>140||segments.some(([a,b,p])=>dist(cx,cz,a,b)<p)||roots.some(r=>Math.hypot(cx-r[0],cz-r[1])<pad+.55)||patches.some(p=>Math.hypot(cx-p.x,cz-p.z)<pad+p.radius))continue;
+  const points=ring.map(([a,b])=>[x+a,height(x+a,z+b),z+b]);
+  if(points.some(p=>!Number.isFinite(p[1])||p[1]>nearest.base-12||!(weight(p[0],p[2])>=.92)))continue;
+  let steep=false;for(let a=0;a<points.length;a++)for(let b=a+1;b<points.length;b++)if(Math.abs(points[a][1]-points[b][1])>.65*Math.hypot(points[a][0]-points[b][0],points[a][2]-points[b][2]))steep=true;
+  if(!steep)cells.push({x,z,points});
+ }
+ return cells;
+}
+export function northApronVertices(cells){
+ const out=[];for(const c of cells){const points=c.points.map((p,i)=>[p[0],p[1]+(i===8?.28:.035),p[2]]);
+ for(let i=0;i<8;i++)out.push(...points[8],...points[i],...points[(i+1)%8]);}
+ return out;
+}
+function attachNorthApron(THREE,layer,cells){
+ if(!cells.length)return;
+ const verts=northApronVertices(cells),geo=new THREE.BufferGeometry();
+ geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.computeVertexNormals();geo.computeBoundingSphere();
+ const material=new THREE.MeshStandardMaterial({color:0x344825,roughness:1,flatShading:true});
+ const mesh=new THREE.Mesh(geo,material);mesh.name='civita-north-apron-understory-study';mesh.receiveShadow=true;
+ mesh.userData={interpretive:true,source:'Regione Lazio DBGT 2014 outer colour drape proxy',cells:cells.length,areaM2:cells.length*100,physicalCollider:false};layer.add(mesh);
+}
+
+export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightAt,data,walks){
  const image=texture?.image;
  if(!image||!image.width||!image.height||typeof document==='undefined'){layer.userData.outerWoodlandStatus='no-image';return;}
  const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
@@ -70,7 +113,9 @@ export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightA
  template.dispose();
  layer.userData.outerWoodlandStatus=accepted?'ready':'empty';
  layer.userData.outerWoodlandPatches=accepted;
- layer.userData.outerWoodlandDiagnostics={planned:plan.length,accepted,rejected};
+ const north=planNorthApron(e,innerExtent,weight,heightAt,data,walks,plan);
+ attachNorthApron(THREE,layer,north);
+ layer.userData.outerWoodlandDiagnostics={planned:plan.length,accepted,rejected,northApronCells:north.length,northApronM2:north.length*100};
  if(!accepted)return;
  const material=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,flatShading:true});
  const group=new THREE.Group();group.name='civita-outer-woodland-study';
