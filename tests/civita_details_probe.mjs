@@ -801,3 +801,22 @@ await import('./civita_tree_clearance_probe.mjs');
   for(const m of group.children){assert.equal(m.geometry.userData.sourceRootUnchanged,true);assert.equal(m.geometry.attributes.position.count,p.count);}
   g.dispose();console.log('CIVITA-WOODLAND-WOODY-SILHOUETTE-OK');
  }
+
+// MAYOR-283: source-gated western bridge-slope coverage on existing inner DEM.
+// Synthetic fixture only; actual browser reports the real area and visual result.
+{
+ const {planContinuousWoodland}=await import('../web/civita-continuous-woodland.mjs');
+ const extent=[-300,0,-140,100],edge=(z)=>Array.from({length:11},(_,i)=>[-290+i*10,z,30]);
+ const network={routes:[{points:[[-290,42,3],[-190,42,3]]}]};
+ const source={volumes:[{ring:[[-144,0],[-140,0],[-140,4],[-144,4]],base_y:30}],bridge_edges:[edge(40),edge(44)],trees_measured:[[-250,20,0]]};
+ const plan=planContinuousWoodland(extent,()=>1,()=>0,source,network),extra=plan.cells.filter(c=>c.bridgeExtension);
+ assert.ok(extra.length>100,'source-gated bridge slope adds a substantive patch');
+ assert.equal(plan.diagnostics.bridgeExtensionCells,extra.length);
+ assert.equal(plan.diagnostics.bridgeExtensionM2,extra.length*4);
+ assert.ok(extra.every(c=>Math.hypot(c.x+1+250,c.z+1-20)>=.55+Math.SQRT2));
+ assert.ok(extra.every(c=>Math.hypot(Math.max(-290-(c.x+1),0,c.x+1+190),c.z+1-42)>=4+Math.SQRT2));
+ assert.equal(planContinuousWoodland(extent,()=>1,()=>0,{...source,bridge_edges:[]},network).diagnostics.bridgeExtensionCells,0);
+ assert.equal(planContinuousWoodland(extent,()=>.90,()=>0,source,network).diagnostics.bridgeExtensionCells,0);
+ assert.equal(planContinuousWoodland(extent,()=>1,()=>27,source,network).diagnostics.bridgeExtensionCells,0);
+ console.log('CIVITA-BRIDGE-WOODLAND-COVER-OK',JSON.stringify({fixtureCells:extra.length,fixtureAreaM2:extra.length*4}));
+}

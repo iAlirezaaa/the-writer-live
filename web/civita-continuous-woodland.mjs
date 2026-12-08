@@ -7,7 +7,9 @@ export function coverWoodlandWeight(r,g,b,a=255){
  const x=linear(r),y=linear(g),z=linear(b);
  return smooth(.135,.21,(y-x)/Math.max(.0001,y+x))*smooth(.10,.22,(y-z)/Math.max(.0001,y+z));
 }
-const AREA=[-145,-110,180,90],STEP=2,MIN_WEIGHT=.85,MAX_SLOPE=1.05;
+const CORE_AREA=[-145,-110,180,90],AREA=[-440,-110,180,170],STEP=2,MIN_WEIGHT=.85,MAX_SLOPE=1.05;
+// Existing surveyed deck edges are anchors for the additional inner-DEM bridge slopes.
+// A colour-drape proxy is not a current woodland polygon or measured canopy.
 const ring=[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0]];
 const dist=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);};
 const valid=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
@@ -33,23 +35,39 @@ export function planContinuousWoodland(extent,weightAt,heightAt,data,walks){
  const offset=Array.isArray(walks.osm_offset)&&walks.osm_offset.length===2&&walks.osm_offset.every(Number.isFinite)?walks.osm_offset:[0,0];
  for(const p of data.paths||[])if(Array.isArray(p.points))line(p.points.map(q=>valid(q)?[q[0]+offset[0],q[1]+offset[1]]:null),2);
  for(const p of [...(data.bridge_edges||[]),...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[])])line(p,2);
- const roots=(data.trees_measured||[]).filter(valid),cells=[],bySector={},diagnostics={sourceRejected:0,structureRejected:0,routeRejected:0,rootRejected:0,heightRejected:0,slopeRejected:0};
+ const roots=(data.trees_measured||[]).filter(valid),cells=[],bySector={},diagnostics={sourceRejected:0,structureRejected:0,routeRejected:0,rootRejected:0,heightRejected:0,slopeRejected:0,bridgeExtensionCells:0,bridgeExtensionM2:0};
+ const deckEdges=(data.bridge_edges||[]).filter(e=>e.length>8&&e.every(p=>p.length>=3&&p.slice(0,3).every(Number.isFinite)&&p[0]>-400&&p[0]<-100&&p[1]>0&&p[1]<220));
+ const deckSegments=deckEdges.length===2?deckEdges.flatMap(e=>e.slice(1).map((b,i)=>[e[i],b])):[];
+ const bridgeAnchor=(x,z)=>{
+  let distance=Infinity,y=null;
+  for(const [a,b] of deckSegments){
+   const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
+   const d=Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);
+   if(d<distance){distance=d;y=a[2]+t*(b[2]-a[2]);}
+  }
+  return distance>=4+Math.SQRT2&&distance<=55&&Number.isFinite(y)?{distance,y}:null;
+ };
  const i0=Math.max(0,Math.ceil((AREA[0]-x0)/STEP)),i1=Math.floor((Math.min(x1,AREA[2])-x0)/STEP),j0=Math.max(0,Math.ceil((AREA[1]-z0)/STEP)),j1=Math.floor((Math.min(z1,AREA[3])-z0)/STEP);
- if((i1-i0)*(j1-j0)>20000)return {...empty,reason:'budget'};
+ if((i1-i0)*(j1-j0)>50000)return {...empty,reason:'budget'};
  for(let i=i0;i<i1;i++)for(let j=j0;j<j1;j++){
   const x=x0+i*STEP,z=z0+j*STEP,cx=x+1,cz=z+1;
-  if(!(weightAt(cx,cz)>=MIN_WEIGHT)){diagnostics.sourceRejected++;continue;}
+  const core=x>=CORE_AREA[0]&&x+STEP<=CORE_AREA[2]&&z>=CORE_AREA[1]&&z+STEP<=CORE_AREA[3];
+  const bridge=core?null:bridgeAnchor(cx,cz);
+  if(!core&&!bridge)continue;
+  const threshold=core?MIN_WEIGHT:.92;
+  if(!(weightAt(cx,cz)>=threshold)){diagnostics.sourceRejected++;continue;}
   let nearest=null,d=Infinity;for(const v of boxes){const q=boxDist(cx,cz,v.box);if(q<d){d=q;nearest=v;}}
-  if(!nearest||d<4+Math.SQRT2||d>100){diagnostics.structureRejected++;continue;}
+  if(!nearest||d<4+Math.SQRT2||(core&&d>100)){diagnostics.structureRejected++;continue;}
   if((buckets.get(bkey(cx,cz))||[]).some(s=>dist(cx,cz,s.a,s.b)<s.pad)){diagnostics.routeRejected++;continue;}
   if(roots.some(p=>Math.hypot(cx-p[0],cz-p[1])<.55+Math.SQRT2)){diagnostics.rootRejected++;continue;}
   const samples=[...ring,[.5,.5]].map(([a,b])=>{const px=x+a*STEP,pz=z+b*STEP;return {x:px,z:pz,y:heightAt(px,pz),w:weightAt(px,pz)};});
-  if(samples.some(q=>!Number.isFinite(q.w)||q.w<MIN_WEIGHT)){diagnostics.sourceRejected++;continue;}
-  if(samples.some(q=>!Number.isFinite(q.y)||q.y>nearest.base-12)){diagnostics.heightRejected++;continue;}
+  if(samples.some(q=>!Number.isFinite(q.w)||q.w<threshold)){diagnostics.sourceRejected++;continue;}
+  if(samples.some(q=>!Number.isFinite(q.y)||q.y>(core?nearest.base-12:bridge.y-4))){diagnostics.heightRejected++;continue;}
   let steep=false;for(let a=0;a<samples.length;a++)for(let b=a+1;b<samples.length;b++){const q=samples[a],r=samples[b];if(Math.abs(q.y-r.y)>MAX_SLOPE*Math.hypot(q.x-r.x,q.z-r.z)+1e-7)steep=true;}
   if(steep){diagnostics.slopeRejected++;continue;}
   const sector=(cz<0?'north':'south')+'-'+(cx<0?'west':'east');bySector[sector]=(bySector[sector]||0)+4;
-  cells.push({i,j,x,z,samples});
+  if(!core){diagnostics.bridgeExtensionCells++;diagnostics.bridgeExtensionM2+=4;}
+  cells.push({i,j,x,z,samples,...(!core?{bridgeExtension:true}:{})});
  }
  return {cells,areaM2:cells.length*4,bySector,diagnostics,reason:cells.length?'ready':'empty'};
 }
