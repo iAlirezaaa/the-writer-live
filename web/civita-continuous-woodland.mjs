@@ -53,14 +53,33 @@ export function planContinuousWoodland(extent,weightAt,heightAt,data,walks){
  }
  return {cells,areaM2:cells.length*4,bySector,diagnostics,reason:cells.length?'ready':'empty'};
 }
+// MAYOR-280: connected low understory relief on existing admitted source-proxy
+// cells. Graph depth is not a measured canopy height or new tree position.
+export function woodlandCoverDepths(plan){
+ const cells=plan.cells,accepted=new Set(cells.map(c=>key(c.i,c.j))),out=new Map(),queue=[];
+ const dirs=[[-1,0],[1,0],[0,-1],[0,1]];
+ for(const c of cells){if(dirs.some(([a,b])=>!accepted.has(key(c.i+a,c.j+b)))){out.set(key(c.i,c.j),0);queue.push([c.i,c.j]);}}
+ for(let h=0;h<queue.length;h++){const [i,j]=queue[h],d=out.get(key(i,j));
+  for(const [a,b] of dirs){const x=i+a,z=j+b,k=key(x,z);if(accepted.has(k)&&!out.has(k)){out.set(k,d+1);queue.push([x,z]);}}
+ }
+ return out;
+}
+export function woodlandCoverRelief(x,z,depth){
+ const low=.16+.10*(.5+.5*Math.sin(x*.71+z*.42)*Math.cos(z*.67-x*.23))+.06*(.5+.5*Math.cos(x*1.51+z*1.07));
+ const interior=Math.max(0,Math.min(1,depth/3)),crest=.55+.22*(.5+.5*Math.sin(x*.23+z*.37)*Math.cos(z*.19-x*.31));
+ return Math.min(1.15,low+interior*crest);
+}
 export function woodlandCoverBlocks(plan){
  const accepted=new Set(plan.cells.map(c=>key(c.i,c.j))),has=(i,j)=>accepted.has(key(i,j)),blocks=new Map();
- const relief=(x,z)=>.16+.10*(.5+.5*Math.sin(x*.71+z*.42)*Math.cos(z*.67-x*.23))+.06*(.5+.5*Math.cos(x*1.51+z*1.07));
+ const depths=woodlandCoverDepths(plan);
+ const depth=(i,j)=>depths.get(key(i,j))??0;
  for(const cell of plan.cells){
   const {i,j,samples}=cell,left=has(i-1,j),right=has(i+1,j),up=has(i,j-1),down=has(i,j+1);
   // Shared edge vertices have identical heights; perimeter tapers to ground.
   const interior=[left&&up&&has(i-1,j-1),left,left&&down&&has(i-1,j+1),down,right&&down&&has(i+1,j+1),right,right&&up&&has(i+1,j-1),up,true];
-  const v=samples.map((q,k)=>[q.x,q.y+(interior[k]?relief(q.x,q.z):.035),q.z]),k0=key(Math.floor(cell.x/48),Math.floor(cell.z/48));
+  // Shared nodes use the minimum graph depth of all incident cells, including holes.
+  const d=depth(i,j),near=[Math.min(d,depth(i-1,j),depth(i,j-1),depth(i-1,j-1)),Math.min(d,depth(i-1,j)),Math.min(d,depth(i-1,j),depth(i,j+1),depth(i-1,j+1)),Math.min(d,depth(i,j+1)),Math.min(d,depth(i+1,j),depth(i,j+1),depth(i+1,j+1)),Math.min(d,depth(i+1,j)),Math.min(d,depth(i+1,j),depth(i,j-1),depth(i+1,j-1)),Math.min(d,depth(i,j-1)),d];
+  const v=samples.map((q,k)=>[q.x,q.y+(interior[k]?woodlandCoverRelief(q.x,q.z,near[k]):.035),q.z]),k0=key(Math.floor(cell.x/48),Math.floor(cell.z/48));
   if(!blocks.has(k0))blocks.set(k0,{positions:[],colors:[]});const block=blocks.get(k0);
   for(let k=0;k<8;k++)for(const idx of [8,k,(k+1)%8]){
    const q=samples[idx],tone=.5+.5*Math.sin(q.x*.61+q.z*.34)*Math.cos(q.z*.48);block.positions.push(...v[idx]);// Use subdued tint on the source drape, fading to neutral at the boundary.

@@ -333,3 +333,22 @@ await import('./civita_gardens_probe.mjs');
  for(const [a,b] of [[.24,1.15],[1,3.8]]){let prev=1;for(let i=0;i<=500;i++){const w=1-smooth(a,b,i/100);assert.ok(w>=0&&w<=prev+1e-12);prev=w;}assert.equal(prev,0);}
  console.log('CIVITA-WOODLAND-CANOPY-FINISH-OK');
 }
+
+// MAYOR-280: connected geometry on admitted cells, not new plant locations.
+{
+ const {woodlandCoverDepths,woodlandCoverRelief,woodlandCoverBlocks,woodlandCoverNormals}=await import('../web/civita-continuous-woodland.mjs');
+ const ring=[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0],[.5,.5]];
+ const cells=[];
+ for(let i=0;i<9;i++)for(let j=0;j<9;j++)cells.push({i,j,x:i*2,z:j*2,samples:ring.map(([a,b])=>({x:i*2+a*2,z:j*2+b*2,y:-10+.1*(i*2+a*2),w:1}))});
+ const plan={cells},depths=woodlandCoverDepths(plan);assert.equal(depths.get('4,4'),4);assert.equal(depths.get('0,4'),0);
+ const blocks=woodlandCoverBlocks(plan),positions=[...blocks.values()].flatMap(b=>b.positions);assert.equal(positions.length,cells.length*8*9);
+ const shared=new Map();let max=0;
+ for(let k=0;k<positions.length;k+=3){const [x,y,z]=positions.slice(k,k+3),h=y-(-10+.1*x);assert.ok(h>=.035-1e-8&&h<=1.15+1e-8);assert.ok(x>=0&&x<=18&&z>=0&&z<=18);max=Math.max(max,h);
+  const id=x+','+z;if(shared.has(id))assert.ok(Math.abs(shared.get(id)-y)<1e-8);shared.set(id,y);if(x===0||z===0||x===18||z===18)assert.ok(Math.abs(h-.035)<1e-8);
+ }
+ assert.ok(max>.70);const normals=woodlandCoverNormals(blocks);assert.ok([...normals.values()].every(n=>n.every(Number.isFinite)));
+ const hole={cells:cells.filter(c=>c.i!==4||c.j!==4)},hd=woodlandCoverDepths(hole);assert.equal(hd.get('3,4'),0);assert.equal(hd.has('4,4'),false);
+ for(const b of woodlandCoverBlocks(hole).values())for(let k=0;k<b.positions.length;k+=3){const [x,y,z]=b.positions.slice(k,k+3);if((x===8||x===10)&&z>=8&&z<=10||(z===8||z===10)&&x>=8&&x<=10)assert.ok(Math.abs(y-(-10+.1*x)-.035)<1e-8);}
+ assert.ok(woodlandCoverRelief(3,5,3)>woodlandCoverRelief(3,5,0));
+ console.log('CIVITA-CONNECTED-WOODLAND-RELIEF-OK',{cells:cells.length,maxRelief:max,triangles:positions.length/9});
+}
