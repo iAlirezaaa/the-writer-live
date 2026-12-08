@@ -387,6 +387,8 @@ export function planAlemanniFacade(v,heightAt){
  }
  return {edge,a,b,len,yaw,openings,courses:[
   {kind:'principal-sill',y:principalSill-.20,h:.16,out:.22},
+  // MAYOR-274: photographic attic sill band, safely below the existing openings.
+  {kind:'attic-sill',y:v.base_y+h*.87-.23,h:.12,out:.18},
   {kind:'cornice-lower',y:v.eave_y-.49,h:.18,out:.24},
   {kind:'cornice-upper',y:v.eave_y-.31,h:.16,out:.36},
  ]};
@@ -420,7 +422,11 @@ export function planAlemanniMuseumFront(palace){
  const stones=Array.from({length:11},(_,i)=>({
   start:i*Math.PI/11+.012,end:(i+1)*Math.PI/11-.012,inner:r+.055,outer:r+.38,spring
  }));
- return {signs,door,stones,interpretive:true};
+ // Photographs show the voussoir arch continuing down as two rusticated jambs.
+ // Existing aperture stays intact; dimensions and stone joint count are illustrative.
+ const jambs=[];const count=Math.max(1,Math.ceil(spring/.42)),step=spring/count;
+ for(const side of [-1,1])for(let i=0;i<count;i++)jambs.push({x:side*(r+.2175),y:(i+.5)*step,w:.325,h:step-.018});
+ return {signs,door,stones,jambs,interpretive:true};
 }
 function addAlemanniMuseumFront(THREE,layer,plan){
  if(!plan)return;
@@ -446,7 +452,7 @@ function addAlemanniMuseumFront(THREE,layer,plan){
   group.add(mount);
  }
  const portal=new THREE.Group();portal.position.set(plan.door.x,plan.door.y,plan.door.z);portal.rotation.y=plan.door.yaw;
- const tones=[0x746b58,0x9a8d73,0x817663].map(color=>new THREE.MeshStandardMaterial({color,roughness:.98,side:THREE.DoubleSide}));
+ const tones=[0x696b65,0x818078,0x74766e].map(color=>new THREE.MeshStandardMaterial({color,roughness:.98,side:THREE.DoubleSide}));
  for(const [i,s] of plan.stones.entries()){
   const shape=new THREE.Shape(),pt=(r,a)=>[r*Math.cos(a),s.spring+r*Math.sin(a)];
   shape.moveTo(...pt(s.inner,s.start));shape.lineTo(...pt(s.outer,s.start));
@@ -455,9 +461,13 @@ function addAlemanniMuseumFront(THREE,layer,plan){
   for(let j=3;j>=0;j--)shape.lineTo(...pt(s.inner,s.start+(s.end-s.start)*j/4));
   shape.closePath();
   const stone=new THREE.Mesh(new THREE.ExtrudeGeometry(shape,{depth:.045,bevelEnabled:false,curveSegments:4}),tones[i%tones.length]);
-  stone.position.z=.155;stone.name='museum-portal-voussoir';stone.castShadow=true;portal.add(stone);
+  stone.position.z=.235;stone.name='museum-portal-voussoir';stone.castShadow=true;portal.add(stone);
  }
- group.add(portal);group.userData={interpretive:true,signs:plan.signs.length,stones:plan.stones.length,source:'https://www.isprambiente.gov.it/it/attivita/museo/regioni/musei/museo-geologico-e-delle-frane',physicalCollider:false};
+ for(const [i,j] of plan.jambs.entries()){
+  const stone=new THREE.Mesh(new THREE.BoxGeometry(j.w,j.h,.09),tones[i%tones.length]);
+  stone.position.set(j.x,j.y,.235+.045);stone.name='museum-portal-jamb-block';stone.castShadow=true;portal.add(stone);
+ }
+ group.add(portal);group.userData={interpretive:true,signs:plan.signs.length,stones:plan.stones.length,jambs:plan.jambs.length,source:'https://www.isprambiente.gov.it/it/attivita/museo/regioni/musei/museo-geologico-e-delle-frane',physicalCollider:false};
  layer.add(group);
 }
 
@@ -807,14 +817,14 @@ float wNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix
     // Remnants are an original interpretive material study, not copied pixels or mapped patch outlines.
     vec2 p=vMasonryUv*3.6;
     float stuccoMask=wNoise(p*.47)*.72+wNoise(p*1.8+8.0)*.28;
-    float coverage=smoothstep(.33,.58,stuccoMask);
+    float coverage=smoothstep(.63,.84,stuccoMask);
     vec3 stucco=vec3(.57,.43,.29)*(.86+wNoise(p*12.0)*.23);
-    diffuseColor.rgb=mix(diffuseColor.rgb,stucco,coverage*.89);
+    diffuseColor.rgb=mix(diffuseColor.rgb,stucco,coverage*.42);
    }
    `);
   }
  };
- material.customProgramCacheKey=()=>districtStudy?'civita-wall-district-masonry-v3':'civita-wall-original-v1';
+ material.customProgramCacheKey=()=>districtStudy?'civita-wall-district-masonry-v274':'civita-wall-original-v1';
  return material;
 }
 
