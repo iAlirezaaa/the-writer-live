@@ -4,6 +4,7 @@
  * Writer room, publisher state and citizen paths are outside this group.
  */
 import {MAP_TILES,MAP_ZOOM,mapTileRect,CIVITA_ORIGIN,SANTA_MARIA_GATE,geoToCivita,CAMERA_TARGET_LIMITS} from './civita-geo.mjs?v=mayor139';
+import {loadCivitaWalkSource} from './civita-walk-source.mjs';
 import {attachCivitaVectors} from './civita-osm-render.js';
 import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor104';
@@ -321,7 +322,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      });
    };
    measuredLayer=new THREE.Group();measuredLayer.name='civita-measured-world';group.add(measuredLayer);
-   const walksReady=fetch(new URL('./data/civita-walks.json',import.meta.url),{cache:'default',signal:AbortSignal.timeout(15000)}).then(r=>r.ok?r.json():null).catch(()=>null);
+   const walksReady=loadCivitaWalkSource(globalThis.fetch.bind(globalThis),status=>{group.userData.cityBuild.walkLoad=status;});
    const gardensReady=loadCivitaGardens(globalThis.fetch.bind(globalThis),status=>{group.userData.cityBuild.gardenLoad=status;});
    void Promise.all([loadCivitaMeasuredTerrain(THREE,measuredLayer,{streetY,walksReady,onStatus:message=>{group.userData.cityBuild.terrainStatus=message;}}),walksReady,gardensReady]).then(([result,walkData,gardenData])=>{
      walks=walkData;measuredWorld=result;gardenSource=gardenData;
