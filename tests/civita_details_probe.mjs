@@ -837,3 +837,17 @@ await import('./civita_tree_clearance_probe.mjs');
  assert.equal(planContinuousWoodland(extent,()=>1,()=>19,source,network).diagnostics.southExtensionCells,0);
  console.log('CIVITA-SOUTH-WOODLAND-OK',JSON.stringify({fixtureCells:extra.length,fixtureAreaM2:extra.length*4}));
 }
+
+// MAYOR-285: outer coarse DEM north apron; synthetic geometry/admission only.
+{
+ const {planNorthApron,northApronVertices}=await import('../web/civita-outer-woodland.mjs');
+ const e=[-150,-250,180,100],inner=[-100,-110,180,100],data={volumes:[{ring:[[-5,-100],[5,-100],[5,-90],[-5,-90]],base_y:30}],trees_measured:[[15,-175,0]]},walks={routes:[{points:[[-140,-165,3],[160,-165,3]]}]};
+ const cells=planNorthApron(e,inner,()=>1,()=>0,data,walks);
+ assert.ok(cells.length>0);assert.ok(cells.every(c=>c.z+10<=-112&&Math.abs(c.z+5+165)>=6+5*Math.SQRT2&&Math.hypot(c.x+5-15,c.z+5+175)>=.55+5*Math.SQRT2));
+ assert.equal(northApronVertices(cells).length,cells.length*72);
+ assert.equal(planNorthApron(e,inner,()=>.91,()=>0,data,walks).length,0);
+ assert.equal(planNorthApron(e,inner,()=>1,()=>19,data,walks).length,0);
+ assert.equal(planNorthApron(e,inner,()=>1,(x,z)=>x,data,walks).length,0);
+ assert.equal(planNorthApron(e,inner,()=>1,()=>0,data,{}).length,0);
+ console.log('CIVITA-NORTH-APRON-OK',JSON.stringify({fixtureCells:cells.length,fixtureM2:cells.length*100}));
+}
