@@ -228,7 +228,11 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  const group=model.layer.getObjectByName('civita-alemanni-museum-front');assert.ok(group&&group.userData.interpretive);
  let banners=0,stones=0;group.traverse(o=>{if(o.name==='museum-banner')banners++;if(o.name==='museum-portal-voussoir')stones++;});
  assert.equal(banners,2);assert.equal(stones,11);
- console.log('CIVITA-ALEMANNI-MUSEUM-FRONT-OK',{banners,stones});
+ const jambs=[];group.traverse(o=>{if(o.name==='museum-portal-jamb-block')jambs.push(o);});
+ assert.equal(jambs.length,p.jambs.length);
+ for(const [i,j] of jambs.entries()){const q=p.jambs[i];assert.equal(j.position.x,q.x);assert.equal(j.position.y,q.y);assert.ok(Math.abs(q.x)-q.w/2>p.door.w/2);assert.ok(q.y-q.h/2>=0&&q.y+q.h/2<=p.door.h-p.door.w/2);}
+ assert.ok(facade.courses.some(c=>c.kind==='attic-sill'));
+ console.log('CIVITA-ALEMANNI-MUSEUM-FRONT-OK',{banners,stones,jambs:jambs.length});
  }
 
  // MAYOR-153: physical tile courses and chimney cap envelope.
