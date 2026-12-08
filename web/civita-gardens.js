@@ -84,7 +84,30 @@ export function gardenClearance(data,walks){
   return true;
  };
 }
+// MAYOR-278: a concave mapped ring can cross between the 12 sampled rays.
+// Require the entire conservative crown disk to stay within the source outline.
+export function gardenDiskInside(x,z,r,ring){
+ if(![x,z,r].every(Number.isFinite)||r<0||!Array.isArray(ring)||ring.length<4||!inside(x,z,ring))return false;
+ return ring.slice(0,-1).every((a,i)=>distance(x,z,a,ring[i+1])>=r);
+}
+// Original folded petal head, not a botanical identification. Retains the old
+// 45 mm radius and all admitted flower/root positions.
+export function gardenFlowerGeometry(THREE){
+ const vertices=[],push=(a,b,c)=>vertices.push(...a,...b,...c);
+ for(let i=0;i<5;i++){
+  const t=i*Math.PI*2/5,u=[Math.cos(t),Math.sin(t)],v=[-u[1],u[0]];
+  const point=(r,w,y)=>[u[0]*r+v[0]*w,y,u[1]*r+v[1]*w];
+  const root=point(.004,0,0),left=point(.025,.015,.002),right=point(.025,-.015,.002);
+  const ridge=point(.025,0,.010),tip=point(.042,0,.005);
+  push(root,left,ridge);push(left,tip,ridge);push(root,ridge,right);push(ridge,tip,right);
+ }
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+ g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+ g.userData={interpretive:true,sourcePositionUnchanged:true};return g;
+}
 export function gardenPlantSupport(x,z,r,ring,heightAt,clear){
+ if(!gardenDiskInside(x,z,r,ring))return null;
  const samples=[];
  for(const f of [0,.5,1])for(let i=0;i<(f?12:1);i++){
   const a=i*Math.PI/6,px=x+Math.cos(a)*r*f,pz=z+Math.sin(a)*r*f;
@@ -311,7 +334,7 @@ export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
  // Additional low, individually supported crowns; original foliage remains unchanged.
  batch('civita-garden-infill-crowns',gardenCrownGeometry(THREE),shrubMaterial,plan.infill,it=>{p.set(it.x,it.y+it.h*.45,it.z);q.setFromAxisAngle(new THREE.Vector3(0,1,0),it.yaw);s.set(it.r,it.h*.48,it.r*.83);c.setRGB(.12+it.tone*.08,.23+it.tone*.12,.07+it.tone*.04);});
  batch('civita-garden-infill-stems',gardenWoodyGeometry(THREE),stemMaterial,plan.infill,it=>{p.set(it.x,it.y+it.h*.48,it.z);q.setFromAxisAngle(new THREE.Vector3(0,1,0),it.yaw);s.set(it.r,it.h+.035,it.r*.83);});
- batch('civita-garden-flowers',new THREE.IcosahedronGeometry(.045,0),flowerMaterial,blooms,it=>{p.set(it.x+Math.cos(it.yaw)*it.side*it.r*.35,it.y+it.h*.45+it.top*it.h*.48+.015,it.z-Math.sin(it.yaw)*it.side*it.r*.35);q.identity();s.set(1,.6,1);c.setHex(it.tone<.35?0xcfc4dc:it.tone<.7?0xe5d8b0:0xc68796);});
+ batch('civita-garden-flowers',gardenFlowerGeometry(THREE),flowerMaterial,blooms,it=>{p.set(it.x+Math.cos(it.yaw)*it.side*it.r*.35,it.y+it.h*.45+it.top*it.h*.48+.015,it.z-Math.sin(it.yaw)*it.side*it.r*.35);q.identity();s.set(1,.6,1);c.setHex(it.tone<.35?0xcfc4dc:it.tone<.7?0xe5d8b0:0xc68796);});
  const blades=plan.tufts.flatMap(it=>[-1,0,1].map(side=>({...it,side})));
  batch('civita-garden-rooted-groundcover',gardenHerbGeometry(THREE),foliage,blades,it=>{
   const bladeHeight=it.height*(it.side===0?1:.78);
