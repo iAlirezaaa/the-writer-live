@@ -596,3 +596,32 @@ console.log('CIVITA-WELL-INWARD-LINING-OK');
  assert.equal(planStoopGrades(()=>1.14,1.13,t).status,'infeasible');
  console.log('CIVITA-STOOP-THRESHOLD-DATUM-OK');
 }
+
+ // MAYOR-272 — actual shipped route JSON, transient/persistent transport and invalid payload.
+ {
+ const {validateWalkSource,loadCivitaWalkSource}=await import('../web/civita-walk-source.mjs');
+ assert.ok(validateWalkSource(walks),'actual source passes structural gate');
+ assert.equal(validateWalkSource({...walks,osm_offset:[NaN,0]}),false);
+ assert.equal(validateWalkSource({...walks,routes:[{...walks.routes[0],a:-1}]}),false);
+ assert.equal(validateWalkSource({...walks,passages:[]}),false);
+ const ok={ok:true,json:async()=>walks};
+ async function scenario(responses,expected,reason,count){
+  let calls=0;const events=[];
+  const value=await loadCivitaWalkSource(async(url,options)=>{
+   assert.match(String(url),/civita-walks\.json$/);
+   assert.equal(options.cache,calls?'reload':'default');
+   const r=responses[calls++];if(r instanceof Error)throw r;return r;
+  },e=>events.push(e));
+  assert.equal(value,expected);assert.equal(calls,count);assert.equal(events.at(-1).reason,reason);
+  assert.equal(events.at(-1).retrying,false);
+ }
+ await scenario([ok],walks,'ready',1);
+ await scenario([new Error('transport'),ok],walks,'ready',2);
+ await scenario([{ok:false,status:503},ok],walks,'ready',2);
+ await scenario([{ok:false,status:404}],null,'HTTP 404',1);
+ await scenario([{ok:false,status:503},{ok:false,status:503}],null,'HTTP 503',2);
+ await scenario([{ok:true,json:async()=>{throw new SyntaxError('bad JSON')}}],null,'invalid JSON',1);
+ await scenario([{ok:true,json:async()=>{throw new Error('body')}} ,ok],walks,'ready',2);
+ await scenario([{ok:true,json:async()=>({...walks,routes:[]})}],null,'invalid source',1);
+ console.log('CIVITA-WALK-SOURCE-RECOVERY-OK', {routes:walks.routes.length,hubs:walks.hubs.length,scenarios:8});
+ }
