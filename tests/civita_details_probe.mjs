@@ -787,3 +787,17 @@ await import('./civita_tree_clearance_probe.mjs');
  }
  g.dispose();console.log('CIVITA-CANOPY-LIGHT-OK');
 }
+
+// MAYOR-277: installed woody silhouette; former taper envelope and all roots retained.
+ {
+  const {treeTrunkGeometry}=await import('../web/civita-details.js');
+  const g=treeTrunkGeometry(THREE),p=g.attributes.position,n=g.attributes.normal;
+  assert.ok(p.count>new THREE.CylinderGeometry(.12,.2,1,5).attributes.position.count);
+  assert.equal(n.count,p.count);
+  for(let i=0;i<p.count;i++){const y=p.getY(i),r=Math.hypot(p.getX(i),p.getZ(i));assert.ok(Number.isFinite(r)&&r<=.2-.08*(y+.5)+1e-6);assert.ok(y>=-.500001&&y<=.500001);assert.ok(Number.isFinite(n.getX(i)+n.getY(i)+n.getZ(i)));}
+  assert.ok(Math.abs(g.boundingBox.min.y+.5)<1e-6&&Math.abs(g.boundingBox.max.y-.5)<1e-6);
+  const group=d.layer.getObjectByName('civita-tree-trunks');
+  assert.equal(group.children.reduce((s,m)=>s+m.count,0),d.counts.trees);
+  for(const m of group.children){assert.equal(m.geometry.userData.sourceRootUnchanged,true);assert.equal(m.geometry.attributes.position.count,p.count);}
+  g.dispose();console.log('CIVITA-WOODLAND-WOODY-SILHOUETTE-OK');
+ }
