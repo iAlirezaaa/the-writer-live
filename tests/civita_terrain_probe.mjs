@@ -356,3 +356,18 @@ await import('./civita_gardens_probe.mjs');
  assert.ok(woodlandCoverRelief(3,5,3)>woodlandCoverRelief(3,5,0));
  console.log('CIVITA-CONNECTED-WOODLAND-RELIEF-OK',{cells:cells.length,maxRelief:max,triangles:positions.length/9});
 }
+
+// MAYOR-287: source-root courtyard groundcover study; not a measured planting mask.
+{
+ const {planCourtRootCover,courtRootCoverVertices}=await import('../web/civita-continuous-woodland.mjs');
+ const extent=[-30,-80,30,-20],data={volumes:[{ring:[[20,-60],[22,-60],[22,-58],[20,-58]]}],trees_measured:[[0,-50,0]],trees_scattered:[],paths:[],boundary_walls:[]},walks={routes:[{points:[[-20,-40,1],[20,-40,1]]}],hubs:[{kind:'square',x:20,z:-40,clearance:4}]};
+ const plan=planCourtRootCover(extent,()=>1,()=>0,data,walks);
+ assert.ok(plan.areaM2>0);assert.equal(plan.areaM2,plan.cells.length);assert.deepEqual(plan.rootIndices,[0]);
+ assert.ok(plan.cells.every(c=>Math.hypot(c.x+.5,c.z+.5+50)>=Math.SQRT1_2+.55));
+ assert.equal(courtRootCoverVertices(plan.cells).length,72*plan.cells.length);
+ assert.equal(planCourtRootCover(extent,()=>.91,()=>0,data,walks).areaM2,0);
+ assert.equal(planCourtRootCover(extent,()=>1,()=>NaN,data,walks).areaM2,0);
+ assert.equal(planCourtRootCover(extent,()=>1,()=>0,data,walks,plan.cells).areaM2,0);
+ assert.ok(planCourtRootCover(extent,()=>1,()=>0,{...data,boundary_walls:[[[0,-55],[0,-45]]]},walks).areaM2<plan.areaM2);
+ console.log('CIVITA-COURT-ROOT-COVER-OK',JSON.stringify({fixtureCells:plan.cells.length}));
+}

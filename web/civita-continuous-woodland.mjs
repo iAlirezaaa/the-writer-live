@@ -155,4 +155,58 @@ export function attachContinuousWoodland(THREE,layer,grid,texture,heightAt,data,
  const sample=(x,z)=>{const u=(x-e[0])/(e[2]-e[0]),v=(z-e[1])/(e[3]-e[1]);if(!Number.isFinite(u+v)||u<0||u>1||v<0||v>1)return 0;const i=4*(Math.min(canvas.height-1,Math.floor(v*canvas.height))*canvas.width+Math.min(canvas.width-1,Math.floor(u*canvas.width)));return coverWoodlandWeight(pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]);};
  const plan=planContinuousWoodland(e,sample,heightAt,data,walks),group=buildWoodlandCover(THREE,layer,plan,texture,e,terrainMaterial);
  layer.userData.woodlandCoverStatus=group?'ready':plan.reason;layer.userData.woodlandCoverDiagnostics={cells:plan.cells.length,areaM2:plan.areaM2,bySector:plan.bySector,...plan.diagnostics};
+ attachCourtRootCover(THREE,layer,e,sample,heightAt,data,walks,plan.cells);
+}
+
+// MAYOR-287: near-city study around existing surveyed ALBERO roots. Not a measured garden boundary, species inventory or current canopy map. Require strong source-colour support and full-cell clearance.
+export function planCourtRootCover(extent,weightAt,heightAt,data,walks,existing=[]){
+ const empty={cells:[],areaM2:0,rootIndices:[],reason:'missing-source'};
+ const valid=q=>Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1]);
+ if(!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite)||extent[2]<=extent[0]||extent[3]<=extent[1]||typeof weightAt!=='function'||typeof heightAt!=='function'||!data?.volumes?.length||!data?.trees_measured?.length||!walks?.routes?.length||!walks?.hubs?.length)return empty;
+ const roots=data.trees_measured.map((p,index)=>({p,index})).filter(({p})=>valid(p)&&p[0]>=-115&&p[0]<100&&p[1]>=-105&&p[1]<=70&&(p[0]<-30||p[1]<-30));
+ if(roots.length>100)return {...empty,reason:'budget'};
+ const step=1,half=Math.SQRT1_2,rad=4,dist=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);};
+ const inside=(x,z,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;};
+ const boxes=data.volumes.filter(v=>v.ring?.length>=3&&v.ring.every(valid)).map(v=>({r:v.ring,b:[Math.min(...v.ring.map(p=>p[0]))-2,Math.min(...v.ring.map(p=>p[1]))-2,Math.max(...v.ring.map(p=>p[0]))+2,Math.max(...v.ring.map(p=>p[1]))+2]}));
+ if(!boxes.length)return empty;
+ const segments=[],add=(a,b,pad)=>{if(valid(a)&&valid(b))segments.push({a,b,pad:pad+half});};
+ for(const r of walks.routes){const p=r.points||[];for(let i=1;i<p.length;i++)add(p[i-1],p[i],Math.max(1.1,Math.min(8,Math.max(Number(p[i-1][2])||0,Number(p[i][2])||0))));}
+ if(!segments.length)return empty;
+ const offset=walks.osm_offset?.length===2&&walks.osm_offset.every(Number.isFinite)?walks.osm_offset:[0,0];
+ for(const p of data.paths||[]){const pts=(p.points||[]).map(q=>valid(q)?[q[0]+offset[0],q[1]+offset[1]]:null);for(let i=1;i<pts.length;i++)add(pts[i-1],pts[i],1.3);}
+ for(const line of [...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[]),...(data.bridge_edges||[])])for(let i=1;i<line.length;i++)add(line[i-1],line[i],.75);
+ const allRoots=[...data.trees_measured,...(data.trees_scattered||[])].filter(valid).filter(p=>p[0]>=-125&&p[0]<=110&&p[1]>=-115&&p[1]<=80);
+ const squares=walks.hubs.filter(h=>h.kind==='square'&&Number.isFinite(h.x)&&Number.isFinite(h.z)&&Number.isFinite(h.clearance));
+ const used=new Set(),cells=[],rootIndices=new Set();
+ const ring=[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0],[.5,.5]];
+ for(const {p,index} of roots){
+  const [rx,rz]=p,ry=heightAt(rx,rz);if(!Number.isFinite(ry))continue;
+  for(let x=Math.ceil(rx-rad);x+step<=rx+rad;x++)for(let z=Math.ceil(rz-rad);z+step<=rz+rad;z++){
+   const k=x+','+z,cx=x+.5,cz=z+.5;
+   if(used.has(k)||x<extent[0]||z<extent[1]||x+1>extent[2]||z+1>extent[3]||Math.hypot(cx-rx,cz-rz)+half>rad)continue;
+   if(existing.some(c=>x<c.x+2&&x+1>c.x&&z<c.z+2&&z+1>c.z))continue;
+   if(allRoots.some(q=>Math.hypot(cx-q[0],cz-q[1])<half+.55))continue;
+   if(squares.some(h=>Math.hypot(cx-h.x,cz-h.z)<Math.max(3,h.clearance)+half+1))continue;
+   if(segments.some(s=>dist(cx,cz,s.a,s.b)<s.pad))continue;
+   if(boxes.some(({r,b})=>cx>=b[0]&&cx<=b[2]&&cz>=b[1]&&cz<=b[3]&&(inside(cx,cz,r)||r.some((a,i)=>dist(cx,cz,a,r[(i+1)%r.length])<half+.65))))continue;
+   const points=ring.map(([a,b])=>[x+a,heightAt(x+a,z+b),z+b]);
+   if(points.some(q=>!Number.isFinite(q[1])||Math.abs(q[1]-ry)>1.2||!(weightAt(q[0],q[2])>=.92)))continue;
+   if(Math.max(...points.map(q=>q[1]))-Math.min(...points.map(q=>q[1]))>.38)continue;
+   used.add(k);rootIndices.add(index);cells.push({x,z,rootIndex:index,points});
+  }
+ }
+ return {cells,areaM2:cells.length,rootIndices:[...rootIndices],reason:cells.length?'ready':'empty'};
+}
+export function courtRootCoverVertices(cells){
+ const out=[];
+ for(const c of cells){const p=c.points.map((q,i)=>[q[0],q[1]+(i===8?.16:.025),q[2]]);for(let i=0;i<8;i++)out.push(...p[8],...p[i],...p[(i+1)%8]);}
+ return out;
+}
+function attachCourtRootCover(THREE,layer,extent,sample,heightAt,data,walks,existing){
+ const plan=planCourtRootCover(extent,sample,heightAt,data,walks,existing);
+ layer.userData.courtRootCoverDiagnostics={areaM2:plan.areaM2,cells:plan.cells.length,rootIndices:plan.rootIndices,reason:plan.reason,interpretive:true};
+ if(!plan.cells.length)return;
+ const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(courtRootCoverVertices(plan.cells),3));geo.computeVertexNormals();geo.computeBoundingSphere();
+ const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x526238,roughness:1,flatShading:true}));mesh.name='civita-north-west-root-groundcover-study';mesh.receiveShadow=true;
+ mesh.userData={interpretive:true,physicalCollider:false,source:'Regione Lazio DBGT 2014 ALBERO and derived colour drape',areaM2:plan.areaM2,rootIndices:plan.rootIndices};layer.add(mesh);
 }
