@@ -339,6 +339,8 @@ async function sourceCensus(){
     await page.waitForFunction(()=>['ready','empty','error','texture-error','no-image','no-sampler','missing-routes','budget','missing-source'].includes(window.__civitaQA?.().woodlandCover?.status),{},{timeout:90000});
     await page.waitForFunction(()=>!!window.__civitaQA?.().courtRootCover?.diagnostics,{},{timeout:90000});
     const initial=await state();
+    const aerial=initial.aerialCourt;console.log('CIVITA-AERIAL-COURT-ACTUAL',JSON.stringify(aerial));
+    assert.equal(aerial?.reason,'candidate','Aerial court cover must build in actual WebGL');assert.ok(aerial.areaM2>0&&aerial.areaM2<=600);assert.equal(aerial.meshPresent,true);assert.equal(aerial.triangles,aerial.areaM2*8);assert.equal(Object.values(aerial.byRegion).reduce((a,b)=>a+b,0),aerial.areaM2);
     const court=initial.courtRootCover,d=court.diagnostics;console.log('CIVITA-COURT-ROOT-ACTUAL',JSON.stringify(court));
     assert.ok(['ready','empty'].includes(court.status),'Court groundcover must resolve explicitly');assert.equal(d.areaM2,d.cells);assert.equal(court.triangles,d.cells*8);assert.equal(court.meshPresent,d.cells>0);assert.equal(d.admission.considered,d.cells+Object.values(d.admission.rejected).reduce((a,b)=>a+b,0));assert.equal(Object.values(d.admission.byRoot).reduce((a,b)=>a+b.accepted,0),d.cells);
     const cover=initial.woodlandCover;console.log('CIVITA-CONTINUOUS-WOODLAND-ACTUAL',JSON.stringify(cover));assert.equal(cover.status,'ready','actual source-supported cover must be nonempty');assert.ok(cover.cells>0&&cover.cells<=20000);assert.equal(cover.areaM2,cover.cells*4);assert.equal(cover.triangles,cover.cells*8);assert.equal(Object.values(cover.bySector).reduce((a,b)=>a+b,0),cover.areaM2);
