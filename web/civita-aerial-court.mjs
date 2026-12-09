@@ -49,7 +49,18 @@ export function planAerialCourts(data,walks,heightAt,regions=aerialCourtRegions(
  }
  return {cells,byRegion,rejected,areaM2:cells.length,reason:cells.length?'candidate':'empty'};
 }
-export function aerialCourtVertices(cells){const out=[];for(const c of cells){const p=c.points.map((v,i)=>[v[0],v[1]+(i===8?.13:.025),v[2]]);for(let i=0;i<8;i++)out.push(...p[8],...p[i],...p[(i+1)%8]);}return out;}
+export function aerialCourtVertices(cells){const out=[];for(const c of cells){const p=c.points.map(v=>[v[0],v[1]+.045,v[2]]);for(let i=0;i<8;i++)out.push(...p[8],...p[i],...p[(i+1)%8]);}return out;}
+// Smooth coincident samples across cells; preserve nonindexed triangle-count QA.
+export function aerialCourtNormals(vertices){
+ const sums=new Map(),keys=[];
+ for(let i=0;i<vertices.length;i+=9){
+  const a=vertices.slice(i,i+3),b=vertices.slice(i+3,i+6),c=vertices.slice(i+6,i+9);
+  const u=b.map((v,j)=>v-a[j]),v=c.map((v,j)=>v-a[j]);
+  const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+  for(const q of [a,b,c]){const k=q.join(',');keys.push(k);const sum=sums.get(k)||[0,0,0];for(let j=0;j<3;j++)sum[j]+=n[j];sums.set(k,sum);}
+ }
+ return keys.flatMap(k=>{const n=sums.get(k),l=Math.hypot(...n);return l>0?n.map(v=>v/l):[0,1,0];});
+}
 export function attachAerialCourts(THREE,layer,data,walks,heightAt){const plan=planAerialCourts(data,walks,heightAt);layer.userData.aerialCourtStudy={...src,areaM2:plan.areaM2,byRegion:plan.byRegion,rejected:plan.rejected,reason:plan.reason,interpretive:true};if(!plan.cells.length)return plan;
- const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(aerialCourtVertices(plan.cells),3));g.computeVertexNormals();g.computeBoundingSphere();const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x596347,roughness:1}));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);return plan;}
+ const g=new THREE.BufferGeometry();const vertices=aerialCourtVertices(plan.cells);g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(vertices),3));g.computeBoundingSphere();const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x596347,roughness:1}));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);return plan;}
 export {src as COURT_AERIAL_SOURCE,ties as COURT_TIES};
