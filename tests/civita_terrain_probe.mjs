@@ -137,7 +137,7 @@ await import('./civita_gardens_probe.mjs');
  // MAYOR-192: real material injection checks; the browser gate compiles/renders GLSL.
  {
   const f=shader.fragmentShader;
-  assert.ok(f.includes('if(steep>0.0)')&&f.includes('if(st>0.0)'));
+  assert.ok(f.includes('if(steep>0.0||mineralBlend>0.0)')&&f.includes('if(st>0.0)'));
   assert.ok(f.includes('fractureX=')&&f.includes('fractureZ=')&&f.includes('fractureEdge='));
   assert.ok(f.includes('paved>.001 && px>=1.1'));
   assert.ok(f.indexOf('float px=length(fwidth(sp));')<f.indexOf('paved>.001 && px>=1.1'));
@@ -450,3 +450,24 @@ await import('./civita_street_tour_probe.mjs');
 assert.ok(shader.fragmentShader.includes('normalize(vCivitaNormal)'));
 assert.ok(shader.fragmentShader.includes('smoothstep(.26,.70,faceUp)'));
 assert.ok(!shader.fragmentShader.includes('mix(normal,geometricViewNormal'));
+
+// MAYOR-304: conservative material floor, not a planting or terrain change.
+{
+ const {terrainMineralBlend}=await import('../web/civita-measured-terrain.js');
+ assert.equal(terrainMineralBlend(0,1,1),0);
+ for(const u of [0,.5,1])assert.equal(terrainMineralBlend(0,u,.26),1);
+ assert.equal(terrainMineralBlend(0,1,.52),0);
+ assert.equal(terrainMineralBlend(0,1,.39),.5);
+ assert.equal(terrainMineralBlend(.8,1,1),.8);
+ assert.equal(terrainMineralBlend(0,1,NaN),1);
+ for(let i=0;i<=20;i++)for(let j=0;j<=20;j++){
+  const w=terrainMineralBlend(i/20,1,j/20);assert.ok(w>=i/20&&w<=1);
+ }
+ const f=shader.fragmentShader;
+ assert.ok(f.includes('1.0-smoothstep(.26,.52,faceUp)'));
+ assert.ok(f.includes('diffuseColor.rgb=mix(base,rock,mineralBlend)'));
+ assert.ok(f.includes('smoothstep(.26,.70,faceUp)'));
+ assert.ok(f.includes('woodland*woodlandFaceSupport*(.58+.28*clumps)*(1.0-mineralBlend)'));
+ assert.ok(!f.includes('float scrub='));
+ console.log('CIVITA-CONSERVATIVE-MINERAL-FLOOR-OK');
+}
