@@ -420,3 +420,33 @@ await import('./civita_street_tour_probe.mjs');
  reset();const timed=new Error('timeout');timed.name='TimeoutError';assert.equal(await run('json',[timed,ok(fixture)]),fixture);assert.deepEqual(retries,['timeout']);
  console.log('CIVITA-MANDATORY-SURVEY-RECOVERY-OK');
 }
+
+
+// MAYOR-303: exact source metadata + invalid grid and encoding cases.
+{
+ const {validateDemGrid,validateCivitaDbt,decodeDem}=await import('../web/civita-measured-terrain.js');
+ const data=JSON.parse(readFileSync(new URL('../web/data/civita-dbt.json',import.meta.url),'utf8'));
+ assert.equal(validateCivitaDbt(data),data);
+ for(const g of [data.dem.inner,data.dem.outer]){
+  assert.equal(validateDemGrid(g),g);
+  const file=readFileSync(new URL('../web/data/'+g.file,import.meta.url));
+  const decoded=decodeDem(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength),g,data.dem.encoding);
+  assert.equal(decoded.heights.length,g.cols*g.rows);
+  assert.ok(decoded.heights.every(Number.isFinite));
+ }
+ const grid={cols:2,rows:2,step:2,extent:[0,0,2,2]},raw=new Uint16Array([0,100,200,300]).buffer;
+ assert.deepEqual([...decodeDem(raw,grid,{scale:100,offset:-250}).heights],[-250,-249,-248,-247]);
+ for(const invalid of [{...grid,cols:2.5},{...grid,step:Infinity},{...grid,extent:[0,0,3,2]},{...grid,extent:[0,0,2,NaN]},{...grid,cols:2001,rows:2001}]){
+  assert.throws(()=>validateDemGrid(invalid),/Invalid DEM/);
+ }
+ for(const invalid of [{scale:0,offset:0},{scale:Infinity,offset:0},{scale:100,offset:NaN},{scale:-1,offset:0}]){
+  assert.throws(()=>decodeDem(raw,grid,invalid),/Invalid DEM encoding/);
+ }
+ assert.throws(()=>decodeDem(raw,grid,{scale:1e-100,offset:0}),/Non-finite DEM height/);
+ console.log('CIVITA-DEM-VALIDATION-OK');
+}
+
+// MAYOR-303: continuous terrain lighting, unchanged geometry and source support.
+assert.ok(shader.fragmentShader.includes('normalize(vCivitaNormal)'));
+assert.ok(shader.fragmentShader.includes('smoothstep(.26,.70,faceUp)'));
+assert.ok(!shader.fragmentShader.includes('mix(normal,geometricViewNormal'));
