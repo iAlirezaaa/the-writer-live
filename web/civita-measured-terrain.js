@@ -431,15 +431,34 @@ function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
  mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();mesh.receiveShadow=true;layer.add(mesh);
 }
 
+// MAYOR-300: preserve measured city data through transient transport failures.
+// Never retry invalid JSON/provenance/DEM dimensions or permanent HTTP errors.
+export async function readSurveyAsset(url,kind,{fetcher=globalThis.fetch,onRetry=()=>{},timeoutSignal=()=>AbortSignal.timeout(15000)}={}){
+ if(kind!=='json'&&kind!=='arrayBuffer')throw new TypeError('Unsupported survey body kind');
+ for(let attempt=1;attempt<=2;attempt++){
+  let response,reason;
+  try{response=await fetcher(url,{cache:attempt===1?'default':'reload',signal:timeoutSignal()});}
+  catch(error){reason=error?.name==='TimeoutError'||error?.name==='AbortError'?'timeout':'transport';}
+  if(!reason){
+   if(!response.ok){
+    const status=response.status;
+    if(status!==408&&status!==429&&!(status>=500&&status<=599))throw new Error('Survey asset HTTP '+status);
+    reason='HTTP '+status;
+   }else{
+    try{return await response[kind]();}
+    catch(error){if(error instanceof SyntaxError)throw error;reason='body transport';}
+   }
+  }
+  if(attempt===2)throw new Error('Survey asset unavailable after two attempts: '+reason);
+  onRetry(reason);
+ }
+}
+
 export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatus=()=>{},walksReady=null}={}){
- const response=await fetch(dataUrl('civita-dbt.json'),{cache:'default'});
- if(!response.ok)throw new Error('Survey HTTP '+response.status);
- const data=validateCivitaDbt(await response.json());
- const [innerBuf,outerBuf]=await Promise.all(['inner','outer'].map(async key=>{
-  const r=await fetch(dataUrl(data.dem[key].file),{cache:'default'});
-  if(!r.ok)throw new Error('DEM HTTP '+r.status);
-  return r.arrayBuffer();
- }));
+ const retry=reason=>onStatus('تلاش مجدد برای بارگیری دادهٔ نقشه‌برداری: '+reason);
+ const data=validateCivitaDbt(await readSurveyAsset(dataUrl('civita-dbt.json'),'json',{onRetry:retry}));
+ const [innerBuf,outerBuf]=await Promise.all(['inner','outer'].map(key=>
+  readSurveyAsset(dataUrl(data.dem[key].file),'arrayBuffer',{onRetry:retry})));
  const inner=decodeDem(innerBuf,data.dem.inner,data.dem.encoding);
  const outer=decodeDem(outerBuf,data.dem.outer,data.dem.encoding);
  const heightAt=createHeightSampler(inner,outer);

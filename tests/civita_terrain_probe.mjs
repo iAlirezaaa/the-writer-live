@@ -398,3 +398,25 @@ await import('./civita_gardens_probe.mjs');
 
 // MAYOR-294: street-tour grade and endpoint fixtures run inside the existing city data gate.
 await import('./civita_street_tour_probe.mjs');
+
+
+// MAYOR-300: bounded recovery of mandatory source assets; never manufacture survey data.
+{
+ const {readSurveyAsset,validateCivitaDbt,decodeDem}=await import('../web/civita-measured-terrain.js');
+ const url=new URL('https://example.invalid/survey'),opts={timeoutSignal:()=>undefined};
+ const ok=value=>({ok:true,json:async()=>value,arrayBuffer:async()=>value});
+ const fixture={source:{license:'CC-BY-4.0',provider:'Regione Lazio'},dem:{inner:{cols:2,rows:2,step:2,extent:[0,0,2,2]},outer:{cols:2,rows:2,step:10,extent:[0,0,10,10]}},volumes:[{}]};
+ let calls=[],retries=[];
+ const run=(kind,sequence)=>readSurveyAsset(url,kind,{...opts,onRetry:r=>retries.push(r),fetcher:async(u,options)=>{assert.equal(u,url);calls.push(options.cache);const item=sequence.shift();if(item instanceof Error)throw item;return item;}});
+ const reset=()=>{calls=[];retries=[];};
+ assert.equal(validateCivitaDbt(await run('json',[ok(fixture)])),fixture);assert.deepEqual(calls,['default']);
+ reset();assert.equal(await run('json',[new TypeError('network'),ok(fixture)]),fixture);assert.deepEqual(calls,['default','reload']);assert.deepEqual(retries,['transport']);
+ reset();const raw=new Uint16Array([1,2,3,4]).buffer;assert.equal(await run('arrayBuffer',[{ok:false,status:503},ok(raw)]),raw);assert.equal(decodeDem(raw,fixture.dem.inner,{scale:1,offset:0}).heights[3],4);assert.deepEqual(retries,['HTTP 503']);
+ reset();assert.equal(await run('arrayBuffer',[{ok:true,arrayBuffer:async()=>{throw new TypeError('broken body');}},ok(raw)]),raw);assert.deepEqual(retries,['body transport']);
+ reset();await assert.rejects(run('json',[{ok:false,status:404},ok(fixture)]),/HTTP 404/);assert.equal(calls.length,1);
+ reset();await assert.rejects(run('json',[{ok:true,json:async()=>{throw new SyntaxError('bad json');}},ok(fixture)]),SyntaxError);assert.equal(calls.length,1);
+ reset();await assert.rejects(run('json',[{ok:false,status:429},{ok:false,status:502},ok(fixture)]),/two attempts/);assert.equal(calls.length,2);
+ reset();assert.throws(()=>validateCivitaDbt({}),/provenance/);assert.throws(()=>decodeDem(new Uint16Array(2).buffer,fixture.dem.inner,{scale:1,offset:0}),/size/);
+ reset();const timed=new Error('timeout');timed.name='TimeoutError';assert.equal(await run('json',[timed,ok(fixture)]),fixture);assert.deepEqual(retries,['timeout']);
+ console.log('CIVITA-MANDATORY-SURVEY-RECOVERY-OK');
+}
