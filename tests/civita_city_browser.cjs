@@ -129,7 +129,7 @@ async function sourceCensus(){
    // MAYOR-301: actual checkout WebGL must recover after one transient failure.
    // Keep other shards as unmodified baseline; desktop east and mobile cover distinct assets.
    const surveyOutageTarget=!smoke?(name==='mobile'?'web/data/civita-dem-inner.u16':shard==='east'?'web/data/civita-dbt.json':null):null;
-   const surveyOutage={target:surveyOutageTarget,attempts:0,injected:0,recovered:false};
+   const surveyOutage={target:surveyOutageTarget,attempts:0,injected:0,recovered:false,requests:[]};
    session.surveyOutage=surveyOutage;
    let surveyOutageArmed=Boolean(surveyOutageTarget);
    await page.route('**/*',async route=>{
@@ -140,6 +140,10 @@ async function sourceCensus(){
     const file=path.resolve(root,rel);if(!file.startsWith(root+path.sep))return route.abort();
     if(surveyOutageArmed&&rel===surveyOutageTarget){
      surveyOutage.attempts++;
+     const headers=route.request().headers();
+     // A reload fetch sends cache-control: no-cache. Other source consumers may also read the asset.
+     const reload=/no-cache|max-age=0/i.test((headers['cache-control']||'')+' '+(headers.pragma||''));
+     surveyOutage.requests.push({reload,cacheControl:headers['cache-control']||'',pragma:headers.pragma||''});
      if(surveyOutage.attempts===1){surveyOutage.injected++;return route.fulfill({status:503,body:'CIVITA_TEST_TRANSIENT_SURVEY_OUTAGE'});}
     }
     if(injectArchitectureFailure&&rel==='web/data/civita-walks.json')return route.abort();
@@ -332,7 +336,8 @@ async function sourceCensus(){
     assert.ok(initial.buildings>0);assert.ok(initial.paving.pavingM2>1000);assert.ok(initial.paving.venuePlaques>0);assert.equal(initial.previewHour,12);
     if(surveyOutageTarget){
      assert.equal(surveyOutage.injected,1,'One real intercepted mandatory source failure');
-     assert.equal(surveyOutage.attempts,2,'Exactly one retry of failed mandatory source');
+     assert.ok(surveyOutage.attempts>=2,'The failed asset was subsequently requested');
+     assert.equal(surveyOutage.requests.slice(1).filter(r=>r.reload).length,1,'Exactly one cache-reload retry, excluding independent readers');
      assert.equal(initial.buildingStatus,'ready');assert.equal(initial.writerPlacementReady,true);
      assert.equal(initial.gardenStatus,'ready');assert.ok(initial.details.trees>0);
      surveyOutage.recovered=true;surveyOutageArmed=false;
