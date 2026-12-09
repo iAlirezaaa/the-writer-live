@@ -241,3 +241,18 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
  const cross=realmPavingFootprintIndex(data.volumes,walks.passages);for(const q of result.plan.cells)assert.ok(!cross(q.x,q.z));
  console.log('CIVITA-EXACT-PAVING-FOOTPRINT-OK',result.plan.cells.length);
 }
+
+
+// MAYOR-299: source retaining crest vs paving, not a surveyed finish claim.
+{
+ const {raisedRetainingPavingIndex}=await import('../web/civita-public-realm.js');
+ const wall={retaining_walls:[[[.1,-1,1],[.1,1,1]]]},empty={routes:[]};
+ assert.equal(raisedRetainingPavingIndex(wall,empty,()=>0)(0,0),true);
+ assert.equal(raisedRetainingPavingIndex(wall,empty,()=>1)(0,0),false);
+ assert.equal(raisedRetainingPavingIndex(wall,{routes:[{points:[[.25,-1,1],[.25,1,1]]}]},()=>0)(0,0),false);
+ assert.equal(raisedRetainingPavingIndex(wall,empty,()=>NaN)(0,0),false);
+ assert.equal(raisedRetainingPavingIndex({retaining_walls:[[[0,-1,1],[0,1,1]]]},empty,()=>0)(0,0),false);
+ const blocked=raisedRetainingPavingIndex(data,walks,surface);
+ assert.ok(result.plan.cells.filter(q=>!q.localLaneSourceId&&!q.gateSurfaceCoverage&&!q.approachAdded).every(q=>!blocked(q.x,q.z)));
+ console.log('CIVITA-RAISED-RETAINING-PAVING-OK');
+}
