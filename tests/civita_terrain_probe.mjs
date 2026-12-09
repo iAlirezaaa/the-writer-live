@@ -371,3 +371,27 @@ await import('./civita_gardens_probe.mjs');
  assert.ok(planCourtRootCover(extent,()=>1,()=>0,{...data,boundary_walls:[[[0,-55],[0,-45]]]},walks).areaM2<plan.areaM2);
  console.log('CIVITA-COURT-ROOT-COVER-OK',JSON.stringify({fixtureCells:plan.cells.length}));
 }
+
+
+// MAYOR-291: inspect injected shader contract; actual compilation is browser QA.
+{
+ const src=shader.fragmentShader;
+ assert.ok(src.includes('mix(smoothUp,faceUp,faceDetail*.85)'));
+ assert.ok(src.includes('faceUpN,faceDetailN*.85'));
+ assert.ok(src.includes('float leafy=0.0;'));
+ assert.ok(src.includes('smoothstep(.26,.70,faceUp)'));
+ assert.ok(src.includes('base=vec3(.28,.25,.20);'));
+ assert.ok(src.includes('float paved=0.0;'));
+ for(const needle of ['leafy=smoothstep(.012,.055','paved=(1.0-steep)']){
+  const i=src.indexOf(needle);
+  assert.ok(i>=0&&src.lastIndexOf('#ifdef USE_MAP',i)>src.lastIndexOf('#endif',i));
+ }
+ // Exact near/far and degenerate-face blend bounds, independent of camera rotation.
+ const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+ const classify=(u,f,p)=>smooth(.1,.32,1-(u+(f-u)*(1-smooth(.35,1.4,p))*.85));
+ assert.equal(classify(1,1,.1),0);
+ assert.equal(classify(1,0,.1),1);
+ assert.equal(classify(1,0,2),0);
+ assert.equal(classify(0,0,2),1);
+ console.log('CIVITA-FACE-MATERIAL-CONTRACT-OK');
+}
