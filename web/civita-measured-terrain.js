@@ -162,7 +162,11 @@ float civitaRockPlanes(vec3 p,vec3 n){
  // MAYOR-157: suppress continuous horizontal stripes with world-space erosion columns.
  // The geological succession is retained as a broad colour transition, not invented strata geometry.
  vec2 cliffXZ=vCivitaPos.xz;
- float steep=smoothstep(.1,.32,1.0-vCivitaNormal.y);
+ // MAYOR-291: use actual triangle slope at close range, filtered at distance.
+ float faceUp=length(faceCross)>.00001?abs(faceNormal.y):abs(normalize(vCivitaNormal).y);
+ float smoothUp=abs(normalize(vCivitaNormal).y);
+ float faceDetail=1.0-smoothstep(.35,1.4,length(fwidth(vCivitaPos)));
+ float steep=smoothstep(.1,.32,1.0-mix(smoothUp,faceUp,faceDetail*.85));
  vec3 rock=vec3(0.);
  // MAYOR-192: the expensive rock branch has exactly zero contribution on flat terrain.
  if(steep>0.0){
@@ -220,7 +224,16 @@ float civitaRockPlanes(vec3 p,vec3 n){
         *smoothstep(${WOOD_BLUE[0]},${WOOD_BLUE[1]},(base.g-base.b)/max(.0001,base.g+base.b));
  #endif
  // Forest and meadow from the drape are dark from above; mottle and lift them.
- float leafy=smoothstep(-.012,.03,base.g-base.r);
+ float leafy=0.0;
+ #ifdef USE_MAP
+ // Neutral pixels and steep unsupported faces are not evidence of vegetation.
+ leafy=smoothstep(.012,.055,(base.g-base.r)/max(.0001,base.g+base.r))
+      *smoothstep(.08,.20,(base.g-base.b)/max(.0001,base.g+base.b))
+      *smoothstep(.26,.70,faceUp);
+ #else
+ // Neutral earth fallback is interpretive, not a vegetation mask.
+ base=vec3(.28,.25,.20);
+ #endif
  float clumps=civitaNoise(vCivitaPos.xz*.09)*.6+civitaNoise(vCivitaPos.xz*.4)*.4;
  base=mix(base,base*vec3(1.75,1.7,1.25)*(.68+clumps*.72),leafy);
  diffuseColor.rgb=mix(base,rock,steep);
@@ -250,7 +263,10 @@ float civitaRockPlanes(vec3 p,vec3 n){
  }
  // The drape marks lanes and squares in neutral grey; in the village they are grey basalt cobbles.
  float grey=step(abs(base.r-base.b),.1)*step(.1,base.r)*step(base.r,.42)*(1.0-leafy);
- float paved=(1.0-steep)*step(-9.0,h)*grey;
+ float paved=0.0;
+ #ifdef USE_MAP
+ paved=(1.0-steep)*step(-9.0,h)*grey;
+ #endif
  // MAYOR-142: the bright neutral cartographic fill in the village is not
  // evidence of a white stone finish. Treat it as interpretive mineral ground,
  // only where a real drape exists and only within the inspection envelope.
@@ -297,11 +313,13 @@ float civitaRockPlanes(vec3 p,vec3 n){
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
 {
  float normalFineFade=1.0-smoothstep(.35,1.1,length(fwidth(vCivitaPos))*1.35);
- float st=smoothstep(.1,.32,1.0-vCivitaNormal.y);
  // Evaluate derivatives before the non-uniform steep-surface branch.
  vec3 faceCrossN=cross(dFdx(vCivitaPos),dFdy(vCivitaPos));
  vec3 faceNormalN=faceCrossN/max(length(faceCrossN),.00001);
  faceNormalN*=dot(faceNormalN,vCivitaNormal)<0.0?-1.0:1.0;
+ float faceUpN=length(faceCrossN)>.00001?abs(faceNormalN.y):abs(normalize(vCivitaNormal).y);
+ float faceDetailN=1.0-smoothstep(.35,1.4,length(fwidth(vCivitaPos)));
+ float st=smoothstep(.1,.32,1.0-mix(abs(normalize(vCivitaNormal).y),faceUpN,faceDetailN*.85));
  if(st>0.0){
  float h=vCivitaPos.y-civitaStreetY;
  vec3 cliffP=vec3(vCivitaPos.x,h,vCivitaPos.z);
