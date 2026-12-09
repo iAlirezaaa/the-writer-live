@@ -175,7 +175,40 @@ export function planBridgeApproachFinish(data,walks,heightAt,baseCells){
  return {cells:out,existing,steep,blocked,unconnected:eligible.size,lengthM:route.length};
 }
 
+// MAYOR-299: omit interpretive paving where a source retaining wall is
+// demonstrably above the walking surface. Preserve route centres and the gate.
+// The 0.30m evidence margin and route protection widths are design safeguards,
+// not surveyed wall heights or real sidewalk widths.
+export function raisedRetainingPavingIndex(data,walks,heightAt){
+ const walls=new Map(),routes=new Map(),key=(x,z)=>x+','+z;
+ const add=(map,a,b,pad,item)=>{for(let x=Math.floor((Math.min(a[0],b[0])-pad)/8);x<=Math.floor((Math.max(a[0],b[0])+pad)/8);x++)for(let z=Math.floor((Math.min(a[1],b[1])-pad)/8);z<=Math.floor((Math.max(a[1],b[1])+pad)/8);z++){const k=key(x,z);if(!map.has(k))map.set(k,[]);map.get(k).push(item);}};
+ const finite=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
+ for(const line of data.retaining_walls||[])for(let i=1;i<line.length;i++){
+  const a=line[i-1],b=line[i];if(!finite(a)||!finite(b)||!Number.isFinite(a[2])||!Number.isFinite(b[2]))continue;
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.05||len>60)continue;
+  add(walls,a,b,0,[a,b]);
+ }
+ const head=walks?.hubs?.findIndex(h=>h.name==='Bridge head')??-1,gate=walks?.hubs?.findIndex(h=>h.name==='Porta Santa Maria')??-1,seen=new Set();
+ const protect=(a,b,r)=>{if(!finite(a)||!finite(b))return;const u=a.slice(0,2).join(','),v=b.slice(0,2).join(','),k=(u<v?u+'|'+v:v+'|'+u)+'|'+r;if(seen.has(k))return;seen.add(k);add(routes,a,b,r,[a,b,r]);};
+ for(const r of walks?.routes||[]){if(r.deck)continue;const approach=head>=0&&gate>=0&&((r.a===head&&r.b===gate)||(r.a===gate&&r.b===head));for(let i=1;i<r.points.length;i++)protect(r.points[i-1],r.points[i],approach?3:.48);}
+ for(const g of walks?.passages||[])if(g.name==='Porta Santa Maria')for(let i=1;i<(g.axis||[]).length;i++)protect(g.axis[i-1],g.axis[i],3);
+ return (x,z,size=CELL)=>{
+  if(!Number.isFinite(x)||!Number.isFinite(z)||!Number.isFinite(size)||size<=0||size>CELL)return false;
+  const cx=x+size/2,cz=z+size/2;
+  if((routes.get(key(Math.floor(cx/8),Math.floor(cz/8)))||[]).some(([a,b,r])=>dist(cx,cz,a,b)<=r))return false;
+  const eps=1e-8;
+  for(let i=Math.floor(x/8);i<=Math.floor((x+size)/8);i++)for(let j=Math.floor(z/8);j<=Math.floor((z+size)/8);j++)for(const [a,b] of walls.get(key(i,j))||[]){
+   let lo=0,hi=1;
+   for(let k=0;k<2;k++){const min=(k?z:x)+eps,max=(k?z:x)+size-eps,v=b[k]-a[k];if(Math.abs(v)<eps){if(a[k]<min||a[k]>max){lo=1;hi=0;break;}continue;}const p=(min-a[k])/v,q=(max-a[k])/v;lo=Math.max(lo,Math.min(p,q));hi=Math.min(hi,Math.max(p,q));}
+   if(hi-lo<1e-6)continue;
+   if([lo,(lo+hi)/2,hi].every(t=>{const xx=a[0]+(b[0]-a[0])*t,zz=a[1]+(b[1]-a[1])*t,crest=a[2]+(b[2]-a[2])*t,y=heightAt(xx,zz);return Number.isFinite(y)&&crest-y>.30;}))return true;
+  }
+  return false;
+ };
+}
+
 export function planPublicPaving(data,walks,heightAt){
+ const raisedWall=raisedRetainingPavingIndex(data,walks,heightAt);
  const footprintCrosses=realmPavingFootprintIndex(data.volumes,walks?.passages);
  const cells=new Map(),gravelCells=new Set(),solid=realmPavingSolidIndex(data.volumes,walks?.passages),originalSolid=realmSolidIndex(data.volumes),key=(i,j)=>i+','+j;
  const add=(i,j,kind)=>{const x=(i+.5)*CELL,z=(j+.5)*CELL;if(!inArea(x,z))return;const k=key(i,j);if(!cells.has(k)||kind==='square')cells.set(k,kind);};
@@ -209,6 +242,7 @@ export function planPublicPaving(data,walks,heightAt){
  for(const [k,kind] of cells){const [i,j]=k.split(',').map(Number),x=i*CELL,z=j*CELL;
   const probes=[];for(const u of [0,.5,1])for(const v of [0,.5,1])probes.push([x+u*CELL,z+v*CELL]);
   if(probes.some(p=>solid(...p))||footprintCrosses(x,z)){rejected++;continue;}
+  if(raisedWall(x,z)){rejected++;continue;}
   const h=probes.map(p=>heightAt(...p));if(h.some(y=>!Number.isFinite(y))||Math.max(...h)-Math.min(...h)>.48){rejected++;continue;}
   // Split into four sub-quads so the finish follows the rendered terrain.
   output.push({x,z,kind,finish:gravelCells.has(k)?'san-donato-gravel':'stone',heights:h.map(y=>y+LIFT),...(probes.some(p=>originalSolid(...p))?{gatePassage:true}:{})});
@@ -225,6 +259,7 @@ export function planPublicPaving(data,walks,heightAt){
    if(!source)continue;
    const probes=[];for(const u of [0,.5,1])for(const v of [0,.5,1])probes.push([x+u*CELL,z+v*CELL]);
    if(probes.some(p=>originalSolid(...p))||footprintCrosses(x,z))continue;
+   if(raisedWall(x,z))continue;
    const h=probes.map(p=>heightAt(...p));if(h.some(y=>!Number.isFinite(y))||Math.max(...h)-Math.min(...h)>.30)continue;
    extensionSeen.add(k);extension.push({x,z,kind:'lane',finish:'stone',heights:h.map(y=>y+LIFT),extensionSourceId:source.id});
   }
