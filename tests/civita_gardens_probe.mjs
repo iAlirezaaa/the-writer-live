@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {validateCivitaGardens,loadCivitaGardens,planCivitaGardens,buildCivitaGardens,gardenPlantSupport,gardenClearance,gardenCrownGeometry,gardenHerbGeometry,gardenWoodyGeometry,planGardenInfill,crownSurfaceHeight} from '../web/civita-gardens.js';
+import {validateCivitaGardens,loadCivitaGardens,planCivitaGardens,buildCivitaGardens,gardenPlantSupport,gardenClearance,gardenCrownGeometry,gardenHerbGeometry,gardenWoodyGeometry,planGardenInfill,crownSurfaceHeight,gardenCrownPlacement,gardenBladePlacement} from '../web/civita-gardens.js';
 import {decodeDem,createTerrainSurfaceSampler,terrainGeometry,terrainInnerHole} from '../web/civita-measured-terrain.js';
 const file=n=>new URL('../web/data/'+n,import.meta.url),data=JSON.parse(readFileSync(file('civita-dbt.json'))),source=JSON.parse(readFileSync(file('civita-gardens.json'))),walks=JSON.parse(readFileSync(file('civita-walks.json')));
 const sourceText=readFileSync(file('civita-gardens.json'),'utf8');assert.ok(!/"(?:user|uid)"\s*:/.test(sourceText),'no contributor personal metadata');
@@ -139,7 +139,7 @@ for(const it of plan.plants.filter(p=>p.flower))for(const side of [-1,0,1]){
  flowerMesh.getMatrixAt(flowerIndex++,matrix);root.set(0,0,0).applyMatrix4(matrix);
  assert.ok(Math.abs(root.x-(it.x+Math.cos(it.yaw)*side*it.r*.35))<1e-4);
  assert.ok(Math.abs(root.z-(it.z-Math.sin(it.yaw)*side*it.r*.35))<1e-4);
- assert.ok(Math.abs(root.y-(it.y+it.h*.45+top*it.h*.48+.015))<1e-4);
+ assert.ok(Math.abs(root.y-(gardenCrownPlacement(it).crownY+top*it.h*.48+.015))<1e-4);
 }
 assert.equal(flowerIndex,flowerMesh.count);
 const blades=built.layer.getObjectByName('civita-garden-rooted-groundcover');
@@ -195,3 +195,20 @@ console.log('CIVITA-GARDENS-OK',JSON.stringify({...built.counts,supportRaycasts,
  }
  flower.dispose();console.log('CIVITA-GARDEN-DISK-AND-PETALS-OK');
 }
+
+ // MAYOR-297: real slope-aware crown/stem and per-blade support, no root movement.
+ {
+  const plants=[...plan.plants,...plan.infill];
+  assert.ok(built.counts.raisedCrowns>0 && built.counts.raisedCrowns<=plants.length);
+  assert.ok(built.counts.maxCrownLiftM>0 && built.counts.maxCrownLiftM<=.25);
+  assert.equal(built.counts.independentHerbSupports,blades.count);
+  const synthetic={y:2,h:.5,support:{max:2.2}},at=gardenCrownPlacement(synthetic);
+  assert.ok(Math.abs(at.lift-.165)<1e-9);
+  assert.ok(Math.abs((at.stemY-.5*at.stemScale)-(2+.48*.5-.5*(.5+.035)))<1e-9,'stem root unchanged');
+  assert.ok(Math.abs((at.stemY+.19*at.stemScale)-(2+.48*.5+.19*(.5+.035))-at.lift)<1e-9,'central stem tip follows raised crown');
+  assert.equal(gardenCrownPlacement({y:2,h:.5,support:{max:2}}).lift,0);
+  const herbAt=gardenBladePlacement({x:0,z:0,y:0,height:.2,yaw:0,side:1},x=>x*.3);
+  assert.ok(herbAt && herbAt.x===.035 && Math.abs(herbAt.base-(.003*.3-.012))<1e-9);
+  assert.equal(gardenBladePlacement({x:0,z:0,height:.2,yaw:0,side:0},()=>NaN),null);
+  console.log('CIVITA-GARDEN-SLOPE-SUPPORT-OK',JSON.stringify({crowns:plants.length,raised:built.counts.raisedCrowns,maxLift:built.counts.maxCrownLiftM,herbs:blades.count}));
+ }
