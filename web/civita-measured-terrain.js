@@ -1,3 +1,4 @@
+import {geoToCivita} from './civita-geo.mjs';
 import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor288-court-evidence';
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor257';
 import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor258';
@@ -144,6 +145,28 @@ export function terrainMineralBlend(steep,smoothUp,faceUp){
  if(![steep,smoothUp,faceUp].every(Number.isFinite))return 1;
  return Math.max(Math.max(0,Math.min(1,steep)),ss(.10,.32,1-Math.abs(smoothUp)),1-ss(.26,.52,Math.abs(faceUp)));
 }
+
+/* MAYOR-306: Giardino del Poeta, OSM way 692742596 v1 (ODbL).
+ * Same geographic vertices and alignment as web/data/civita-gardens.json and
+ * civita-walks.json; tests reject drift. This is a material context, NOT a
+ * surveyed soil type, a new vegetation mask, or a terrain displacement. */
+export const POET_GARDEN_WGS84=Object.freeze([[12.1157482,42.6285878],[12.115851,42.6285555],[12.1157907,42.6284517],[12.1156879,42.628484]].map(Object.freeze));
+export const POET_GARDEN_OFFSET=Object.freeze([-3.5,-1.0]);
+const poetRing=POET_GARDEN_WGS84.map(([lon,lat])=>{const q=geoToCivita(lat,lon);return [q.x+POET_GARDEN_OFFSET[0],q.z+POET_GARDEN_OFFSET[1]];});
+const poetCentre=poetRing.reduce((c,q)=>[c[0]+q[0]/4,c[1]+q[1]/4],[0,0]);
+const poetEdges=poetRing.map((a,i)=>{
+ const b=poetRing[(i+1)%4],dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+ let nx=-dz/len,nz=dx/len;
+ if(nx*(poetCentre[0]-a[0])+nz*(poetCentre[1]-a[1])<0){nx=-nx;nz=-nz;}
+ return [nx,nz,-nx*a[0]-nz*a[1]];
+});
+export function poetGardenMineralContext(x,z){
+ if(!Number.isFinite(x)||!Number.isFinite(z))return 0;
+ const d=Math.min(...poetEdges.map(([nx,nz,c])=>nx*x+nz*z+c));
+ const t=Math.max(0,Math.min(1,d/.85));return t*t*(3-2*t);
+}
+const poetEdgeGLSL=poetEdges.map(([nx,nz,c])=>'d=min(d,dot(p,vec2('+nx.toFixed(8)+','+nz.toFixed(8)+'))+('+c.toFixed(8)+'));').join('\n');
+
 export function terrainMaterial(THREE,streetY){
  const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0});
  material.onBeforeCompile=shader=>{
@@ -156,6 +179,7 @@ export function terrainMaterial(THREE,streetY){
 uniform float civitaStreetY;
 varying vec3 vCivitaPos;
 varying vec3 vCivitaNormal;
+float civitaPoetContext(vec2 p){float d=100000.0;${poetEdgeGLSL}return smoothstep(0.0,.85,d);}
 // MAYOR-234: analytic isotropic 3D noise gradient.
 float civitaHash3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
 vec4 civitaNoiseGradient(vec3 p){
@@ -262,6 +286,11 @@ float civitaRockPlanes(vec3 p,vec3 n){
  #endif
  float clumps=civitaNoise(vCivitaPos.xz*.09)*.6+civitaNoise(vCivitaPos.xz*.4)*.4;
  base=mix(base,base*vec3(1.75,1.7,1.25)*(.68+clumps*.72),leafy);
+ // Soil-toned mineral finish only inside the mapped garden. Preserve all
+ // actual-face, projected-cover and paving gates; no additional green.
+ float poetContext=civitaPoetContext(vCivitaPos.xz);
+ vec3 poetMineral=mix(vec3(.16,.135,.09),vec3(.28,.235,.16),clumps);
+ rock=mix(rock,poetMineral,poetContext*.68);
  diffuseColor.rgb=mix(base,rock,mineralBlend);
  // Continuous canopy-like material between sparse interpretive tree meshes.
  // Only the colour layer changes; surveyed DEM and every tree position remain intact.
