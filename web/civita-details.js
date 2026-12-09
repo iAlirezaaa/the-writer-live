@@ -189,9 +189,9 @@ export function treeRenderBase(x,z,sourceY,surfaceHeightAt){
 export function treeCanopyProfile({measured,village,cypress,h,r}){
  const woodland=!measured&&!village&&!cypress;
  // Wider asymmetric primary mass inside the prior maximum 1.24r side-crown envelope.
- return {woodland,mainWidth:r*(woodland?1.18:1),mainDepth:r*(woodland?1.06:1),mainY:h*(woodland?.52:cypress?.56:.62),mainHeight:h*(woodland?.48:cypress?.56:.42),
- sideY:h*(woodland?.39:cypress?.3:.5),sideOffset:r*(woodland?.46:.62),
- sideRadius:cypress?.01:r*(woodland?.78:.68),sideHeight:cypress?.01:h*(woodland?.36:.3)};
+ return {woodland,mainWidth:r*(woodland?1.18:1),mainDepth:r*(woodland?1.06:1),mainY:h*(woodland?.52:cypress?.64:.62),mainHeight:h*(woodland?.48:cypress?.42:.42),
+ sideY:h*(woodland?.39:cypress?.44:.5),sideOffset:r*(woodland?.46:cypress?.25:.62),
+ sideRadius:cypress?r*.70:r*(woodland?.78:.68),sideHeight:cypress?h*.24:h*(woodland?.36:.3)};
 }
 // MAYOR-209: source rows are retained; reject only procedural tree roots inside
 // surveyed building footprints, never a measured ALBERO point. Coordinates and
@@ -235,6 +235,8 @@ function buildSurveyedTreeBranches(THREE,layer,segments){
  });
  source.instanceMatrix.needsUpdate=true;layer.add(partitionStaticInstances(THREE,source));source.dispose();
 }
+// MAYOR-292: compact generic form for legacy unverified spires. This is not a species or measured height.
+export function neutralNarrowTreeHeight(legacyHeight){return 4.8+(legacyHeight-8)*.6;}
 function buildTrees(THREE,layer,data,surfaceHeightAt){
  const branchSegments=[];
  const all=[...data.trees_measured.map(t=>[...t,1]),...data.trees_scattered.map(t=>[...t,0])];
@@ -248,9 +250,10 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
  all.forEach(([x,z,sourceY],sourceIndex)=>{
   const omitted=omittedIndices.has(sourceIndex),i=installed;
   const y=treeRenderBase(x,z,sourceY,surfaceHeightAt);
-  // Surveyed trees in and beside the village are often cypresses; the rest are low, broad oaks and scrub.
+  // Legacy narrow proxies were randomly selected at mapped roots; species is unknown. Retain the random stream, not the spire-like shape.
   const measured=all[sourceIndex][3]===1,village=x>-135&&x<175&&z>-115&&z<75,cypress=measured&&village&&random()<.4;
-  const h=cypress?8+random()*5:3.6+random()*4.6,r=cypress?.62+random()*.3:1.9+random()*2.1;
+  const legacyHeight=cypress?8+random()*5:3.6+random()*4.6,r=cypress?.62+random()*.3:1.9+random()*2.1;
+  const h=cypress?neutralNarrowTreeHeight(legacyHeight):legacyHeight;
   // Source roots remain fixed; only an existing interpretive upper geometry envelope can shrink.
   const envelope=1.001*Math.max(r,cypress?r*.62+.01:r*1.30);
   const cap=!omitted?clearance(x,z,y,y+h*1.12,envelope):{scale:1,status:'clear'};
@@ -262,7 +265,7 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
   p.set(x,y+(trunkTop-rootDepth)/2,z);s.set(cypress?.7:1+r*.12,trunkTop+rootDepth,cypress?.7:1+r*.12);m.compose(p,q,s);if(!omitted)trunk.setMatrixAt(i,m);
   const profile=treeCanopyProfile({measured,village,cypress,h,r});
   p.set(x,y+profile.mainY,z);s.set(profile.mainWidth*horizontalScale,profile.mainHeight,profile.mainDepth*horizontalScale);m.compose(p,q,s);if(!omitted)crown.setMatrixAt(i,m);
-  if(cypress)c.setRGB(.05+random()*.03,.1+random()*.04,.05+random()*.02);else c.setRGB(.1+random()*.08,.17+random()*.1,.06+random()*.04);if(!omitted)crown.setColorAt(i,c);
+  if(cypress)c.setRGB(.09+random()*.05,.16+random()*.08,.06+random()*.03);else c.setRGB(.1+random()*.08,.17+random()*.1,.06+random()*.04);if(!omitted)crown.setColorAt(i,c);
   // A second, offset mass breaks the lollipop outline.
   const a=random()*6.28,k=profile.sideOffset*horizontalScale;p.set(x+Math.cos(a)*k,y+profile.sideY,z+Math.sin(a)*k);s.set(profile.sideRadius*horizontalScale,profile.sideHeight,profile.sideRadius*horizontalScale);m.compose(p,q,s);if(!omitted)side.setMatrixAt(i,m);
   c.multiplyScalar(.8+random()*.3);if(!omitted){side.setColorAt(i,c);installed++;}
