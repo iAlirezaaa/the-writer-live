@@ -132,6 +132,20 @@ async function sourceCensus(){
    const surveyOutage={target:surveyOutageTarget,attempts:0,injected:0,recovered:false,requests:[]};
    session.surveyOutage=surveyOutage;
    let surveyOutageArmed=Boolean(surveyOutageTarget);
+   // Routing disables Chromium's HTTP cache; wire headers do not prove Request.cache.
+   // Test-only marker at the actual same-origin fetch call boundary.
+   if(surveyOutageTarget)await page.addInitScript(({target})=>{
+    const fetchOriginal=window.fetch;
+    window.fetch=function(input,init){
+     const url=new URL(input instanceof Request?input.url:input,location.href);
+     if(url.origin===location.origin&&url.pathname.endsWith('/'+target)&&['default','reload'].includes(init?.cache)){
+      const headers=new Headers(init.headers??(input instanceof Request?input.headers:undefined));
+      headers.set('x-civita-qa-fetch-cache',init.cache);
+      return fetchOriginal.call(this,input,{...init,headers});
+     }
+     return fetchOriginal.call(this,input,init);
+    };
+   },{target:surveyOutageTarget});
    await page.route('**/*',async route=>{
     const u=new URL(route.request().url());
     if(!['GET','HEAD'].includes(route.request().method())||u.origin!==origin||!u.pathname.startsWith(prefix))return route.abort();
@@ -141,10 +155,10 @@ async function sourceCensus(){
     if(surveyOutageArmed&&rel===surveyOutageTarget){
      surveyOutage.attempts++;
      const headers=route.request().headers();
-     // A reload fetch sends cache-control: no-cache. Other source consumers may also read the asset.
-     const reload=/no-cache|max-age=0/i.test((headers['cache-control']||'')+' '+(headers.pragma||''));
-     surveyOutage.requests.push({reload,cacheControl:headers['cache-control']||'',pragma:headers.pragma||''});
-     if(surveyOutage.attempts===1){surveyOutage.injected++;return route.fulfill({status:503,body:'CIVITA_TEST_TRANSIENT_SURVEY_OUTAGE'});}
+     const fetchCache=headers['x-civita-qa-fetch-cache']||null;
+     const inject=fetchCache==='default'&&surveyOutage.injected===0;
+     surveyOutage.requests.push({fetchCache,injected:inject,cacheControl:headers['cache-control']||'',pragma:headers.pragma||''});
+     if(inject){surveyOutage.injected++;return route.fulfill({status:503,body:'CIVITA_TEST_TRANSIENT_SURVEY_OUTAGE'});}
     }
     if(injectArchitectureFailure&&rel==='web/data/civita-walks.json')return route.abort();
     let body;
@@ -337,7 +351,8 @@ async function sourceCensus(){
     if(surveyOutageTarget){
      assert.equal(surveyOutage.injected,1,'One real intercepted mandatory source failure');
      assert.ok(surveyOutage.attempts>=2,'The failed asset was subsequently requested');
-     assert.equal(surveyOutage.requests.slice(1).filter(r=>r.reload).length,1,'Exactly one cache-reload retry, excluding independent readers');
+     const marked=surveyOutage.requests.filter(r=>r.fetchCache!==null);
+     assert.deepEqual(marked.map(r=>[r.fetchCache,r.injected]),[['default',true],['reload',false]],'Exactly one failed explicit default fetch followed by one explicit reload retry');
      assert.equal(initial.buildingStatus,'ready');assert.equal(initial.writerPlacementReady,true);
      assert.equal(initial.gardenStatus,'ready');assert.ok(initial.details.trees>0);
      surveyOutage.recovered=true;surveyOutageArmed=false;
