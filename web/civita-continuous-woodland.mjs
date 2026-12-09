@@ -155,7 +155,7 @@ export function attachContinuousWoodland(THREE,layer,grid,texture,heightAt,data,
  const sample=(x,z)=>{const u=(x-e[0])/(e[2]-e[0]),v=(z-e[1])/(e[3]-e[1]);if(!Number.isFinite(u+v)||u<0||u>1||v<0||v>1)return 0;const i=4*(Math.min(canvas.height-1,Math.floor(v*canvas.height))*canvas.width+Math.min(canvas.width-1,Math.floor(u*canvas.width)));return coverWoodlandWeight(pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]);};
  const plan=planContinuousWoodland(e,sample,heightAt,data,walks),group=buildWoodlandCover(THREE,layer,plan,texture,e,terrainMaterial);
  layer.userData.woodlandCoverStatus=group?'ready':plan.reason;layer.userData.woodlandCoverDiagnostics={cells:plan.cells.length,areaM2:plan.areaM2,bySector:plan.bySector,...plan.diagnostics};
- attachCourtRootCover(THREE,layer,e,sample,heightAt,data,walks,plan.cells);
+ try{attachCourtRootCover(THREE,layer,e,sample,heightAt,data,walks,plan.cells);}catch{layer.userData.courtRootCoverDiagnostics={reason:'error',areaM2:0,cells:0,rootIndices:[],interpretive:true};}
 }
 
 // MAYOR-287: near-city study around existing surveyed ALBERO roots. Not a measured garden boundary, species inventory or current canopy map. Require strong source-colour support and full-cell clearance.
@@ -177,25 +177,27 @@ export function planCourtRootCover(extent,weightAt,heightAt,data,walks,existing=
  for(const line of [...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[]),...(data.bridge_edges||[])])for(let i=1;i<line.length;i++)add(line[i-1],line[i],.75);
  const allRoots=[...data.trees_measured,...(data.trees_scattered||[])].filter(valid).filter(p=>p[0]>=-125&&p[0]<=110&&p[1]>=-115&&p[1]<=80);
  const squares=walks.hubs.filter(h=>h.kind==='square'&&Number.isFinite(h.x)&&Number.isFinite(h.z)&&Number.isFinite(h.clearance));
- const used=new Set(),cells=[],rootIndices=new Set();
+ const used=new Set(),cells=[],rootIndices=new Set(),rejected={overlap:0,root:0,square:0,routeWall:0,building:0,terrain:0,colour:0,relief:0},byRoot={};let considered=0;
  const ring=[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0],[.5,.5]];
  for(const {p,index} of roots){
   const [rx,rz]=p,ry=heightAt(rx,rz);if(!Number.isFinite(ry))continue;
   for(let x=Math.ceil(rx-rad);x+step<=rx+rad;x++)for(let z=Math.ceil(rz-rad);z+step<=rz+rad;z++){
    const k=x+','+z,cx=x+.5,cz=z+.5;
    if(used.has(k)||x<extent[0]||z<extent[1]||x+1>extent[2]||z+1>extent[3]||Math.hypot(cx-rx,cz-rz)+half>rad)continue;
-   if(existing.some(c=>x<c.x+2&&x+1>c.x&&z<c.z+2&&z+1>c.z))continue;
-   if(allRoots.some(q=>Math.hypot(cx-q[0],cz-q[1])<half+.55))continue;
-   if(squares.some(h=>Math.hypot(cx-h.x,cz-h.z)<Math.max(3,h.clearance)+half+1))continue;
-   if(segments.some(s=>dist(cx,cz,s.a,s.b)<s.pad))continue;
-   if(boxes.some(({r,b})=>cx>=b[0]&&cx<=b[2]&&cz>=b[1]&&cz<=b[3]&&(inside(cx,cz,r)||r.some((a,i)=>dist(cx,cz,a,r[(i+1)%r.length])<half+.65))))continue;
+   considered++;byRoot[index]??={considered:0,accepted:0};byRoot[index].considered++;
+   if(existing.some(c=>x<c.x+2&&x+1>c.x&&z<c.z+2&&z+1>c.z)){rejected.overlap++;continue;}
+   if(allRoots.some(q=>Math.hypot(cx-q[0],cz-q[1])<half+.55)){rejected.root++;continue;}
+   if(squares.some(h=>Math.hypot(cx-h.x,cz-h.z)<Math.max(3,h.clearance)+half+1)){rejected.square++;continue;}
+   if(segments.some(s=>dist(cx,cz,s.a,s.b)<s.pad)){rejected.routeWall++;continue;}
+   if(boxes.some(({r,b})=>cx>=b[0]&&cx<=b[2]&&cz>=b[1]&&cz<=b[3]&&(inside(cx,cz,r)||r.some((a,i)=>dist(cx,cz,a,r[(i+1)%r.length])<half+.65)))){rejected.building++;continue;}
    const points=ring.map(([a,b])=>[x+a,heightAt(x+a,z+b),z+b]);
-   if(points.some(q=>!Number.isFinite(q[1])||Math.abs(q[1]-ry)>1.2||!(weightAt(q[0],q[2])>=.92)))continue;
-   if(Math.max(...points.map(q=>q[1]))-Math.min(...points.map(q=>q[1]))>.38)continue;
-   used.add(k);rootIndices.add(index);cells.push({x,z,rootIndex:index,points});
+   if(points.some(q=>!Number.isFinite(q[1])||Math.abs(q[1]-ry)>1.2)){rejected.terrain++;continue;}
+   if(points.some(q=>!(weightAt(q[0],q[2])>=.92))){rejected.colour++;continue;}
+   if(Math.max(...points.map(q=>q[1]))-Math.min(...points.map(q=>q[1]))>.38){rejected.relief++;continue;}
+   used.add(k);rootIndices.add(index);byRoot[index].accepted++;cells.push({x,z,rootIndex:index,points});
   }
  }
- return {cells,areaM2:cells.length,rootIndices:[...rootIndices],reason:cells.length?'ready':'empty'};
+ return {cells,areaM2:cells.length,rootIndices:[...rootIndices],diagnostics:{considered,rejected,byRoot,eligibleRoots:roots.map(r=>r.index)},reason:cells.length?'ready':'empty'};
 }
 export function courtRootCoverVertices(cells){
  const out=[];
@@ -204,7 +206,7 @@ export function courtRootCoverVertices(cells){
 }
 function attachCourtRootCover(THREE,layer,extent,sample,heightAt,data,walks,existing){
  const plan=planCourtRootCover(extent,sample,heightAt,data,walks,existing);
- layer.userData.courtRootCoverDiagnostics={areaM2:plan.areaM2,cells:plan.cells.length,rootIndices:plan.rootIndices,reason:plan.reason,interpretive:true};
+ layer.userData.courtRootCoverDiagnostics={areaM2:plan.areaM2,cells:plan.cells.length,rootIndices:plan.rootIndices,reason:plan.reason,admission:plan.diagnostics??null,interpretive:true};
  if(!plan.cells.length)return;
  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(courtRootCoverVertices(plan.cells),3));geo.computeVertexNormals();geo.computeBoundingSphere();
  const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x526238,roughness:1,flatShading:true}));mesh.name='civita-north-west-root-groundcover-study';mesh.receiveShadow=true;
