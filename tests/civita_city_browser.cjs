@@ -112,6 +112,10 @@ async function sourceCensus(){
   if(!smoke&&device==='desktop'&&shard==='east'){
    try{report.ageaReference=await require('./civita_agea_reference_probe.cjs').captureAgea(dir);}
    catch(e){report.ageaReference={status:'unavailable',error:String(e.message||e)};}
+   if(report.ageaReference?.status!=='pixel-screened-candidate'){
+    try{report.mindearthReference=await require('./civita_mindearth_window.cjs').captureMindEarth(dir);}
+    catch(e){report.mindearthReference={status:'unavailable',error:String(e.message||e)};}
+   }
   }
   await fs.writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2));
   const cards=report.sessions.flatMap(s=>s.captures.map(c=>'<figure><a href="'+escapeHTML(c.file)+'"><img src="'+escapeHTML(c.file)+'" alt="'+escapeHTML(s.name+' '+c.label)+'" loading="lazy"></a><figcaption><strong>'+escapeHTML(s.name+' / '+c.label)+'</strong><br>Actual WebGL frame '+c.state.frame+'; '+c.state.triangles.toLocaleString('en-US')+' main-color-pass triangles; '+c.state.drawCalls+' main-color-pass draw calls (shadow passes excluded).<br>'+escapeHTML(c.captureMethod==='canvas-fallback'?'Canvas-only export after page screenshot timeout; UI not included.':c.captureMethod==='cdp-page-screenshot'?'Chromium full-viewport surface capture including UI (retry).':'Page screenshot including UI.')+' Paused after rendering for capture. This is visual evidence for review, not automatic fidelity approval.</figcaption></figure>')).join('');
