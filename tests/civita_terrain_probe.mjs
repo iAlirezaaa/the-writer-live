@@ -500,3 +500,5 @@ assert.ok(!shader.fragmentShader.includes('mix(normal,geometricViewNormal'));
  assert.ok(f.includes('rock=mix(rock,poetMineral,poetContext*.68)'));
  console.log('CIVITA-POET-GARDEN-MINERAL-CONTEXT-OK');
 }
+
+await import('./civita_aerial_court_probe.mjs');
