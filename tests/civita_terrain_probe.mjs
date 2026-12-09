@@ -471,3 +471,32 @@ assert.ok(!shader.fragmentShader.includes('mix(normal,geometricViewNormal'));
  assert.ok(!f.includes('float scrub='));
  console.log('CIVITA-CONSERVATIVE-MINERAL-FLOOR-OK');
 }
+
+ // MAYOR-306: the context is bounded to the existing mapped garden, not new cover.
+{
+ const {POET_GARDEN_WGS84,POET_GARDEN_OFFSET,poetGardenMineralContext}=await import('../web/civita-measured-terrain.js');
+ const source=JSON.parse(readFileSync(new URL('../web/data/civita-gardens.json',import.meta.url),'utf8'));
+ const walks=JSON.parse(readFileSync(new URL('../web/data/civita-walks.json',import.meta.url),'utf8'));
+ assert.deepEqual(POET_GARDEN_WGS84,source.feature.coordinates.slice(0,-1));
+ assert.equal(source.feature.source_id,'692742596');
+ assert.deepEqual(POET_GARDEN_OFFSET,walks.osm_offset);
+ const ring=POET_GARDEN_WGS84.map(([lon,lat])=>{const p=geoToCivita(lat,lon);return [p.x+POET_GARDEN_OFFSET[0],p.z+POET_GARDEN_OFFSET[1]];});
+ const centre=ring.reduce((c,p)=>[c[0]+p[0]/4,c[1]+p[1]/4],[0,0]);
+ assert.equal(poetGardenMineralContext(...centre),1);
+ for(let i=0;i<4;i++){
+  const a=ring[i],b=ring[(i+1)%4],m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+  assert.ok(poetGardenMineralContext(...a)<1e-9);
+  assert.ok(poetGardenMineralContext(...m)<1e-9);
+  assert.equal(poetGardenMineralContext(2*m[0]-centre[0],2*m[1]-centre[1]),0);
+  const near=[m[0]+(centre[0]-m[0])*.05,m[1]+(centre[1]-m[1])*.05];
+  assert.ok(poetGardenMineralContext(...near)>0&&poetGardenMineralContext(...near)<1);
+ }
+ assert.equal(poetGardenMineralContext(0,0),0);
+ assert.equal(poetGardenMineralContext(NaN,0),0);
+ const f=shader.fragmentShader;
+ assert.ok(f.includes('float civitaPoetContext(vec2 p)'));
+ assert.ok(f.includes('civitaPoetContext(vCivitaPos.xz)'));
+ assert.ok(f.includes('diffuseColor.rgb=mix(base,rock,mineralBlend)'));
+ assert.ok(f.includes('rock=mix(rock,poetMineral,poetContext*.68)'));
+ console.log('CIVITA-POET-GARDEN-MINERAL-CONTEXT-OK');
+}
