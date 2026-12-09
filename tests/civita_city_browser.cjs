@@ -126,12 +126,40 @@ async function sourceCensus(){
    page.on('pageerror',e=>session.errors.push(String(e.message)));
    page.on('console',m=>{if(/THREE.WebGLProgram|shader error|WebGL.*INVALID|WebGLRenderer.*Context Lost/i.test(m.text()))session.errors.push(m.text());});
    let injectArchitectureFailure=false;
+   // MAYOR-301: actual checkout WebGL must recover after one transient failure.
+   // Keep other shards as unmodified baseline; desktop east and mobile cover distinct assets.
+   const surveyOutageTarget=!smoke?(name==='mobile'?'web/data/civita-dem-inner.u16':shard==='east'?'web/data/civita-dbt.json':null):null;
+   const surveyOutage={target:surveyOutageTarget,attempts:0,injected:0,recovered:false,requests:[]};
+   session.surveyOutage=surveyOutage;
+   let surveyOutageArmed=Boolean(surveyOutageTarget);
+   // Routing disables Chromium's HTTP cache; wire headers do not prove Request.cache.
+   // Test-only marker at the actual same-origin fetch call boundary.
+   if(surveyOutageTarget)await page.addInitScript(({target})=>{
+    const fetchOriginal=window.fetch;
+    window.fetch=function(input,init){
+     const url=new URL(input instanceof Request?input.url:input,location.href);
+     if(url.origin===location.origin&&url.pathname.endsWith('/'+target)&&['default','reload'].includes(init?.cache)){
+      const headers=new Headers(init.headers??(input instanceof Request?input.headers:undefined));
+      headers.set('x-civita-qa-fetch-cache',init.cache);
+      return fetchOriginal.call(this,input,{...init,headers});
+     }
+     return fetchOriginal.call(this,input,init);
+    };
+   },{target:surveyOutageTarget});
    await page.route('**/*',async route=>{
     const u=new URL(route.request().url());
     if(!['GET','HEAD'].includes(route.request().method())||u.origin!==origin||!u.pathname.startsWith(prefix))return route.abort();
     let rel;try{rel=decodeURIComponent(u.pathname.slice(prefix.length));}catch{return route.abort();}
     if(!rel||rel.endsWith('/'))rel+='index.html';
     const file=path.resolve(root,rel);if(!file.startsWith(root+path.sep))return route.abort();
+    if(surveyOutageArmed&&rel===surveyOutageTarget){
+     surveyOutage.attempts++;
+     const headers=route.request().headers();
+     const fetchCache=headers['x-civita-qa-fetch-cache']||null;
+     const inject=fetchCache==='default'&&surveyOutage.injected===0;
+     surveyOutage.requests.push({fetchCache,injected:inject,cacheControl:headers['cache-control']||'',pragma:headers.pragma||''});
+     if(inject){surveyOutage.injected++;return route.fulfill({status:503,body:'CIVITA_TEST_TRANSIENT_SURVEY_OUTAGE'});}
+    }
     if(injectArchitectureFailure&&rel==='web/data/civita-walks.json')return route.abort();
     let body;
     try{body=await fs.readFile(file);}
@@ -320,6 +348,23 @@ async function sourceCensus(){
     assert.equal(initial.lighting.pointLights,0,'Outdoor town must not retain room point lights');assert.equal(initial.lighting.roomLightsFollowHome,true,'Room lights follow the placed writer home');
     assert.equal(initial.gardenStatus,'ready');assert.equal(initial.gardens.gardenSources,1);assert.ok(initial.gardens.mediumHeightPlants>=8&&initial.gardens.mediumHeightPlants<=16,'Mapped garden includes a bounded interpretive mixed-height canopy');assert.ok(initial.facadeRecesses.volumes>0,'Source-volume facade recesses are installed');
     assert.ok(initial.buildings>0);assert.ok(initial.paving.pavingM2>1000);assert.ok(initial.paving.venuePlaques>0);assert.equal(initial.previewHour,12);
+    if(surveyOutageTarget){
+     assert.equal(surveyOutage.injected,1,'One real intercepted mandatory source failure');
+     assert.ok(surveyOutage.attempts>=2,'The failed asset was subsequently requested');
+     const marked=surveyOutage.requests.filter(r=>r.fetchCache!==null);
+     // Both actual shards show a third ordinary default fetch after the retry.
+     // The transport retry contract is one injected default and exactly one reload,
+     // not the total count of ordinary reads. Log every request for separate audit.
+     assert.deepEqual(marked.slice(0,2).map(r=>[r.fetchCache,r.injected]),[['default',true],['reload',false]],'The injected default call must be followed by its reload retry');
+     assert.equal(marked.filter(r=>r.fetchCache==='reload').length,1,'Exactly one explicit reload retry across the measured startup');
+     assert.ok(marked.slice(2).every(r=>r.fetchCache==='default'&&!r.injected),'Only ordinary non-injected default fetches may follow the recovery');
+     assert.ok(marked.length<=3,'Unexpected extra source fetches require independent investigation');
+     assert.equal(initial.buildingStatus,'ready');assert.equal(initial.writerPlacementReady,true);
+     assert.equal(initial.gardenStatus,'ready');assert.ok(initial.details.trees>0);
+     surveyOutage.recovered=true;surveyOutageArmed=false;
+     session.interactions.push({type:'mandatory-survey-outage-recovery',...surveyOutage,buildings:initial.buildings,trees:initial.details.trees,pavingM2:initial.paving.pavingM2});
+     console.log('CIVITA-WEBGL-SURVEY-OUTAGE-RECOVERED',JSON.stringify(session.interactions.at(-1)));
+    }
     session.graphics=await page.evaluate(()=>{
      const canvas=document.querySelector('canvas'),gl=canvas?.getContext('webgl2')||canvas?.getContext('webgl');
      if(!gl)return null;const ext=gl.getExtension('WEBGL_debug_renderer_info');
