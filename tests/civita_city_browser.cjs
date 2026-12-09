@@ -262,6 +262,11 @@ async function sourceCensus(){
     const start=await state();
     await page.waitForFunction(s=>{const q=window.__civitaQA();return q.tour?.active&&q.tour.progress>s.progress+.002&&Math.hypot(...q.camera.map((v,i)=>v-s.camera[i]))>.2;},{progress:start.tour.progress,camera:start.camera},{timeout:60000});
     const moved=await state();
+    // MAYOR-294: verify the actual active browser view, not just a route counter.
+    const delta=moved.target.map((v,i)=>v-moved.camera[i]),horizontal=Math.hypot(delta[0],delta[2]);
+    assert.ok(Math.abs(horizontal-4)<1e-4,'Tour look target remains 4 m ahead in plan');
+    assert.ok(Math.abs(delta[1])<=1.8001,'Tour pitch remains bounded on terrain grade');
+
     if(withImage)await capture('tour-'+id);
     await page.locator('#stop-city-tour').click();
     await page.waitForFunction(()=>!window.__civitaQA().tour.active);

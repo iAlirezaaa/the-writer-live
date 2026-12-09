@@ -395,3 +395,6 @@ await import('./civita_gardens_probe.mjs');
  assert.equal(classify(0,0,2),1);
  console.log('CIVITA-FACE-MATERIAL-CONTRACT-OK');
 }
+
+// MAYOR-294: street-tour grade and endpoint fixtures run inside the existing city data gate.
+await import('./civita_street_tour_probe.mjs');
