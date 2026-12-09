@@ -865,3 +865,22 @@ await import('./civita_tree_clearance_probe.mjs');
  assert.equal(northApronVertices(r.cells).length,r.cells.length*72);
  console.log('CIVITA-NORTH-APRON-REFINEMENT-OK',JSON.stringify({fixtureCoarse:r.coarseCells,fixtureFine:r.fineCells,fixtureM2:r.areaM2}));
 }
+
+// MAYOR-292: legacy narrow proxies become shorter without changing roots or seeded draws.
+{
+ const {neutralNarrowTreeHeight}=await import('../web/civita-details.js');
+ assert.equal(neutralNarrowTreeHeight(8),4.8);
+ assert.equal(neutralNarrowTreeHeight(13),7.8);
+ for(let h=8;h<=13;h+=.25)assert.ok(neutralNarrowTreeHeight(h)<h);
+ console.log('CIVITA-NEUTRAL-NARROW-HEIGHT-OK');
+}
+
+{
+ const {treeCanopyProfile,neutralNarrowTreeHeight}=await import('../web/civita-details.js');
+ for(const oldH of [8,10,13])for(const r of [.62,.92]){
+  const h=neutralNarrowTreeHeight(oldH), p=treeCanopyProfile({measured:true,village:true,cypress:true,h,r});
+  assert.ok(p.mainY+p.mainHeight<oldH*1.12);
+  assert.ok(p.sideOffset+p.sideRadius<=r);
+  assert.ok(p.sideHeight>0 && p.sideY+p.sideHeight>=p.mainY-p.mainHeight);
+ }
+}
