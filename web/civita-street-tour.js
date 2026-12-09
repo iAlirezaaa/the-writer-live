@@ -13,9 +13,24 @@ export function createStreetTour(network,id,heightAt){
  const ground=q=>q.y??heightAt(q.x,q.z);
  for(let i=0,n=Math.ceil(route.total/.5);i<=n;i++){const q=sampleRoute(route,route.total*i/n);if(!Number.isFinite(ground(q))||!Number.isFinite(q.clear)||q.clear<.24)return null;}
  return {spec,total:route.total,pose(d){
+  if(!Number.isFinite(d))return null;
   const at=Math.max(0,Math.min(route.total,d)),q=sampleRoute(route,at),before=sampleRoute(route,Math.max(0,at-1.1)),after=sampleRoute(route,Math.min(route.total,at+1.9));
-  const dx=after.x-before.x,dz=after.z-before.z,len=Math.hypot(dx,dz),ux=len>1e-6?dx/len:q.dx,uz=len>1e-6?dz/len:q.dz;
+  const ahead=sampleRoute(route,Math.min(route.total,at+4));
+  // Look into the upcoming passage rather than extrapolating a tangent
+  // around the previous bend. Retain endpoint heading.
+  const forwardX=ahead.x-q.x,forwardZ=ahead.z-q.z,forwardLen=Math.hypot(forwardX,forwardZ);
+  const dx=after.x-before.x,dz=after.z-before.z,len=Math.hypot(dx,dz);
+  const ux=forwardLen>.05?forwardX/forwardLen:len>1e-6?dx/len:q.dx,uz=forwardLen>.05?forwardZ/forwardLen:len>1e-6?dz/len:q.dz;
   const y=ground(q);if(!Number.isFinite(y))return null;
-  return {x:q.x,z:q.z,y:y+1.65,lookX:q.x+ux*4,lookY:y+1.65,lookZ:q.z+uz*4,progress:at/route.total};
+  // Aim along the existing terrain grade, not horizontally into the uphill paving.
+  // The eye stays 1.65m above the route surface, with no invented path or terrain.
+  // Sample a bounded, overlapping path window: near the end retain the
+  // incoming grade rather than snapping the look target to horizontal.
+  // Route distance and eye position are unchanged, including explicit bridge Y.
+  const lo=Math.max(0,at-1),hi=Math.min(route.total,at+4);
+  const y0=ground(sampleRoute(route,lo)),y1=ground(sampleRoute(route,hi));
+  if(!Number.isFinite(y0)||!Number.isFinite(y1))return null;
+  const grade=Math.max(-.45,Math.min(.45,(y1-y0)/(hi-lo)));
+  return {x:q.x,z:q.z,y:y+1.65,groundY:y,aimGrade:grade,lookX:q.x+ux*4,lookY:y+1.65+grade*4,lookZ:q.z+uz*4,progress:at/route.total};
  }};
 }

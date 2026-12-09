@@ -262,7 +262,31 @@ async function sourceCensus(){
     const start=await state();
     await page.waitForFunction(s=>{const q=window.__civitaQA();return q.tour?.active&&q.tour.progress>s.progress+.002&&Math.hypot(...q.camera.map((v,i)=>v-s.camera[i]))>.2;},{progress:start.tour.progress,camera:start.camera},{timeout:60000});
     const moved=await state();
-    if(withImage)await capture('tour-'+id);
+    // MAYOR-294: verify the actual active browser view, not just a route counter.
+    const delta=moved.target.map((v,i)=>v-moved.camera[i]),horizontal=Math.hypot(delta[0],delta[2]);
+    assert.ok(Math.abs(horizontal-4)<1e-4,'Tour look target remains 4 m ahead in plan');
+    assert.ok(Math.abs(delta[1])<=1.8001,'Tour pitch remains bounded on terrain grade');
+
+    const assertExactTourPose=q=>{
+     const p=q.tour?.pose,offset=q.tour?.streetY;
+     assert.ok(p&&Number.isFinite(offset),'Active tour supplies its scene-space pose');
+     const eye=[p.x,p.y+offset,p.z],target=[p.lookX,p.lookY+offset,p.lookZ];
+     assert.ok(distance(q.camera,eye)<.01,'Actual eye retains route position and elevation');
+     assert.ok(distance(q.target,target)<.01,'Actual target retains route heading and grade');
+    };
+    assertExactTourPose(moved);
+    if(withImage){
+     // Reproducible physical position, not an arbitrary animation frame.
+     for(const d of [1,12,30]){
+     assert.equal(await page.evaluate(d=>window.__civitaQAControl.seekTourDistance(d),d),true);
+     const q=await capture('tour-'+id+'-'+d+'m');
+     assert.ok(Math.abs(q.tour.distance-d)<1e-7,'Fixed street-tour distance');
+     assertExactTourPose(q);
+     const p=q.tour.pose;
+     assert.ok(Math.abs(q.target[1]-q.camera[1]-4*p.aimGrade)<.01,'Rendered camera follows bounded grade aim');
+     assert.ok(Math.abs(p.aimGrade)<=.45,'Avoid ceiling-directed pitch');
+     }
+    }
     await page.locator('#stop-city-tour').click();
     await page.waitForFunction(()=>!window.__civitaQA().tour.active);
     assert.equal(await page.locator('#stop-city-tour').isVisible(),false,'Stop control hides after tour');
