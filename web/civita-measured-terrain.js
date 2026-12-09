@@ -138,6 +138,12 @@ export function cliffSectorStudy(x,z){
   const s=(a,z,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(z-a)));return t*t*(3-2*t);};
   return s(...WOOD_CONTRAST,(g-r)/Math.max(.0001,g+r))*s(...WOOD_BLUE,(g-b)/Math.max(.0001,g+b));
  }
+// MAYOR-304: keep a mineral floor on unsupported faces; this is colour only.
+export function terrainMineralBlend(steep,smoothUp,faceUp){
+ const ss=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
+ if(![steep,smoothUp,faceUp].every(Number.isFinite))return 1;
+ return Math.max(Math.max(0,Math.min(1,steep)),ss(.10,.32,1-Math.abs(smoothUp)),1-ss(.26,.52,Math.abs(faceUp)));
+}
 export function terrainMaterial(THREE,streetY){
  const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0});
  material.onBeforeCompile=shader=>{
@@ -184,9 +190,11 @@ float civitaRockPlanes(vec3 p,vec3 n){
  float smoothUp=abs(normalize(vCivitaNormal).y);
  float faceDetail=1.0-smoothstep(.35,1.4,length(fwidth(vCivitaPos)));
  float steep=smoothstep(.1,.32,1.0-mix(smoothUp,faceUp,faceDetail*.85));
+ // Keep existing slope gates and add a conservative mineral floor independent of camera distance.
+ float mineralBlend=max(steep,max(smoothstep(.10,.32,1.0-smoothUp),1.0-smoothstep(.26,.52,faceUp)));
  vec3 rock=vec3(0.);
  // MAYOR-192: the expensive rock branch has exactly zero contribution on flat terrain.
- if(steep>0.0){
+ if(steep>0.0||mineralBlend>0.0){
  float region=civitaNoise(cliffXZ*.035);
  float vertical=civitaNoise(cliffXZ*.22+vec2(h*.018,-h*.011));
  float broad=civitaNoise(cliffXZ*.065+vec2(h*.027,h*.013));
@@ -254,7 +262,7 @@ float civitaRockPlanes(vec3 p,vec3 n){
  #endif
  float clumps=civitaNoise(vCivitaPos.xz*.09)*.6+civitaNoise(vCivitaPos.xz*.4)*.4;
  base=mix(base,base*vec3(1.75,1.7,1.25)*(.68+clumps*.72),leafy);
- diffuseColor.rgb=mix(base,rock,steep);
+ diffuseColor.rgb=mix(base,rock,mineralBlend);
  // Continuous canopy-like material between sparse interpretive tree meshes.
  // Only the colour layer changes; surveyed DEM and every tree position remain intact.
  // Plan-view colour cannot locate vegetation on a near-vertical face.
@@ -277,13 +285,13 @@ float civitaRockPlanes(vec3 p,vec3 n){
   float canopyTone=clamp(.26+.52*canopyBroad+.30*(canopyCrown-.5)*canopyMedium+.16*(canopyLeaf-.5)*canopyFine,0.0,1.0);
   vec3 forestCover=mix(vec3(.027,.049,.015),vec3(.155,.252,.076),canopyTone);
   forestCover*=1.0-.30*canopyGap*canopyMedium;
-  diffuseColor.rgb=mix(diffuseColor.rgb,forestCover,woodland*woodlandFaceSupport*(.58+.28*clumps));
+  diffuseColor.rgb=mix(diffuseColor.rgb,forestCover,woodland*woodlandFaceSupport*(.58+.28*clumps)*(1.0-mineralBlend));
  }
  // The drape marks lanes and squares in neutral grey; in the village they are grey basalt cobbles.
  float grey=step(abs(base.r-base.b),.1)*step(.1,base.r)*step(base.r,.42)*(1.0-leafy);
  float paved=0.0;
  #ifdef USE_MAP
- paved=(1.0-steep)*step(-9.0,h)*grey;
+ paved=(1.0-steep)*step(-9.0,h)*grey*(1.0-mineralBlend)*smoothstep(.26,.70,faceUp);
  #endif
  // MAYOR-142: the bright neutral cartographic fill in the village is not
  // evidence of a white stone finish. Treat it as interpretive mineral ground,
@@ -292,7 +300,7 @@ float civitaRockPlanes(vec3 p,vec3 n){
  vec2 q=vCivitaPos.xz;
  float village=smoothstep(-126.0,-115.0,q.x)*(1.0-smoothstep(175.0,185.0,q.x))*smoothstep(-112.0,-105.0,q.y)*(1.0-smoothstep(70.0,85.0,q.y));
  float neutral=1.0-smoothstep(.025,.12,max(max(base.r,base.g),base.b)-min(min(base.r,base.g),base.b));
- float mineral=village*neutral*smoothstep(.40,.70,base.r)*(1.0-steep)*step(-12.0,h);
+ float mineral=village*neutral*smoothstep(.40,.70,base.r)*(1.0-steep)*step(-12.0,h)*(1.0-mineralBlend);
  // MAYOR-237: the source builder paints a broad union of 9m building buffers,
  // AFTER the measured road/pedestrian polygons. Its neutral raster cannot prove paving.
  // The separate source-aligned public-realm mesh still supplies actual lane/square finishes.
