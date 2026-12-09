@@ -11,22 +11,39 @@ import {attachOuterWoodland} from './civita-outer-woodland.mjs?v=mayor286-north-
 export const CIVITA_DBT_ATTRIBUTION='Regione Lazio, DBGT 2014 (CC BY 4.0)';
 const dataUrl=name=>new URL('./data/'+name,import.meta.url);
 
+// MAYOR-303: reject inconsistent grid metadata before allocating geometry.
+export function validateDemGrid(g){
+ if(!g||!Number.isSafeInteger(g.cols)||!Number.isSafeInteger(g.rows)||g.cols<2||g.rows<2||
+    !Number.isFinite(g.step)||g.step<=0||!Array.isArray(g.extent)||g.extent.length!==4||
+    !g.extent.every(Number.isFinite)||!Number.isSafeInteger(g.cols*g.rows)||g.cols*g.rows>4000000)
+  throw new TypeError('Invalid DEM grid dimensions');
+ const [x0,z0,x1,z1]=g.extent;
+ const consistent=(span,n)=>span>0&&Math.abs(span-(n-1)*g.step)<=Math.max(1e-6,span*1e-9);
+ if(!consistent(x1-x0,g.cols)||!consistent(z1-z0,g.rows))throw new TypeError('Invalid DEM extent / step');
+ return g;
+}
+
 export function validateCivitaDbt(data){
  if(data?.source?.license!=='CC-BY-4.0'||!String(data.source.provider||'').includes('Regione Lazio'))
   throw new TypeError('Civita survey provenance missing');
  for(const key of ['inner','outer']){
   const g=data.dem?.[key];
-  if(!g||!(g.cols>1)||!(g.rows>1)||!(g.step>0)||g.extent?.length!==4)throw new TypeError('Invalid DEM description: '+key);
+  validateDemGrid(g);
  }
  if(!Array.isArray(data.volumes)||!data.volumes.length)throw new TypeError('Survey has no building volumes');
  return data;
 }
 
 export function decodeDem(buffer,grid,encoding){
+ validateDemGrid(grid);
+ if(!Number.isFinite(encoding?.scale)||encoding.scale<=0||!Number.isFinite(encoding?.offset))throw new TypeError('Invalid DEM encoding');
  const raw=new Uint16Array(buffer);
  if(raw.length!==grid.cols*grid.rows)throw new RangeError('DEM size does not match its description');
  const heights=new Float32Array(raw.length);
- for(let i=0;i<raw.length;i++)heights[i]=raw[i]/encoding.scale+encoding.offset;
+ for(let i=0;i<raw.length;i++){
+  heights[i]=raw[i]/encoding.scale+encoding.offset;
+  if(!Number.isFinite(heights[i]))throw new RangeError('Non-finite DEM height');
+ }
  return {...grid,heights};
 }
 
@@ -211,7 +228,8 @@ float civitaRockPlanes(vec3 p,vec3 n){
  rock*= (.96+.10*fracture)*(1.0-.10*fractureEdge);
  // MAYOR-204: bounded, interpretive mineral variation by actual triangle aspect.
  // Keep flat ground and the outlying DEM unaffected; no change to vertex positions.
- float mineralAspect=abs(dot(faceNormal,vec3(.7071,0.0,.7071)));
+ // MAYOR-303: use the continuous vertex normal for lighting/tint, not one constant per triangle.
+ float mineralAspect=abs(dot(normalize(vCivitaNormal),vec3(.7071,0.0,.7071)));
  rock*=mix(1.0,mix(.78,1.08,mineralAspect),sectorWeight*capMix*steep);
  // Rock remains mineral unless the existing mapped land-cover drape indicates woodland.
  // Do not invent random scrub bands on bare cliff faces.
@@ -327,10 +345,8 @@ float civitaRockPlanes(vec3 p,vec3 n){
  vec3 coarseGradient=civitaNoiseGradient(cliffP*.48).xyz;
  vec3 fineGradient=civitaNoiseGradient(cliffP*1.35).xyz;
  vec3 slope=mat3(viewMatrix)*(coarseGradient*.21+fineGradient*.09*normalFineFade);
- vec2 q=vCivitaPos.xz;
- float localCliff=smoothstep(-150.0,-105.0,q.x)*(1.0-smoothstep(110.0,155.0,q.x))*smoothstep(-115.0,-75.0,q.y)*(1.0-smoothstep(70.0,115.0,q.y));
- vec3 geometricViewNormal=mat3(viewMatrix)*faceNormalN;
- if(length(faceCrossN)>.00001)normal=normalize(mix(normal,geometricViewNormal,st*localCliff*.34));
+ // MAYOR-303: retain actual-face slope gates but do not force flat-face lighting.
+ // The continuous terrain normal plus filtered mineral relief avoids abrupt triangle highlights.
  normal=normalize(normal+(slope-normal*dot(normal,slope))*st*.70);
  }
 }`);
