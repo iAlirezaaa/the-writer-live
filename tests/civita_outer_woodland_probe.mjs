@@ -99,3 +99,20 @@ console.log('CIVITA-OUTER-CORRIDORS-OK',Object.fromEntries(Object.entries(corrid
  assert.notDeepEqual(c,outerProxyColour(80,110,60));
  console.log('CIVITA-APRON-DRAPE-OK');
 }
+
+// MAYOR-328: same material identity and allocation-free pixel indexing preserve source admission.
+{
+ const {requireApronTerrainMaterial,outerDrapePixelIndex}=await import('../web/civita-outer-woodland.mjs');
+ const texture={},shader=()=>{},material={map:texture,onBeforeCompile:shader};
+ assert.equal(requireApronTerrainMaterial(material,texture),material);
+ assert.throws(()=>requireApronTerrainMaterial({...material,map:{}},texture));
+ assert.throws(()=>requireApronTerrainMaterial({map:texture},texture));
+ const e=[-100,-40,100,60];
+ assert.equal(outerDrapePixelIndex(-100,-40,e,4,2),0);
+ assert.equal(outerDrapePixelIndex(100,60,e,4,2),28);
+ assert.equal(outerDrapePixelIndex(0,10,e,4,2),24);
+ assert.equal(outerDrapePixelIndex(101,10,e,4,2),-1);
+ assert.equal(outerDrapePixelIndex(NaN,10,e,4,2),-1);
+ assert.equal(outerDrapePixelIndex(0,10,e,0,2),-1);
+ console.log('CIVITA-APRON-TERRAIN-MATERIAL-OK');
+}
