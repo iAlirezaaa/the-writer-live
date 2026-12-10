@@ -36,6 +36,7 @@ const VIEW_CONTEXT=Object.freeze({
   vescovile:{panel:"p-town",title:"محدودهٔ کاخ اسقفی"},
   gate:{panel:"p-town",title:"دروازهٔ شهر"},
   bridge:{panel:"p-town",title:"پل"},
+  southwest:{panel:"p-town",title:"جنوب‌غرب — پوشش گیاهی"},
   cliffs:{panel:"p-town",title:"صخره‌ها و دره"},
   east:{panel:"p-town",title:"شرق شهر و باغ شاعر"},
   publisher:{panel:"p-publish",title:"دفتر ناشر"},
@@ -51,7 +52,7 @@ const VIEW_CONTEXT=Object.freeze({
   library:{panel:"p-books",title:"کتابخانه"}
 });
 const SCENE_GROUPS=[
-  {name:"شهر",ids:["town","civita","piazza","palazzo","north","vescovile","gate","bridge","cliffs","east"]},
+  {name:"شهر",ids:["town","civita","piazza","palazzo","north","vescovile","gate","bridge","southwest","cliffs","east"]},
   {name:"خانهٔ نویسنده",ids:["home","building","groundfloor","cellar","overview","desk","library","window","follow"]},
   {name:"جاهای دیگر",ids:["publisher","bookstore"]}
 ];
