@@ -116,3 +116,17 @@ console.log('CIVITA-OUTER-CORRIDORS-OK',Object.fromEntries(Object.entries(corrid
  assert.equal(outerDrapePixelIndex(0,10,e,0,2),-1);
  console.log('CIVITA-APRON-TERRAIN-MATERIAL-OK');
 }
+
+// MAYOR-329: on the source's b-c diagonal a saddle must not intersect the relief.
+{
+ const {refinedApronSurface,chooseOuterPatchMesh}=await import('../web/civita-outer-woodland.mjs');
+ const h=(x,z)=>Math.max(0,(x+z-10)*.3);
+ const cell={x:0,z:0,step:10,points:[[0,0],[0,5],[0,10],[5,10],[10,10],[10,5],[10,0],[5,0],[5,5]].map(([x,z])=>[x,h(x,z),z])};
+ const r=refinedApronSurface([cell],h,()=>1);assert.equal(r.refinedCells,1);assert.equal(r.triangles,32);
+ for(let i=0;i<r.positions.length;i+=9){const a=r.positions.slice(i,i+3),b=r.positions.slice(i+3,i+6),c=r.positions.slice(i+6,i+9);const sides=[a,b,c].map(p=>p[0]+p[2]-10);assert.ok(Math.min(...sides)>=-1e-8||Math.max(...sides)<=1e-8,'triangle crosses DEM fold');for(const u of [0,.25,.5,.75,1])for(const v of [0,.25,.5,.75,1])if(u+v<=1){const p=a.map((n,k)=>n*(1-u-v)+b[k]*u+c[k]*v);assert.ok(p[1]-h(p[0],p[2])>=.035-1e-8);}}
+ const l={x:0,z:0,ground:10,y:10.62,yaw:0,sx:3,sy:1.5,sz:3},patch={lobes:[l,l,l]},coarse=[0,-1,0,1,0,0,0,1,0],detail=[...coarse,0,0,1,0,1,0,1,0,0];
+ assert.equal(chooseOuterPatchMesh(patch,coarse,detail,flat,()=>1).refined,true);
+ const fallback=chooseOuterPatchMesh(patch,coarse,detail,flat,(x,z)=>z>2?.8:1);assert.equal(fallback.refined,false);assert.equal(fallback.verticesPerLobe,coarse.length);
+ assert.equal(chooseOuterPatchMesh(patch,coarse,detail,flat,()=>.8),null);
+ console.log('CIVITA-APRON-DIAGONAL-CROWN-FALLBACK-OK');
+}

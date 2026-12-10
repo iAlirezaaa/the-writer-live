@@ -352,7 +352,8 @@ async function sourceCensus(){
     assert.equal(outer.lobes,outer.patches*3);
     assert.ok(outer.diagnostics&&outer.diagnostics.planned===outer.diagnostics.accepted+outer.diagnostics.rejected);
     assert.equal(outer.diagnostics.accepted,outer.patches);
-    assert.equal(outer.triangles,outer.patches*60);
+    assert.equal(outer.diagnostics.refinedPatches+outer.diagnostics.coarsePatches,outer.patches);
+    assert.equal(outer.triangles,outer.diagnostics.refinedPatches*240+outer.diagnostics.coarsePatches*60);
     assert.ok(outer.diagnostics.registeredRouteSegments>0,'Outer cover must use registered routes');
     assert.equal(outer.diagnostics.smoothLobes,outer.lobes);
     assert.equal(outer.diagnostics.apronRouteIndexBuilds,2,'Eight outer regions share two clearance indices');
