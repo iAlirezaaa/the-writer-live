@@ -25,13 +25,72 @@ export function courtRegistration(t=ties){
 }
 export function aerialCourtRegions(t=ties){const fit=courtRegistration(t);if(!fit)return [];
  return outlines.map(([id,pixels])=>({id,ring:pixels.map(([u,v])=>{const px=src.window[0]+(u-fit.shift[0]+.5)*src.step,py=src.window[3]-(v-fit.shift[1]+.5)*src.step;const lon=px/6378137*180/Math.PI,lat=Math.atan(Math.sinh(py/6378137))*180/Math.PI;const q=geoToCivita(lat,lon);return [q.x,q.z];}),marginM:fit.marginM}));}
-export function planAerialCourts(data,walks,heightAt,regions=aerialCourtRegions()){
- const cells=[],byRegion={},rejectedByRegion={},rejected={boundary:0,building:0,routeWall:0,root:0,square:0,height:0};
- if(!data?.volumes?.length||!walks?.routes?.length||!walks?.hubs?.length||typeof heightAt!=='function'||!regions.length)return {cells,byRegion,rejected,rejectedByRegion,areaM2:0,reason:'missing-source'};
+// MAYOR-333: only for registered east green patches on the actual rendered terrain.
+// Interpretive low cover; 0.9 gradient, 2.5cm contact tolerance and 18m below-base bound are engineering screens, not measured plant dimensions.
+export function eastSlopeSupport(points,heightAt,base){
+ // Geometry-only conservative screen: 8 facets, grade and independently sampled contact.
+ if(!Array.isArray(points)||points.length!==9||!Number.isFinite(base)||typeof heightAt!=='function'||points.some(q=>!Array.isArray(q)||q.length!==3||!q.every(Number.isFinite)||q[1]<base-18||q[1]>base+2))return false;
+ const weights=[[1/3,1/3,1/3],[.5,.5,0],[.5,0,.5],[0,.5,.5],[.6,.2,.2],[.2,.6,.2],[.2,.2,.6]];
+ for(let i=0;i<8;i++){
+  const a=points[8],b=points[i],c=points[(i+1)%8],ux=b[0]-a[0],uz=b[2]-a[2],vx=c[0]-a[0],vz=c[2]-a[2],dy=b[1]-a[1],ey=c[1]-a[1],det=ux*vz-uz*vx;
+  if(Math.abs(det)<1e-9)return false;
+  const gx=(dy*vz-ey*uz)/det,gz=(ux*ey-vx*dy)/det;
+  if(Math.hypot(gx,gz)>.9)return false;
+  for(const [wa,wb,wc] of weights){
+   const x=wa*a[0]+wb*b[0]+wc*c[0],z=wa*a[2]+wb*b[2]+wc*c[2],y=wa*a[1]+wb*b[1]+wc*c[1],h=heightAt(x,z);
+   if(!Number.isFinite(h)||Math.abs(h-y)>.025)return false;
+  }
+ }
+ return true;
+}
+
+// MAYOR-334: conservative horizontal occupancy of existing rendered vegetation.
+// Restrict the index to the registered east study. Bounds include a 10cm engineering pad.
+export function eastCoverOccupancy(THREE,layer){
+ if(!THREE?.Matrix4||!layer?.traverse)return null;
+ const occupied=new Set(),key=(x,z)=>x+','+z;
+ let invalid=false,meshes=0;
+ const add=b=>{
+  if(!b.every(Number.isFinite)){invalid=true;return;}
+  for(let x=Math.max(75,Math.floor(b[0]-.1));x<=Math.min(111,Math.floor(b[2]+.1));x++)
+   for(let z=Math.max(-32,Math.floor(b[1]-.1));z<=Math.min(14,Math.floor(b[3]+.1));z++)occupied.add(key(x,z));
+ };
+ const near=b=>b[0]<=112.1&&b[2]>=74.9&&b[1]<=15.1&&b[3]>=-32.1;
+ layer.updateWorldMatrix(true,true);
+ const inv=new THREE.Matrix4().copy(layer.matrixWorld).invert(),v=new THREE.Vector3(),instance=new THREE.Matrix4();
+ const empty=()=>[Infinity,Infinity,-Infinity,-Infinity];
+ const extend=b=>{b[0]=Math.min(b[0],v.x);b[1]=Math.min(b[1],v.z);b[2]=Math.max(b[2],v.x);b[3]=Math.max(b[3],v.z);};
+ const bounds=(box,matrix)=>{
+  const b=empty();
+  for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z]){
+   v.set(x,y,z).applyMatrix4(matrix);extend(b);
+  }return b;
+ };
+ layer.traverse(obj=>{
+  if(invalid||!obj.isMesh||!/(woodland|groundcover|lower-slope)/i.test(obj.name||''))return;
+  const g=obj.geometry,p=g?.getAttribute('position');if(!p||p.itemSize!==3){invalid=true;return;}
+  g.computeBoundingBox();if(!g.boundingBox||g.boundingBox.isEmpty()){invalid=true;return;}
+  const m=new THREE.Matrix4().multiplyMatrices(inv,obj.matrixWorld);meshes++;
+  if(obj.isInstancedMesh){for(let i=0;i<obj.count;i++){obj.getMatrixAt(i,instance);const b=bounds(g.boundingBox,new THREE.Matrix4().multiplyMatrices(m,instance));if(!b.every(Number.isFinite)){invalid=true;break;}if(near(b))add(b);}return;}
+  const whole=bounds(g.boundingBox,m);if(!whole.every(Number.isFinite)){invalid=true;return;}if(!near(whole))return;
+  const ix=g.getIndex(),n=ix?.count??p.count;if(n%3){invalid=true;return;}
+  for(let i=0;i<n;i+=3){
+   const b=empty();
+   for(let j=0;j<3;j++){const k=ix?ix.getX(i+j):i+j;if(!Number.isInteger(k)||k<0||k>=p.count){invalid=true;return;}v.fromBufferAttribute(p,k).applyMatrix4(m);extend(b);}
+   if(!b.every(Number.isFinite)){invalid=true;return;}if(near(b))add(b);
+  }
+ });
+ if(invalid)return null;
+ return {occupied:(x,z)=>Number.isInteger(x)&&Number.isInteger(z)&&x>=75&&x<112&&z>=-32&&z<15?occupied.has(key(x,z)):true,meshes,blockedCells:occupied.size};
+}
+
+export function planAerialCourts(data,walks,heightAt,regions=aerialCourtRegions(),options={}){
+ const cells=[],byRegion={},rejectedByRegion={},slopeSupport={accepted:0,rejected:0,byRegion:{},groundRelative:0,occupiedRejected:0,occupancyAvailable:typeof options.eastOccupied==='function'},rejected={boundary:0,building:0,routeWall:0,root:0,square:0,height:0};
+ if(!data?.volumes?.length||!walks?.routes?.length||!walks?.hubs?.length||typeof heightAt!=='function'||!regions.length)return {cells,byRegion,rejected,rejectedByRegion,slopeSupport,areaM2:0,reason:'missing-source'};
  const buildings=data.volumes.filter(v=>v.ring?.length>=3&&v.ring.every(valid)&&Number.isFinite(v.base_y));
  const segments=[],add=(a,b,pad)=>{if(valid(a)&&valid(b))segments.push({a,b,pad:pad+Math.SQRT1_2});};
  for(const r of walks.routes){const p=r.points||[];for(let i=1;i<p.length;i++)add(p[i-1],p[i],Math.max(1.3,Math.min(8,Math.max(Number(p[i-1][2])||0,Number(p[i][2])||0))));}
- if(!segments.length||!buildings.length)return {cells,byRegion,rejected,rejectedByRegion,areaM2:0,reason:'missing-source'};
+ if(!segments.length||!buildings.length)return {cells,byRegion,rejected,rejectedByRegion,slopeSupport,areaM2:0,reason:'missing-source'};
  const offset=walks.osm_offset?.length===2&&walks.osm_offset.every(Number.isFinite)?walks.osm_offset:[0,0];
  for(const p of data.paths||[]){const a=(p.points||[]).map(q=>valid(q)?[q[0]+offset[0],q[1]+offset[1]]:null);for(let i=1;i<a.length;i++)add(a[i-1],a[i],1.5);}
  for(const line of [...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[]),...(data.bridge_edges||[])])for(let i=1;i<line.length;i++)add(line[i-1],line[i],.9);
@@ -56,11 +115,21 @@ export function planAerialCourts(data,walks,heightAt,regions=aerialCourtRegions(
    if(roots.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<4+Math.SQRT1_2)){reject('root');continue;}
    if(squares.some(h=>Math.hypot(p[0]-h.x,p[1]-h.z)<Math.max(3,Number(h.clearance)||0)+1+Math.SQRT1_2)){reject('square');continue;}
    const points=[...ring8,[.5,.5]].map(([u,v])=>[x+u,heightAt(x+u,z+v),z+v]),ys=points.map(q=>q[1]);
-   if(ys.some(y=>!Number.isFinite(y)||y<base-5||y>base+2)||Math.max(...ys)-Math.min(...ys)>.55){reject('height');continue;}
-   used.add(key);cells.push({id,x,z,points});byRegion[id]=(byRegion[id]||0)+1;
+   const flatOK=!ys.some(y=>!Number.isFinite(y)||y<base-5||y>base+2)&&Math.max(...ys)-Math.min(...ys)<=.55;
+   let slope=false;
+   // The closest plateau building base is not the datum of the registered lower east slope.
+   const groundMode=east&&options.exactSurface===true&&typeof options.eastOccupied==='function';
+   if(groundMode&&options.eastOccupied(x,z)!==false){slopeSupport.occupiedRejected++;reject('height');continue;}
+   if(!flatOK){
+    if(!east||options.exactSurface!==true){reject('height');continue;}
+    const diag=slopeSupport.byRegion[id]??={accepted:0,rejected:0};
+    if(!eastSlopeSupport(points,heightAt,groundMode?points[8][1]:base)){slopeSupport.rejected++;diag.rejected++;reject('height');continue;}
+    slope=true;slopeSupport.accepted++;diag.accepted++;if(groundMode)slopeSupport.groundRelative++;
+   }
+   used.add(key);cells.push({id,x,z,points,...(slope?{surfaceMode:'east-slope'}:{})});byRegion[id]=(byRegion[id]||0)+1;
   }
  }
- return {cells,byRegion,rejected,rejectedByRegion,areaM2:cells.length,reason:cells.length?'candidate':'empty'};
+ return {cells,byRegion,rejected,rejectedByRegion,slopeSupport,areaM2:cells.length,reason:cells.length?'candidate':'empty'};
 }
 export function aerialCourtVertices(cells){const out=[];for(const c of cells){const p=c.points.map(v=>[v[0],v[1]+.045,v[2]]);for(let i=0;i<8;i++)out.push(...p[8],...p[i],...p[(i+1)%8]);}return out;}
 
@@ -158,6 +227,6 @@ export function aerialCourtColors(cells,vertices){
  return ids.flatMap(k=>colours.get(k));
 }
 
-export function attachAerialCourts(THREE,layer,data,walks,heightAt){const plan=planAerialCourts(data,walks,heightAt);const {vertices, ...relief}=aerialCourtReliefVertices(plan.cells);plan.relief=relief;layer.userData.aerialCourtStudy={...src,areaM2:plan.areaM2,byRegion:plan.byRegion,rejected:plan.rejected,rejectedByRegion:plan.rejectedByRegion,relief,reason:plan.reason,interpretive:true};if(!plan.cells.length)return plan;
+export function attachAerialCourts(THREE,layer,data,walks,heightAt,options={}){const plan=planAerialCourts(data,walks,heightAt,aerialCourtRegions(),options);const {vertices, ...relief}=aerialCourtReliefVertices(plan.cells);plan.relief=relief;layer.userData.aerialCourtStudy={...src,areaM2:plan.areaM2,byRegion:plan.byRegion,rejected:plan.rejected,rejectedByRegion:plan.rejectedByRegion,slopeSupport:plan.slopeSupport,relief,reason:plan.reason,interpretive:true};if(!plan.cells.length)return plan;
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(vertices),3));g.setAttribute('color',new THREE.Float32BufferAttribute(aerialCourtColors(plan.cells,vertices),3));g.computeBoundingSphere();const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1}));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);return plan;}
 export {src as COURT_AERIAL_SOURCE,ties as COURT_TIES};

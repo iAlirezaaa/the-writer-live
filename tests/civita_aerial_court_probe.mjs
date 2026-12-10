@@ -64,3 +64,54 @@ const ep=planAerialCourts(ed,ew,()=>0,[eastFixture]);assert.ok(ep.areaM2>0);asse
 assert.equal(planAerialCourts(ed,ew,(x,z)=>x,[eastFixture]).areaM2,0);assert.ok(ep.cells.every(c=>Math.abs(c.z+.5+17)>2));
 assert.ok(COURT_COLOUR_EVIDENCE['E-01'].n===679&&COURT_COLOUR_EVIDENCE['E-02'].n===695);
 console.log('AERIAL-COURT-MAYOR332-EAST-BOUND-OK',JSON.stringify({fixtureAreaM2:ep.areaM2,holdoutOffsetPx:fit.holdoutOffsetPx}));
+
+// MAYOR-333: the flat court gate stays unchanged; opt-in support admits only east cells on a sampled planar slope.
+import {eastSlopeSupport} from '../web/civita-aerial-court.mjs';
+const sloped=(x,z)=>-9+.65*(x-96)+.1*(z+25);
+const slopeCandidate=planAerialCourts(ed,ew,sloped,[eastFixture],{exactSurface:true});
+assert.ok(slopeCandidate.slopeSupport.accepted>0);
+assert.equal(slopeCandidate.slopeSupport.accepted,slopeCandidate.cells.filter(c=>c.surfaceMode==='east-slope').length);
+assert.ok(slopeCandidate.cells.every(c=>Math.abs(c.z+.5+17)>2));
+assert.equal(planAerialCourts(ed,ew,sloped,[eastFixture]).slopeSupport.accepted,0);
+assert.equal(planAerialCourts(ed,ew,sloped,[{...eastFixture,id:'N-04'}],{exactSurface:true}).slopeSupport.accepted,0);
+const supportPoints=[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0],[.5,.5]].map(([x,z])=>[x,-9+.65*x+.1*z,z]);
+assert.ok(eastSlopeSupport(supportPoints,(x,z)=>-9+.65*x+.1*z,0));
+assert.equal(eastSlopeSupport(supportPoints,(x,z)=>-9+.65*x+.1*z+.07*Math.sin(2*Math.PI*x)**2,0),false);
+assert.equal(eastSlopeSupport(supportPoints,()=>NaN,0),false);
+assert.equal(eastSlopeSupport(supportPoints.map(([x,y,z])=>[x,-9+1.1*x,z]),(x,z)=>-9+1.1*x,0),false);
+assert.equal(eastSlopeSupport(supportPoints.map(([x,y,z])=>[x,y-20,z]),(x,z)=>-29+.65*x+.1*z,0),false);
+const rootsEast=planAerialCourts({...ed,trees_measured:[[102,-22,0]]},ew,sloped,[eastFixture],{exactSurface:true});assert.ok(rootsEast.areaM2<slopeCandidate.areaM2);
+const wallEast=planAerialCourts({...ed,scarps:[[[101,-25],[101,-10]]]},ew,sloped,[eastFixture],{exactSurface:true});assert.ok(wallEast.areaM2<slopeCandidate.areaM2);
+const slopeVertices=aerialCourtVertices(slopeCandidate.cells);assert.equal(slopeVertices.length,slopeCandidate.areaM2*72);assert.ok(slopeVertices.every(Number.isFinite));
+console.log('AERIAL-EAST-SLOPE-SUPPORT-OK',JSON.stringify({fixtureArea:slopeCandidate.areaM2,slope:slopeCandidate.slopeSupport}));
+
+// MAYOR-334: local ground datum only in occupancy-aware opt-in east mode.
+const deepSlope=(x,z)=>-28+.65*(x-96)+.1*(z+25);
+assert.equal(planAerialCourts(ed,ew,deepSlope,[eastFixture],{exactSurface:true}).areaM2,0);
+const deepCandidate=planAerialCourts(ed,ew,deepSlope,[eastFixture],{exactSurface:true,eastOccupied:()=>false});
+assert.ok(deepCandidate.areaM2>0);
+assert.equal(deepCandidate.slopeSupport.groundRelative,deepCandidate.areaM2);
+assert.equal(planAerialCourts(ed,ew,deepSlope,[eastFixture],{exactSurface:true,eastOccupied:()=>true}).areaM2,0);
+assert.equal(planAerialCourts(ed,ew,deepSlope,[eastFixture],{exactSurface:true,eastOccupied:()=>undefined}).areaM2,0);
+assert.equal(planAerialCourts(ed,ew,deepSlope,[eastFixture],{eastOccupied:()=>false}).areaM2,0);
+assert.equal(planAerialCourts(ed,ew,(x,z)=>-30+1.1*(x-96),[eastFixture],{exactSurface:true,eastOccupied:()=>false}).areaM2,0);
+const half=planAerialCourts(ed,ew,deepSlope,[eastFixture],{exactSurface:true,eastOccupied:x=>x<103});
+assert.ok(half.areaM2>0&&half.areaM2<deepCandidate.areaM2&&half.cells.every(c=>c.x>=103));
+console.log('AERIAL-EAST-GROUND-RELATIVE-OK',JSON.stringify({area:deepCandidate.areaM2,partialArea:half.areaM2,occupiedRejected:half.slopeSupport.occupiedRejected}));
+
+// Real Three.js projection fixture: translated layer, indexed mesh, instance and unrelated terrain.
+import {readFileSync} from 'node:fs';
+import {eastCoverOccupancy} from '../web/civita-aerial-court.mjs';
+const threeSource=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
+const THREE=await import('data:text/javascript;base64,'+Buffer.from(threeSource).toString('base64'));
+const world=new THREE.Group(),layer=new THREE.Group();world.position.set(22,3,40);layer.position.set(9,2,5);world.add(layer);
+const geometry=new THREE.BufferGeometry();
+geometry.setAttribute('position',new THREE.Float32BufferAttribute([100.2,0,-20.8,100.8,0,-20.2,100.2,0,-20.2],3));geometry.setIndex([0,1,2]);
+const mat=new THREE.MeshBasicMaterial(),mesh=new THREE.Mesh(geometry,mat);mesh.name='woodland-cover-fixture';layer.add(mesh);
+const instance=new THREE.InstancedMesh(new THREE.BoxGeometry(.4,.4,.4),mat,1);instance.name='civita-woodland-understory-study';instance.setMatrixAt(0,new THREE.Matrix4().makeTranslation(105.5,0,-15.5));layer.add(instance);
+const ignored=new THREE.Mesh(new THREE.BoxGeometry(4,1,4),mat);ignored.name='civita-terrain-inner';ignored.position.set(110,0,-5);layer.add(ignored);
+const index=eastCoverOccupancy(THREE,layer);
+assert.ok(index&&index.meshes===2);
+assert.equal(index.occupied(100,-21),true);assert.equal(index.occupied(105,-16),true);
+assert.equal(index.occupied(109,-6),false);assert.equal(index.occupied(113,-6),true);
+console.log('AERIAL-EAST-OCCUPANCY-OK',JSON.stringify({meshes:index.meshes,blockedCells:index.blockedCells}));

@@ -1,4 +1,4 @@
-import {attachAerialCourts} from './civita-aerial-court.mjs?v=mayor332-east-cover';
+import {attachAerialCourts,eastCoverOccupancy} from './civita-aerial-court.mjs?v=mayor334-east-ground';
 /* MAYOR-068 — Civita di Bagnoregio main-town adapter.
  * Licensed OSM 2D underlay + source-identified OSM way footprints.
  * Geometric elevations/facades/bridge/cliff are NOT validated scans.
@@ -15,7 +15,7 @@ import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-f
 import {bridgeEdges} from './civita-details.js?v=mayor277-woodland-geometry';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
-import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor331-garden-continuity';
+import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor334-east-ground';
 import {buildCivitaBuildings,overlapsSite} from './civita-buildings.js?v=mayor249-crown-relief';
 import {buildCivitaDetails} from './civita-details.js?v=mayor277-woodland-geometry';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor197-approach';
@@ -330,7 +330,23 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    const gardensReady=loadCivitaGardens(globalThis.fetch.bind(globalThis),status=>{group.userData.cityBuild.gardenLoad=status;});
    void Promise.all([loadCivitaMeasuredTerrain(THREE,measuredLayer,{streetY,walksReady,onStatus:message=>{group.userData.cityBuild.terrainStatus=message;}}),walksReady,gardensReady]).then(([result,walkData,gardenData])=>{
      walks=walkData;measuredWorld=result;gardenSource=gardenData;
-     try{const study=attachAerialCourts(THREE,result.layer,result.data,walkData,result.surfaceHeightAt||result.heightAt);group.userData.cityBuild.aerialCourtStudy={areaM2:study.areaM2,byRegion:study.byRegion,rejected:study.rejected,rejectedByRegion:study.rejectedByRegion,relief:study.relief,reason:study.reason};}catch(error){group.userData.cityBuild.aerialCourtStudy={reason:'error',error:String(error.message).slice(0,120)};}
+     // Keep the working flat cover immediately; lower east cover waits for existing vegetation geometry.
+     const recordCourt=(study,phase,occupancy)=>{group.userData.cityBuild.aerialCourtStudy={areaM2:study.areaM2,byRegion:study.byRegion,rejected:study.rejected,rejectedByRegion:study.rejectedByRegion,slopeSupport:study.slopeSupport,relief:study.relief,reason:study.reason,eastGroundState:phase,eastOccupancy:occupancy??null};};
+     try{
+      const study=attachAerialCourts(THREE,result.layer,result.data,walkData,result.surfaceHeightAt||result.heightAt);
+      recordCourt(study,'pending');
+      const baseline=result.layer.children.find(o=>o.name==='civita-aerial-north-court-cover-study');
+      void Promise.resolve(result.innerCoverReady).then(ok=>{
+       if(!ok||typeof result.surfaceHeightAt!=='function'){recordCourt(study,'blocked');return;}
+       const occ=eastCoverOccupancy(THREE,result.layer);
+       if(!occ){recordCourt(study,'blocked');return;}
+       try{
+        const next=attachAerialCourts(THREE,result.layer,result.data,walkData,result.surfaceHeightAt,{exactSurface:true,eastOccupied:occ.occupied});
+        if(baseline){result.layer.remove(baseline);baseline.geometry.dispose();baseline.material.dispose();}
+        recordCourt(next,'ready',{meshes:occ.meshes,blockedCells:occ.blockedCells});
+       }catch(error){recordCourt(study,'blocked');}
+      }).catch(()=>recordCourt(study,'blocked'));
+     }catch(error){group.userData.cityBuild.aerialCourtStudy={reason:'error',eastGroundState:'blocked',error:String(error.message).slice(0,120)};}
      sourceRelief={heightAtLocal:result.heightAt};
      Object.assign(group.userData.cityBuild,{terrainReliefSource:result.data.source.attribution,terrainElevationSurveyed:true,terrainSurveyScale:result.data.source.scale});
      tryRenderMeasuredBuildings();
