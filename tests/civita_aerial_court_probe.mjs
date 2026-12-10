@@ -37,3 +37,15 @@ const allRegions=aerialCourtRegions();assert.equal(new Set(allRegions.map(x=>x.i
 
 // MAYOR-317: new candidates do not override admitted cover or bypass the slope/route guards.
 const newRegions=allRegions.slice(13);assert.deepEqual(newRegions.map(r=>r.id),['N-06','N-07','W-06','S-06']);assert.ok(newRegions.every(r=>r.marginM===2&&r.ring.every(p=>p.every(Number.isFinite))));assert.ok(aerialCourtReliefRegions().some(p=>p.region==='N-05'&&p.id==='N05-low-pocket'));assert.equal(planAerialCourts(southData,southWalks,(x,z)=>x,[{...southRegion,id:'S-06'}]).areaM2,0);console.log('AERIAL-COURT-MAYOR317-SOURCE-BOUND-OK');
+
+import {aerialCourtColour,aerialCourtColors,COURT_COLOUR_EVIDENCE} from '../web/civita-aerial-court.mjs';
+assert.equal(COURT_COLOUR_EVIDENCE['N-05'].n,2);
+assert.deepEqual(aerialCourtColour('N-05',0,0),aerialCourtColour('N-05',50,-30));
+assert.notDeepEqual(aerialCourtColour('S-03',1,2),aerialCourtColour('NW-04',1,2));
+assert.notDeepEqual(aerialCourtColour('N-03',1,2),aerialCourtColour('N-03',5,4));
+const cv=aerialCourtReliefVertices(reliefCells.map(c=>({...c,id:'N-03'})),[]).vertices;
+const cc=aerialCourtColors(reliefCells.map(c=>({...c,id:'N-03'})),cv);
+assert.equal(cc.length,cv.length);assert.ok(cc.every(v=>Number.isFinite(v)&&v>=0&&v<=1));
+const cshared=new Map();for(let i=0;i<cv.length;i+=3){const k=cv.slice(i,i+3).join(',');const v=cc.slice(i,i+3);if(cshared.has(k))assert.deepEqual(v,cshared.get(k));cshared.set(k,v);}
+assert.throws(()=>aerialCourtColors([],cv),RangeError);
+console.log('AERIAL-COURT-SOURCE-COLOUR-OK');
