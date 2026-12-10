@@ -502,3 +502,6 @@ assert.ok(!shader.fragmentShader.includes('mix(normal,geometricViewNormal'));
 }
 
 await import('./civita_aerial_court_probe.mjs');
+
+// MAYOR-318: exercise slope geometry and shared normals in the city gate.
+await import('./civita_slope_woodland_probe.mjs');
