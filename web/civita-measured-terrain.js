@@ -3,7 +3,7 @@ import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor257';
 import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor258';
 import {attachSlopeWoodland} from './civita-slope-woodland.mjs?v=mayor322-south-slope';
-import {attachOuterWoodland} from './civita-outer-woodland.mjs?v=mayor324-outer-corridors';
+import {attachOuterWoodland} from './civita-outer-woodland.mjs?v=mayor325-apron-continuity';
 /* MAYOR-082 — terrain from the Regione Lazio DBGT 2014 survey (CC BY 4.0).
  * Heights are a linear TIN through surveyed contours, spot heights, scarps and road edges,
  * resampled by city/survey/build_civita_dbt.py. The draped image holds land cover only, no map labels.
@@ -166,6 +166,15 @@ export function poetGardenMineralContext(x,z){
  const t=Math.max(0,Math.min(1,d/.85));return t*t*(3-2*t);
 }
 const poetEdgeGLSL=poetEdges.map(([nx,nz,c])=>'d=min(d,dot(p,vec2('+nx.toFixed(8)+','+nz.toFixed(8)+'))+('+c.toFixed(8)+'));').join('\n');
+
+// MAYOR-325: continuous mineral tint on steep mapped garden ground only.
+// This is an interpretive surface finish, not added planting or survey displacement.
+export function poetGardenSlopeFinish(x,z,smoothUp){
+ if(!Number.isFinite(smoothUp))return 0;
+ const t=Math.max(0,Math.min(1,(1-Math.abs(smoothUp)-.18)/(.65-.18)));
+ return .68*poetGardenMineralContext(x,z)*t*t*(3-2*t);
+}
+
 
 export function terrainMaterial(THREE,streetY){
  const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0});
@@ -364,6 +373,10 @@ float civitaRockPlanes(vec3 p,vec3 n){
  }
  float grain=civitaNoise(vCivitaPos.xz*1.7)*.6+civitaNoise(vCivitaPos.xz*6.3)*.4;
  diffuseColor.rgb*=mix(.9+grain*.2,1.0,steep);
+ // Use a continuous normal for the garden's neutral finish, not a per-triangle colour.
+ float poetFinish=civitaPoetContext(vCivitaPos.xz)*.68*smoothstep(.18,.65,1.0-abs(normalize(vCivitaNormal).y));
+ vec3 poetContinuousSoil=mix(vec3(.16,.135,.09),vec3(.28,.235,.16),clumps);
+ diffuseColor.rgb=mix(diffuseColor.rgb,poetContinuousSoil,poetFinish);
 }`)
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
 {
