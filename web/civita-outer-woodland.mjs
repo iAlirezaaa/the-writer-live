@@ -167,7 +167,7 @@ export function refinedApronSurface(cells,heightAt,weightAt){
   }
   if(!valid){positions.push(...northApronVertices([cell]));stats.fallbackCells++;continue;}
   const at=(i,j)=>points[i*(n+1)+j].vertex;
-  for(let i=0;i<n;i++)for(let j=0;j<n;j++)positions.push(...at(i,j),...at(i,j+1),...at(i+1,j+1),...at(i,j),...at(i+1,j+1),...at(i+1,j));
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++)positions.push(...at(i,j),...at(i,j+1),...at(i+1,j),...at(i+1,j),...at(i,j+1),...at(i+1,j+1)); // match the surveyed outer grid b-c diagonal
   stats.refinedCells++;stats.refinedAreaM2+=cell.step*cell.step;
  }
  stats.triangles=positions.length/9;
@@ -217,6 +217,14 @@ function attachNorthApron(THREE,layer,cells,sector,heightAt,weightAt,texture,ext
  mesh.userData={interpretive:true,source:'Regione Lazio DBGT 2014 outer colour drape proxy',cells:cells.length,areaM2:cells.reduce((sum,c)=>sum+(c.step||10)**2,0),physicalCollider:false,relief:stats};layer.add(mesh);return {...stats,drapeUvVertices:geo.attributes.uv.count,drapeRegistered:material.map===texture,terrainMaterialShared:mesh.material===terrainMaterial};
 }
 
+// Preserve the old admission gate, then attempt a smoother original proxy with every added vertex screened.
+export function chooseOuterPatchMesh(patch,coarse,detail,heightAt,weightAt){
+ const baseline=buildOuterPatchVertices(patch,coarse,heightAt,weightAt);
+ if(!baseline)return null;
+ const refined=buildOuterPatchVertices(patch,detail,heightAt,weightAt);
+ return refined?{vertices:refined,verticesPerLobe:detail.length,refined:true}:{vertices:baseline,verticesPerLobe:coarse.length,refined:false};
+}
+
 export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightAt,data,walks,terrainMaterial){
  if(!walks?.routes?.length){layer.userData.outerWoodlandStatus='empty';layer.userData.outerWoodlandPatches=0;layer.userData.outerWoodlandDiagnostics={reason:'missing-registered-routes'};return;}
  const image=texture?.image;
@@ -228,22 +236,23 @@ export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightA
  const sample=(x,z)=>{const i=index(x,z);return i<0?null:[pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]];};
  const weight=(x,z)=>{const i=index(x,z);return i<0?0:woodlandWeight(pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]);};
  const routeDiagnostics={},plan=planOuterWoodland(e,innerExtent,weight,heightAt,data,480,walks,routeDiagnostics);
- const template=new THREE.IcosahedronGeometry(1,0);
- const positions=template.attributes.position.array,blocks=new Map();
- let accepted=0,rejected=0,triangles=0;
+ const template=new THREE.IcosahedronGeometry(1,0),detail=new THREE.IcosahedronGeometry(1,1);
+ const positions=template.attributes.position.array,detailPositions=detail.attributes.position.array,blocks=new Map();
+ let accepted=0,rejected=0,triangles=0,refinedPatches=0;
  // Keep existing candidate locations. Reject unsupported full geometry; no new plants or mask.
  for(const patch of plan){
-  const verts=buildOuterPatchVertices(patch,positions,heightAt,weight);
-  if(!verts){rejected++;continue;}
+  const meshPlan=chooseOuterPatchMesh(patch,positions,detailPositions,heightAt,weight);
+  if(!meshPlan){rejected++;continue;}
+  const verts=meshPlan.vertices;if(meshPlan.refined)refinedPatches++;
   const key=Math.floor(patch.x/160)+','+Math.floor(patch.z/160);
   if(!blocks.has(key))blocks.set(key,{positions:[],colors:[],normals:[]});
   const block=blocks.get(key),rgba=sample(patch.x,patch.z),color=(rgba&&outerProxyColour(...rgba.slice(0,3)))||[.06+patch.tone*.035,.115+patch.tone*.055,.03+patch.tone*.018];
   block.positions.push(...verts);
-  block.normals.push(...smoothOuterLobeNormals(verts,positions.length));
+  block.normals.push(...smoothOuterLobeNormals(verts,meshPlan.verticesPerLobe));
   for(let i=0;i<verts.length/3;i++)block.colors.push(...color);
   accepted++;triangles+=verts.length/9;
  }
- template.dispose();
+ template.dispose();detail.dispose();
  layer.userData.outerWoodlandStatus=accepted?'ready':'empty';
  layer.userData.outerWoodlandPatches=accepted;
  const routeCache=createApronRouteCache(data,walks);
@@ -254,7 +263,7 @@ export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightA
  const corridors=planOuterCorridors(e,innerExtent,weight,heightAt,data,walks,plan,routeCache);
  for(const [sector,study] of Object.entries(corridors))apronRelief[sector]=attachNorthApron(THREE,layer,study.cells,sector,heightAt,weight,texture,e,terrainMaterial);
  const corridorSummary=Object.fromEntries(Object.entries(corridors).map(([sector,study])=>[sector,{cells:study.cells.length,areaM2:study.areaM2,coarseCells:study.coarseCells,fineCells:study.fineCells}]));
- layer.userData.outerWoodlandDiagnostics={corridors:corridorSummary,apronRelief,apronRouteIndexBuilds:routeCache.builds,smoothLobes:accepted*3,planned:plan.length,accepted,rejected,...routeDiagnostics,northApronCells:north.cells.length,northApronM2:north.areaM2,northApronCoarseCells:north.coarseCells,northApronFineCells:north.fineCells,eastApronCells:east.cells.length,eastApronM2:east.areaM2,eastApronCoarseCells:east.coarseCells,eastApronFineCells:east.fineCells,southApronCells:south.cells.length,southApronM2:south.areaM2,southApronCoarseCells:south.coarseCells,southApronFineCells:south.fineCells};
+ layer.userData.outerWoodlandDiagnostics={corridors:corridorSummary,apronRelief,apronRouteIndexBuilds:routeCache.builds,smoothLobes:accepted*3,refinedPatches,coarsePatches:accepted-refinedPatches,planned:plan.length,accepted,rejected,...routeDiagnostics,northApronCells:north.cells.length,northApronM2:north.areaM2,northApronCoarseCells:north.coarseCells,northApronFineCells:north.fineCells,eastApronCells:east.cells.length,eastApronM2:east.areaM2,eastApronCoarseCells:east.coarseCells,eastApronFineCells:east.fineCells,southApronCells:south.cells.length,southApronM2:south.areaM2,southApronCoarseCells:south.coarseCells,southApronFineCells:south.fineCells};
  if(!accepted)return;
  const material=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,flatShading:false});
  const group=new THREE.Group();group.name='civita-outer-woodland-study';
