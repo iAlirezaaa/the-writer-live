@@ -119,6 +119,7 @@ console.log('AERIAL-EAST-OCCUPANCY-OK',JSON.stringify({meshes:index.meshes,block
 
  // MAYOR-335: retain the exact baseline and feather exposed edges without enlarging it.
 import {aerialCourtPreservesBaseline,aerialCourtEdgeRGBA} from '../web/civita-aerial-court.mjs';
+{
 const edgeCell=(x,z)=>({id:'edge',x,z,points:[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0],[.5,.5]].map(([u,v])=>[x+u,0,z+v])});
 const aa=edgeCell(0,0),bb=edgeCell(1,0),cc=edgeCell(0,1),dd=edgeCell(1,1);
 const edgeCells=[aa,bb,cc,dd],edgeVerts=aerialCourtVertices(edgeCells),edgeColors=aerialCourtEdgeRGBA(edgeCells,edgeVerts,edgeVerts.map(()=>.5));
@@ -132,3 +133,4 @@ assert.equal(aerialCourtPreservesBaseline([aa],[aa,aa]),false);
 assert.equal(aerialCourtPreservesBaseline([aa],[{...aa,points:aa.points.map(([x,y,z])=>[x,y+.01,z])}]),false);
 assert.throws(()=>aerialCourtEdgeRGBA([aa],[],[]),RangeError);
 console.log('AERIAL-COURT-EDGE-BASELINE-OK');
+}
