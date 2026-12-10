@@ -86,3 +86,33 @@ console.log('CIVITA-OUTER-CORRIDORS-OK',Object.fromEntries(Object.entries(corrid
  const empty=refinedApronSurface([],flat,()=>1);assert.equal(empty.triangles,0);
  console.log('CIVITA-APRON-RELIEF-OK',{syntheticAreaM2:r.refinedAreaM2,triangles:r.triangles});
 }
+
+// MAYOR-327: exact registration to the outer terrain UV, no invented texture.
+{
+ const {apronDrapeUV,outerProxyColour}=await import('../web/civita-outer-woodland.mjs');
+ assert.deepEqual(apronDrapeUV([-100,5,-40,100,5,60,0,5,10],[-100,-40,100,60]),[0,1,1,0,.5,.5]);
+ assert.throws(()=>apronDrapeUV([101,5,0],[-100,-40,100,60]),RangeError);
+ assert.throws(()=>apronDrapeUV([0,0,0],[0,0,0,10]),RangeError);
+ assert.throws(()=>apronDrapeUV([NaN,5,0],[-100,-40,100,60]),RangeError);
+ assert.equal(outerProxyColour(-1,60,30),null);
+ const c=outerProxyColour(58,74,44);assert.ok(c[1]>c[0]&&c[0]>c[2]&&c.every(x=>x>=0&&x<=1));
+ assert.notDeepEqual(c,outerProxyColour(80,110,60));
+ console.log('CIVITA-APRON-DRAPE-OK');
+}
+
+// MAYOR-328: same material identity and allocation-free pixel indexing preserve source admission.
+{
+ const {requireApronTerrainMaterial,outerDrapePixelIndex}=await import('../web/civita-outer-woodland.mjs');
+ const texture={},shader=()=>{},material={map:texture,onBeforeCompile:shader};
+ assert.equal(requireApronTerrainMaterial(material,texture),material);
+ assert.throws(()=>requireApronTerrainMaterial({...material,map:{}},texture));
+ assert.throws(()=>requireApronTerrainMaterial({map:texture},texture));
+ const e=[-100,-40,100,60];
+ assert.equal(outerDrapePixelIndex(-100,-40,e,4,2),0);
+ assert.equal(outerDrapePixelIndex(100,60,e,4,2),28);
+ assert.equal(outerDrapePixelIndex(0,10,e,4,2),24);
+ assert.equal(outerDrapePixelIndex(101,10,e,4,2),-1);
+ assert.equal(outerDrapePixelIndex(NaN,10,e,4,2),-1);
+ assert.equal(outerDrapePixelIndex(0,10,e,0,2),-1);
+ console.log('CIVITA-APRON-TERRAIN-MATERIAL-OK');
+}

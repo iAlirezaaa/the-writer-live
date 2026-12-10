@@ -364,6 +364,9 @@ async function sourceCensus(){
       assert.equal(r.refinedCells+r.fallbackCells,cells);
       assert.ok(r.refinedAreaM2>=0&&r.refinedAreaM2<=area);
       assert.ok(r.triangles>=8*cells&&r.triangles<=32*cells);
+      assert.equal(r.drapeUvVertices,r.triangles*3,'Apron UV coverage must match every rendered vertex');
+      assert.equal(r.drapeRegistered,cells>0,'Occupied aprons must use the existing registered terrain drape');
+      assert.equal(r.terrainMaterialShared,cells>0,'Occupied aprons must share the actual terrain shader material');
     }
     console.log('CIVITA-APRON-RELIEF-ACTUAL',JSON.stringify(relief));
     assert.deepEqual(Object.keys(outer.diagnostics.corridors).sort(),['northEast','northWest','southEast','southWest','west']);
