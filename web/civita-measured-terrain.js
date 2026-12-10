@@ -167,12 +167,12 @@ export function poetGardenMineralContext(x,z){
 }
 const poetEdgeGLSL=poetEdges.map(([nx,nz,c])=>'d=min(d,dot(p,vec2('+nx.toFixed(8)+','+nz.toFixed(8)+'))+('+c.toFixed(8)+'));').join('\n');
 
-// MAYOR-325: continuous mineral tint on steep mapped garden ground only.
+// MAYOR-331: continuous mineral tint across the mapped garden's moderate slopes; interpretive finish, not a DEM or planting edit.
 // This is an interpretive surface finish, not added planting or survey displacement.
 export function poetGardenSlopeFinish(x,z,smoothUp){
  if(!Number.isFinite(smoothUp))return 0;
- const t=Math.max(0,Math.min(1,(1-Math.abs(smoothUp)-.18)/(.65-.18)));
- return .68*poetGardenMineralContext(x,z)*t*t*(3-2*t);
+ const t=Math.max(0,Math.min(1,(1-Math.abs(smoothUp)-.08)/(.38-.08)));
+ return .85*poetGardenMineralContext(x,z)*t*t*(3-2*t);
 }
 
 
@@ -374,7 +374,7 @@ float civitaRockPlanes(vec3 p,vec3 n){
  float grain=civitaNoise(vCivitaPos.xz*1.7)*.6+civitaNoise(vCivitaPos.xz*6.3)*.4;
  diffuseColor.rgb*=mix(.9+grain*.2,1.0,steep);
  // Use a continuous normal for the garden's neutral finish, not a per-triangle colour.
- float poetFinish=civitaPoetContext(vCivitaPos.xz)*.68*smoothstep(.18,.65,1.0-abs(normalize(vCivitaNormal).y));
+ float poetFinish=civitaPoetContext(vCivitaPos.xz)*.85*smoothstep(.08,.38,1.0-abs(normalize(vCivitaNormal).y));
  vec3 poetContinuousSoil=mix(vec3(.16,.135,.09),vec3(.28,.235,.16),clumps);
  diffuseColor.rgb=mix(diffuseColor.rgb,poetContinuousSoil,poetFinish);
 }`)

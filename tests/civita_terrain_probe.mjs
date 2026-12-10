@@ -511,12 +511,14 @@ await import('./civita_slope_woodland_probe.mjs');
  const {POET_GARDEN_WGS84,POET_GARDEN_OFFSET,poetGardenSlopeFinish}=await import('../web/civita-measured-terrain.js');
  const r=POET_GARDEN_WGS84.map(([lon,lat])=>{const p=geoToCivita(lat,lon);return [p.x+POET_GARDEN_OFFSET[0],p.z+POET_GARDEN_OFFSET[1]];});
  const center=r.reduce((s,p)=>[s[0]+p[0]/r.length,s[1]+p[1]/r.length],[0,0]);
- assert.equal(poetGardenSlopeFinish(...center,1),0);assert.ok(Math.abs(poetGardenSlopeFinish(...center,0)-.68)<1e-9);
- assert.ok(poetGardenSlopeFinish(...center,.55)>0&&poetGardenSlopeFinish(...center,.55)<.68);
+ assert.equal(poetGardenSlopeFinish(...center,1),0);assert.ok(Math.abs(poetGardenSlopeFinish(...center,0)-.85)<1e-9);
+ assert.ok(poetGardenSlopeFinish(...center,.75)>.4&&poetGardenSlopeFinish(...center,.75)<.85);
+ assert.equal(poetGardenSlopeFinish(...center,.95),0);
+ for(let i=1;i<=100;i++)assert.ok(poetGardenSlopeFinish(...center,i/100)<=poetGardenSlopeFinish(...center,(i-1)/100)+1e-10);
  assert.equal(poetGardenSlopeFinish(0,0,0),0);assert.equal(poetGardenSlopeFinish(...center,NaN),0);
  for(const p of r)assert.ok(poetGardenSlopeFinish(...p,0)<1e-9);
  const material=terrainMaterial(THREE,-3),s={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>'};material.onBeforeCompile(s);
- assert.ok(s.fragmentShader.includes('float poetFinish=civitaPoetContext(vCivitaPos.xz)*.68*smoothstep(.18,.65,1.0-abs(normalize(vCivitaNormal).y))'));
+ assert.ok(s.fragmentShader.includes('float poetFinish=civitaPoetContext(vCivitaPos.xz)*.85*smoothstep(.08,.38,1.0-abs(normalize(vCivitaNormal).y))'));
  assert.ok(s.fragmentShader.includes('diffuseColor.rgb=mix(diffuseColor.rgb,poetContinuousSoil,poetFinish)'));material.dispose();
  console.log('CIVITA-GARDEN-CONTINUOUS-FINISH-OK');
 }
