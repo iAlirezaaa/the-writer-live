@@ -788,7 +788,7 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  parent.updateMatrixWorld(true);
  const center=central.getWorldPosition(new THREE.Vector3());
  const arch=section.group.getObjectByName('cantina-arch');
- for(const aspect of [.46,1,1.6,2.4]){
+ for(const aspect of [390/844,412/915,.75,1,1.6,2.4]){
   const p=cellarViewPose(aspect),camera=new THREE.PerspectiveCamera(p.fov,aspect,.05,200);
   camera.position.fromArray(p.pos);camera.lookAt(new THREE.Vector3(...p.target));camera.updateMatrixWorld(true);
   const projected=center.clone().project(camera);
@@ -796,6 +796,12 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
   const direction=center.clone().sub(camera.position),ray=new THREE.Raycaster(camera.position,direction.clone().normalize(),0,direction.length());
   assert.equal(ray.intersectObject(arch,true).length,0,'arch does not hide the central barrel');
   assert.ok(Math.abs(p.pos[1]-p.target[1])<.25);
+  // Project the full modeled stone surround, not just the barrel centre.
+  for(const x of [-2.485,-.515])for(const y of [-3.2,-.79]){
+   const corner=new THREE.Vector3(x,y,-1.19).project(camera);
+   assert.ok(Math.abs(corner.x)<.96&&Math.abs(corner.y)<.96&&Math.abs(corner.z)<1,'cellar stone surround fits with margin');
+  }
+  assert.ok(p.pos[1]>-2.11&&p.pos[2]<1.6,'camera above chair backs and inside room');
  }
  for(const aspect of [0,-1,NaN,Infinity])assert.throws(()=>cellarViewPose(aspect),RangeError);
  console.log('CIVITA-CELLAR-FRAMING-OK');
