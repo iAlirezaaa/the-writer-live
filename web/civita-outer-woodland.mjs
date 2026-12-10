@@ -193,7 +193,7 @@ export function outerProxyColour(r,g,b){
 }
 function attachNorthApron(THREE,layer,cells,sector,heightAt,weightAt,texture,extent){
  const {positions:verts,...stats}=refinedApronSurface(cells,heightAt,weightAt);
- if(!verts.length)return stats;
+ if(!verts.length)return {...stats,drapeUvVertices:0,drapeRegistered:false};
  const geo=new THREE.BufferGeometry();
  geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
  // Shared coordinates (including neighbouring cells) receive continuous area-weighted normals.
@@ -202,7 +202,7 @@ function attachNorthApron(THREE,layer,cells,sector,heightAt,weightAt,texture,ext
  geo.setAttribute('uv',new THREE.Float32BufferAttribute(apronDrapeUV(verts,extent),2));
  const material=new THREE.MeshStandardMaterial({color:0xffffff,map:texture,roughness:1,metalness:0,flatShading:false});
  const mesh=new THREE.Mesh(geo,material);mesh.name='civita-'+sector+'-apron-understory-study';mesh.receiveShadow=true;
- mesh.userData={interpretive:true,source:'Regione Lazio DBGT 2014 outer colour drape proxy',cells:cells.length,areaM2:cells.reduce((sum,c)=>sum+(c.step||10)**2,0),physicalCollider:false,relief:stats};layer.add(mesh);return stats;
+ mesh.userData={interpretive:true,source:'Regione Lazio DBGT 2014 outer colour drape proxy',cells:cells.length,areaM2:cells.reduce((sum,c)=>sum+(c.step||10)**2,0),physicalCollider:false,relief:stats};layer.add(mesh);return {...stats,drapeUvVertices:geo.attributes.uv.count,drapeRegistered:material.map===texture};
 }
 
 export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightAt,data,walks){
