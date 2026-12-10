@@ -73,3 +73,16 @@ console.log('CIVITA-OUTER-CORRIDORS-OK',Object.fromEntries(Object.entries(corrid
  for(let i=0;i<verts.length;i+=3){const k=verts.slice(i,i+3).map(v=>Math.round(v*1e6)).join(',');const value=n.slice(i,i+3);assert.ok(Math.abs(Math.hypot(...value)-1)<1e-8);if(seen.has(k))assert.deepEqual(value,seen.get(k));seen.set(k,value);}
  console.log('CIVITA-APRON-CONTINUITY-OK',{routeIndexBuilds:cache.builds,vertices:verts.length/3});
 }
+
+// MAYOR-326: original footprint, additional real drape/height samples, shared border and bounded lift.
+{
+ const {refinedApronSurface,northApronVertices}=await import('../web/civita-outer-woodland.mjs');
+ const cell=(x,z,step)=>({x,z,step,points:[[0,0],[0,step/2],[0,step],[step/2,step],[step,step],[step,step/2],[step,0],[step/2,0],[step/2,step/2]].map(([a,b])=>[x+a,10,z+b])});
+ const coarse=cell(0,0,10),fine=cell(10,0,5),r=refinedApronSurface([coarse,fine],flat,()=>1);
+ assert.equal(r.refinedCells,2);assert.equal(r.fallbackCells,0);assert.equal(r.refinedAreaM2,125);assert.equal(r.triangles,40);
+ const v=r.positions;let max=0;for(let i=0;i<v.length;i+=3){assert.ok(v.slice(i,i+3).every(Number.isFinite));assert.ok(v[i]>=0&&v[i]<=15&&v[i+2]>=0&&v[i+2]<=10);assert.ok(v[i+1]>=10.035-1e-8&&v[i+1]<=10.65+1e-8);if(v[i]===10)assert.ok(Math.abs(v[i+1]-10.035)<1e-8);max=Math.max(max,v[i+1]);}
+ assert.ok(Math.abs(max-10.65)<1e-8);
+ for(const result of [refinedApronSurface([coarse],flat,(x,z)=>x===2.5&&z===2.5?.91:1),refinedApronSurface([coarse],(x,z)=>x===2.5&&z===2.5?NaN:10,()=>1),refinedApronSurface([coarse],(x,z)=>x===2.5&&z===2.5?30:10,()=>1)]){assert.equal(result.refinedCells,0);assert.equal(result.fallbackCells,1);assert.deepEqual(result.positions,northApronVertices([coarse]));}
+ const empty=refinedApronSurface([],flat,()=>1);assert.equal(empty.triangles,0);
+ console.log('CIVITA-APRON-RELIEF-OK',{syntheticAreaM2:r.refinedAreaM2,triangles:r.triangles});
+}
