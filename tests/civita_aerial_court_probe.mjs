@@ -64,3 +64,23 @@ const ep=planAerialCourts(ed,ew,()=>0,[eastFixture]);assert.ok(ep.areaM2>0);asse
 assert.equal(planAerialCourts(ed,ew,(x,z)=>x,[eastFixture]).areaM2,0);assert.ok(ep.cells.every(c=>Math.abs(c.z+.5+17)>2));
 assert.ok(COURT_COLOUR_EVIDENCE['E-01'].n===679&&COURT_COLOUR_EVIDENCE['E-02'].n===695);
 console.log('AERIAL-COURT-MAYOR332-EAST-BOUND-OK',JSON.stringify({fixtureAreaM2:ep.areaM2,holdoutOffsetPx:fit.holdoutOffsetPx}));
+
+// MAYOR-333: the flat court gate stays unchanged; opt-in support admits only east cells on a sampled planar slope.
+import {eastSlopeSupport} from '../web/civita-aerial-court.mjs';
+const sloped=(x,z)=>-9+.65*(x-96)+.1*(z+25);
+const slopeCandidate=planAerialCourts(ed,ew,sloped,[eastFixture],{exactSurface:true});
+assert.ok(slopeCandidate.slopeSupport.accepted>0);
+assert.equal(slopeCandidate.slopeSupport.accepted,slopeCandidate.cells.filter(c=>c.surfaceMode==='east-slope').length);
+assert.ok(slopeCandidate.cells.every(c=>Math.abs(c.z+.5+17)>2));
+assert.equal(planAerialCourts(ed,ew,sloped,[eastFixture]).slopeSupport.accepted,0);
+assert.equal(planAerialCourts(ed,ew,sloped,[{...eastFixture,id:'N-04'}],{exactSurface:true}).slopeSupport.accepted,0);
+const supportPoints=[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0],[.5,.5]].map(([x,z])=>[x,-9+.65*x+.1*z,z]);
+assert.ok(eastSlopeSupport(supportPoints,(x,z)=>-9+.65*x+.1*z,0));
+assert.equal(eastSlopeSupport(supportPoints,(x,z)=>-9+.65*x+.1*z+.07*Math.sin(2*Math.PI*x)**2,0),false);
+assert.equal(eastSlopeSupport(supportPoints,()=>NaN,0),false);
+assert.equal(eastSlopeSupport(supportPoints.map(([x,y,z])=>[x,-9+1.1*x,z]),(x,z)=>-9+1.1*x,0),false);
+assert.equal(eastSlopeSupport(supportPoints.map(([x,y,z])=>[x,y-20,z]),(x,z)=>-29+.65*x+.1*z,0),false);
+const rootsEast=planAerialCourts({...ed,trees_measured:[[102,-22,0]]},ew,sloped,[eastFixture],{exactSurface:true});assert.ok(rootsEast.areaM2<slopeCandidate.areaM2);
+const wallEast=planAerialCourts({...ed,scarps:[[[101,-25],[101,-10]]]},ew,sloped,[eastFixture],{exactSurface:true});assert.ok(wallEast.areaM2<slopeCandidate.areaM2);
+const slopeVertices=aerialCourtVertices(slopeCandidate.cells);assert.equal(slopeVertices.length,slopeCandidate.areaM2*72);assert.ok(slopeVertices.every(Number.isFinite));
+console.log('AERIAL-EAST-SLOPE-SUPPORT-OK',JSON.stringify({fixtureArea:slopeCandidate.areaM2,slope:slopeCandidate.slopeSupport}));

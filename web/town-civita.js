@@ -1,4 +1,4 @@
-import {attachAerialCourts} from './civita-aerial-court.mjs?v=mayor332-east-cover';
+import {attachAerialCourts} from './civita-aerial-court.mjs?v=mayor333-east-surface';
 /* MAYOR-068 — Civita di Bagnoregio main-town adapter.
  * Licensed OSM 2D underlay + source-identified OSM way footprints.
  * Geometric elevations/facades/bridge/cliff are NOT validated scans.
@@ -330,7 +330,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    const gardensReady=loadCivitaGardens(globalThis.fetch.bind(globalThis),status=>{group.userData.cityBuild.gardenLoad=status;});
    void Promise.all([loadCivitaMeasuredTerrain(THREE,measuredLayer,{streetY,walksReady,onStatus:message=>{group.userData.cityBuild.terrainStatus=message;}}),walksReady,gardensReady]).then(([result,walkData,gardenData])=>{
      walks=walkData;measuredWorld=result;gardenSource=gardenData;
-     try{const study=attachAerialCourts(THREE,result.layer,result.data,walkData,result.surfaceHeightAt||result.heightAt);group.userData.cityBuild.aerialCourtStudy={areaM2:study.areaM2,byRegion:study.byRegion,rejected:study.rejected,rejectedByRegion:study.rejectedByRegion,relief:study.relief,reason:study.reason};}catch(error){group.userData.cityBuild.aerialCourtStudy={reason:'error',error:String(error.message).slice(0,120)};}
+     try{const study=attachAerialCourts(THREE,result.layer,result.data,walkData,result.surfaceHeightAt||result.heightAt,{exactSurface:typeof result.surfaceHeightAt==='function'});group.userData.cityBuild.aerialCourtStudy={areaM2:study.areaM2,byRegion:study.byRegion,rejected:study.rejected,rejectedByRegion:study.rejectedByRegion,slopeSupport:study.slopeSupport,relief:study.relief,reason:study.reason};}catch(error){group.userData.cityBuild.aerialCourtStudy={reason:'error',error:String(error.message).slice(0,120)};}
      sourceRelief={heightAtLocal:result.heightAt};
      Object.assign(group.userData.cityBuild,{terrainReliefSource:result.data.source.attribution,terrainElevationSurveyed:true,terrainSurveyScale:result.data.source.scale});
      tryRenderMeasuredBuildings();
