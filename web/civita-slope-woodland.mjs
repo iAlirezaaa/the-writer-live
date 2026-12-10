@@ -19,7 +19,7 @@ export function slopeLobeVertex(l,v,heightAt,weightAt,maxY=Infinity){
  const offset=l.y-l.ground+v[1]*l.sy;
  return [x,ground+offset,z];
 }
-export function planSlopeWoodland(extent,weightAt,heightAt,data={},limit=180,diagnostics={},acceptGeometry=()=>true,infillLimit=0){
+export function planSlopeWoodland(extent,weightAt,heightAt,data={},limit=180,diagnostics={},acceptGeometry=()=>true,infillLimit=0,walks=null){
  const infillCap=Math.max(0,Math.min(MAX_SLOPE_INFILL,Math.floor(infillLimit)||0));
  if(!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite))return [];
  const maxRadius=2.8,spacing=3,cap=Math.max(0,Math.min(MAX_SLOPE_PATCHES,Math.floor(limit)||0));
@@ -29,8 +29,12 @@ export function planSlopeWoodland(extent,weightAt,heightAt,data={},limit=180,dia
  Object.assign(diagnostics,{candidates:0,clearanceRejected:0,noNearbyVolume:0,sourceRejected:0,heightRejected:0,reliefRejected:0,lobeRejected:0,supported:0,overlapRejected:0,geometryRejected:0,accepted:0,nearbyVolumes:coreVolumes.length,byRadius:{},coverageEnvelopeM2:0,coverageBySector:{}});
  if(!coreVolumes.length||!cap)return [];
  const boxDist=(x,z,b)=>Math.hypot(Math.max(b[0]-x,0,x-b[2]),Math.max(b[1]-z,0,z-b[3]));
- const lines=[...(data.paths||[]).map(p=>p.points),...(data.bridge_edges||[]),...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[])].filter(Array.isArray);
+ const offset=Array.isArray(walks?.osm_offset)&&walks.osm_offset.length===2&&walks.osm_offset.every(Number.isFinite)?walks.osm_offset:[0,0];
+ const lines=[...(data.paths||[]).map(p=>p.points?.map(q=>Array.isArray(q)?[q[0]+offset[0],q[1]+offset[1]]:null)),...(data.bridge_edges||[]),...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[])].filter(Array.isArray);
  const segments=lines.flatMap(line=>line.slice(1).map((b,i)=>[line[i],b])).filter(([a,b])=>a&&b&&[a[0],a[1],b[0],b[1]].every(Number.isFinite)).filter(([a,b])=>Math.max(a[0],b[0])>=core[0]-10&&Math.min(a[0],b[0])<=core[2]+10&&Math.max(a[1],b[1])>=core[1]-10&&Math.min(a[1],b[1])<=core[3]+10);
+ // Registered free-space routes use the same bounded width as continuous woodland.
+ const routes=(walks?.routes||[]).flatMap(r=>Array.isArray(r.points)?r.points.slice(1).map((b,i)=>[r.points[i],b]):[]).filter(([a,b])=>a&&b&&[a[0],a[1],b[0],b[1]].every(Number.isFinite)).map(([a,b])=>({a,b,pad:Math.max(3,Math.min(6,Math.max(Number(a[2])||0,Number(b[2])||0)))}));
+ diagnostics.registeredRouteSegments=routes.length;diagnostics.registeredRouteRejected=0;
  const trees=[...(data.trees_measured||[]),...(data.trees_scattered||[])].filter(t=>[t[0],t[1]].every(Number.isFinite)&&t[0]>=core[0]-8&&t[0]<=core[2]+8&&t[1]>=core[1]-8&&t[1]<=core[3]+8);
  const result=[],alternatives=[];
  for(let i=Math.ceil((Math.max(extent[0],core[0])+1.2)/spacing);i*spacing<=Math.min(extent[2],core[2])-1.2;i++)for(let j=Math.ceil((Math.max(extent[1],core[1])+1.2)/spacing);j*spacing<=Math.min(extent[3],core[3])-1.2;j++){
@@ -41,6 +45,7 @@ export function planSlopeWoodland(extent,weightAt,heightAt,data={},limit=180,dia
   let primary=false;
   for(const radius of [2.8,1.8,1.2]){
    if(x-radius<Math.max(extent[0],core[0])||z-radius<Math.max(extent[1],core[1])||x+radius>Math.min(extent[2],core[2])||z+radius>Math.min(extent[3],core[3])||volumes.some(v=>boxDist(x,z,v.box)<radius+4)||trees.some(t=>Math.hypot(x-t[0],z-t[1])<radius+3)||segments.some(([a,b])=>dist(x,z,a,b)<radius+3)){diagnostics.clearanceRejected++;continue;}
+   if(routes.some(({a,b,pad})=>dist(x,z,a,b)<radius+pad)){diagnostics.registeredRouteRejected++;continue;}
    const heights=[];let reject=null;
    for(let dx=-2;dx<=2&&!reject;dx++)for(let dz=-2;dz<=2;dz++){
     const px=x+dx*radius/2,pz=z+dz*radius/2,w=weightAt(px,pz),h=heightAt(px,pz);
@@ -109,7 +114,8 @@ export function slopeLobeNormals(vertices){
  return keys.flatMap(k=>{const n=sums.get(k),l=Math.hypot(...n);return Number.isFinite(l)&&l>1e-12?n.map(v=>v/l):[0,1,0];});
 }
 
-export function attachSlopeWoodland(THREE,layer,grid,texture,heightAt,data){
+export function attachSlopeWoodland(THREE,layer,grid,texture,heightAt,data,walks){
+ if(!Array.isArray(walks?.routes)||!walks.routes.length){layer.userData.slopeWoodlandStatus='missing-routes';return;}
  const image=texture?.image;
  if(!image?.width||!image?.height||typeof document==='undefined'){layer.userData.slopeWoodlandStatus='no-image';return;}
  const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;const ctx=canvas.getContext('2d',{willReadFrequently:true});
@@ -131,7 +137,7 @@ export function attachSlopeWoodland(THREE,layer,grid,texture,heightAt,data){
   if(!valid)return false;
   prepared.set(patch,{verts,normals});return true;
  };
- const planned=planSlopeWoodland(e,sample,heightAt,data,MAX_SLOPE_PATCHES,diagnostics,acceptGeometry,MAX_SLOPE_INFILL);
+ const planned=planSlopeWoodland(e,sample,heightAt,data,MAX_SLOPE_PATCHES,diagnostics,acceptGeometry,MAX_SLOPE_INFILL,walks);
  for(const patch of planned){
   const {verts,normals}=prepared.get(patch);
   const key=Math.floor(patch.x/48)+','+Math.floor(patch.z/48);
