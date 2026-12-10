@@ -1,4 +1,4 @@
-import {cellarViewPose} from './civita-cellar-view.js?v=mayor250';
+import {cellarViewPose} from './civita-cellar-view.js?v=mayor320';
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { openBook, setTurnSpeed } from "./book.js?v=reader-20261109-v7";
@@ -1949,7 +1949,7 @@ function setView(name) {
   document.getElementById("writer-block-map-view")?.setAttribute("aria-pressed",String(name==="civita"));
   if (name !== "follow") {
     camGoal = { pos: new THREE.Vector3(...VIEWS[name].pos), target: new THREE.Vector3(...VIEWS[name].target) };
-    // Both aspect classes stand at the observed portrait arch pose; no geometry moves.
+    // Frame the existing cellar arch and furniture for each aspect; no geometry moves.
     if (name === "cellar") {
       const pose=cellarViewPose(camera.aspect);
       camGoal.pos.fromArray(pose.pos);
