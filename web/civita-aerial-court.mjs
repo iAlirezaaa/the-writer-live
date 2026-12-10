@@ -43,8 +43,49 @@ export function eastSlopeSupport(points,heightAt,base){
  }
  return true;
 }
+
+// MAYOR-334: conservative horizontal occupancy of existing rendered vegetation.
+// Restrict the index to the registered east study. Bounds include a 10cm engineering pad.
+export function eastCoverOccupancy(THREE,layer){
+ if(!THREE?.Matrix4||!layer?.traverse)return null;
+ const occupied=new Set(),key=(x,z)=>x+','+z;
+ let invalid=false,meshes=0;
+ const add=b=>{
+  if(!b.every(Number.isFinite)){invalid=true;return;}
+  for(let x=Math.max(75,Math.floor(b[0]-.1));x<=Math.min(111,Math.floor(b[2]+.1));x++)
+   for(let z=Math.max(-32,Math.floor(b[1]-.1));z<=Math.min(14,Math.floor(b[3]+.1));z++)occupied.add(key(x,z));
+ };
+ const near=b=>b[0]<=112.1&&b[2]>=74.9&&b[1]<=15.1&&b[3]>=-32.1;
+ layer.updateWorldMatrix(true,true);
+ const inv=new THREE.Matrix4().copy(layer.matrixWorld).invert(),v=new THREE.Vector3(),instance=new THREE.Matrix4();
+ const empty=()=>[Infinity,Infinity,-Infinity,-Infinity];
+ const extend=b=>{b[0]=Math.min(b[0],v.x);b[1]=Math.min(b[1],v.z);b[2]=Math.max(b[2],v.x);b[3]=Math.max(b[3],v.z);};
+ const bounds=(box,matrix)=>{
+  const b=empty();
+  for(const x of [box.min.x,box.max.x])for(const y of [box.min.y,box.max.y])for(const z of [box.min.z,box.max.z]){
+   v.set(x,y,z).applyMatrix4(matrix);extend(b);
+  }return b;
+ };
+ layer.traverse(obj=>{
+  if(invalid||!obj.isMesh||!/(woodland|groundcover|lower-slope)/i.test(obj.name||''))return;
+  const g=obj.geometry,p=g?.getAttribute('position');if(!p||p.itemSize!==3){invalid=true;return;}
+  g.computeBoundingBox();if(!g.boundingBox||g.boundingBox.isEmpty()){invalid=true;return;}
+  const m=new THREE.Matrix4().multiplyMatrices(inv,obj.matrixWorld);meshes++;
+  if(obj.isInstancedMesh){for(let i=0;i<obj.count;i++){obj.getMatrixAt(i,instance);const b=bounds(g.boundingBox,new THREE.Matrix4().multiplyMatrices(m,instance));if(!b.every(Number.isFinite)){invalid=true;break;}if(near(b))add(b);}return;}
+  const whole=bounds(g.boundingBox,m);if(!whole.every(Number.isFinite)){invalid=true;return;}if(!near(whole))return;
+  const ix=g.getIndex(),n=ix?.count??p.count;if(n%3){invalid=true;return;}
+  for(let i=0;i<n;i+=3){
+   const b=empty();
+   for(let j=0;j<3;j++){const k=ix?ix.getX(i+j):i+j;if(!Number.isInteger(k)||k<0||k>=p.count){invalid=true;return;}v.fromBufferAttribute(p,k).applyMatrix4(m);extend(b);}
+   if(!b.every(Number.isFinite)){invalid=true;return;}if(near(b))add(b);
+  }
+ });
+ if(invalid)return null;
+ return {occupied:(x,z)=>Number.isInteger(x)&&Number.isInteger(z)&&x>=75&&x<112&&z>=-32&&z<15?occupied.has(key(x,z)):true,meshes,blockedCells:occupied.size};
+}
+
 export function planAerialCourts(data,walks,heightAt,regions=aerialCourtRegions(),options={}){
- const cells=[],byRegion={},rejectedByRegion={},slopeSupport={accepted:0,rejected:0,byRegion:{}},rejected={boundary:0,building:0,routeWall:0,root:0,square:0,height:0};
+ const cells=[],byRegion={},rejectedByRegion={},slopeSupport={accepted:0,rejected:0,byRegion:{},groundRelative:0,occupiedRejected:0,occupancyAvailable:typeof options.eastOccupied==='function'},rejected={boundary:0,building:0,routeWall:0,root:0,square:0,height:0};
  if(!data?.volumes?.length||!walks?.routes?.length||!walks?.hubs?.length||typeof heightAt!=='function'||!regions.length)return {cells,byRegion,rejected,rejectedByRegion,slopeSupport,areaM2:0,reason:'missing-source'};
  const buildings=data.volumes.filter(v=>v.ring?.length>=3&&v.ring.every(valid)&&Number.isFinite(v.base_y));
  const segments=[],add=(a,b,pad)=>{if(valid(a)&&valid(b))segments.push({a,b,pad:pad+Math.SQRT1_2});};
@@ -76,11 +117,14 @@ export function planAerialCourts(data,walks,heightAt,regions=aerialCourtRegions(
    const points=[...ring8,[.5,.5]].map(([u,v])=>[x+u,heightAt(x+u,z+v),z+v]),ys=points.map(q=>q[1]);
    const flatOK=!ys.some(y=>!Number.isFinite(y)||y<base-5||y>base+2)&&Math.max(...ys)-Math.min(...ys)<=.55;
    let slope=false;
+   // The closest plateau building base is not the datum of the registered lower east slope.
+   const groundMode=east&&options.exactSurface===true&&typeof options.eastOccupied==='function';
+   if(groundMode&&options.eastOccupied(x,z)!==false){slopeSupport.occupiedRejected++;reject('height');continue;}
    if(!flatOK){
     if(!east||options.exactSurface!==true){reject('height');continue;}
     const diag=slopeSupport.byRegion[id]??={accepted:0,rejected:0};
-    if(!eastSlopeSupport(points,heightAt,base)){slopeSupport.rejected++;diag.rejected++;reject('height');continue;}
-    slope=true;slopeSupport.accepted++;diag.accepted++;
+    if(!eastSlopeSupport(points,heightAt,groundMode?points[8][1]:base)){slopeSupport.rejected++;diag.rejected++;reject('height');continue;}
+    slope=true;slopeSupport.accepted++;diag.accepted++;if(groundMode)slopeSupport.groundRelative++;
    }
    used.add(key);cells.push({id,x,z,points,...(slope?{surfaceMode:'east-slope'}:{})});byRegion[id]=(byRegion[id]||0)+1;
   }

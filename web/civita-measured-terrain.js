@@ -535,6 +535,9 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  const layer=new THREE.Group();layer.name='civita-measured-terrain';
  layer.userData={source:CIVITA_DBT_ATTRIBUTION,measured:true,scale:'1:5000',surveyYear:2014,woodlandCoverStatus:'pending',slopeWoodlandStatus:'pending',understoryStatus:'pending',outerWoodlandStatus:'pending'};
  layer.userData.scarpControlRefinement={candidate:true,controls:scarpPlan?.controls.length||0,selected:scarpPlan?.selected.length||0,...scarpPlan?.sourceBreaklines};
+ let finishInnerCover;const innerCoverReady=new Promise(resolve=>{finishInnerCover=resolve;});
+ const innerCoverTimeout=setTimeout(()=>finishInnerCover(false),60000);
+ const finishInner=value=>{clearTimeout(innerCoverTimeout);finishInnerCover(value);};
  const hole=terrainInnerHole(inner);
  for(const [grid,cut,name] of [[outer,hole,'outer'],[inner,null,'inner']]){
   const material=terrainMaterial(THREE,streetY);
@@ -548,12 +551,13 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
    if(name==='inner')try{attachSlopeWoodland(THREE,layer,grid,texture,surfaceHeightAt,data,walkData);}catch{layer.userData.slopeWoodlandStatus='error';onStatus('مطالعهٔ پوشش دامنه بارگیری نشد');}
    if(name==='outer')try{attachOuterWoodland(THREE,layer,grid,inner.extent,texture,surfaceHeightAt,data,walkData,material);}catch{layer.userData.outerWoodlandStatus='error';onStatus('مطالعهٔ پوشش گیاهی پیرامون بارگذاری نشد');}
    if(name==='inner')try{attachWoodlandUnderstory(THREE,layer,grid,texture,surfaceHeightAt,data);}catch{layer.userData.understoryStatus='error';onStatus('مطالعهٔ پوشش گیاهی افزوده بارگذاری نشد');}
-  },undefined,()=>{if(name==='inner'){layer.userData.woodlandCoverStatus='texture-error';layer.userData.understoryStatus='texture-error';layer.userData.slopeWoodlandStatus='texture-error';}if(name==='outer')layer.userData.outerWoodlandStatus='texture-error';onStatus('تصویر پوشش زمین بارگذاری نشد');});
+   if(name==='inner')finishInner(['woodlandCoverStatus','slopeWoodlandStatus','understoryStatus'].every(k=>['ready','empty'].includes(layer.userData[k]))&&['candidate','empty'].includes(layer.userData.courtRootCoverDiagnostics?.reason));
+  },undefined,()=>{if(name==='inner'){finishInner(false);layer.userData.woodlandCoverStatus='texture-error';layer.userData.understoryStatus='texture-error';layer.userData.slopeWoodlandStatus='texture-error';}if(name==='outer')layer.userData.outerWoodlandStatus='texture-error';onStatus('تصویر پوشش زمین بارگذاری نشد');});
  }
  // Past the survey window the land continues as a plain ring that the haze swallows, so the map has no edge.
  const horizon=new THREE.Mesh(new THREE.RingGeometry(900,6000,64),new THREE.MeshStandardMaterial({color:0x4c5a3c,roughness:1}));
  horizon.rotation.x=-Math.PI/2;horizon.position.set(-200,-150,0);horizon.name='civita-horizon-land';layer.add(horizon);
  parent.add(layer);
  onStatus('زمین از نقشهٔ اندازه‌گیری‌شدهٔ منطقهٔ لاتزیو ساخته شد');
- return {layer,data,heightAt,surfaceHeightAt};
+ return {layer,data,heightAt,surfaceHeightAt,innerCoverReady};
 }
