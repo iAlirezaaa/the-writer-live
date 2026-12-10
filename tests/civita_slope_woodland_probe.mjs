@@ -49,3 +49,16 @@ assert.deepEqual(normals.slice(0,3),normals.slice(9,12));assert.deepEqual(normal
 for(let i=0;i<normals.length;i+=3)assert.ok(Math.abs(Math.hypot(...normals.slice(i,i+3))-1)<1e-8);
 assert.deepEqual(slopeLobeNormals(Array(9).fill(0)),[0,1,0,0,1,0,0,1,0]);
 assert.throws(()=>slopeLobeNormals([1,2,3]),RangeError);console.log('CIVITA-SLOPE-SHARED-NORMALS-OK');
+
+// MAYOR-319: preserve the full primary sequence and fill only independently supported, disjoint smaller envelopes.
+import {MAX_SLOPE_INFILL} from '../web/civita-slope-woodland.mjs';
+const d319={},expanded=planSlopeWoodland(ext,()=>1,flat,{volumes},180,d319,()=>true,MAX_SLOPE_INFILL);
+assert.deepEqual(expanded.slice(0,base.length),base);
+assert.equal(d319.primaryAccepted,base.length);assert.ok(d319.infillAccepted>0&&d319.infillAccepted<=MAX_SLOPE_INFILL);
+assert.equal(expanded.length,base.length+d319.infillAccepted);
+assert.ok(expanded.slice(base.length).every(p=>p.radius<=1.8));
+assert.ok(expanded.every((p,i)=>expanded.slice(i+1).every(q=>Math.hypot(p.x-q.x,p.z-q.z)>=p.radius+q.radius+.1)));
+assert.equal(planSlopeWoodland(ext,()=>0,flat,{volumes},180,{},()=>true,MAX_SLOPE_INFILL).length,0);
+const masked=planSlopeWoodland(ext,(x,z)=>Math.abs(z-30)<=1.35?1:0,flat,{volumes,paths:[{points:[[-80,24],[80,24]]}]},180,{},()=>true,MAX_SLOPE_INFILL);
+assert.ok(masked.every(p=>p.radius===1.2&&Math.abs(p.z-24)>=p.radius+3));
+console.log('CIVITA-SLOPE-SOURCE-INFILL-OK',{primary:d319.primaryAccepted,infill:d319.infillAccepted,alternatives:d319.supportedAlternatives});
