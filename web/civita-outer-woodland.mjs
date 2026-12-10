@@ -174,7 +174,24 @@ export function refinedApronSurface(cells,heightAt,weightAt){
  return {positions,...stats};
 }
 
-function attachNorthApron(THREE,layer,cells,sector,heightAt,weightAt){
+// MAYOR-327: reuse the same registered DBGT drape as the underlying outer terrain.
+export function apronDrapeUV(positions,extent){
+ if(!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite)||positions.length%3||extent[2]<=extent[0]||extent[3]<=extent[1])throw new RangeError('Invalid apron drape geometry');
+ const [x0,z0,x1,z1]=extent,out=[];
+ for(let i=0;i<positions.length;i+=3){
+  const u=(positions[i]-x0)/(x1-x0),v=1-(positions[i+2]-z0)/(z1-z0);
+  if(!Number.isFinite(u+v)||u< -1e-7||u>1+1e-7||v< -1e-7||v>1+1e-7)throw new RangeError('Apron outside registered drape');
+  out.push(Math.max(0,Math.min(1,u)),Math.max(0,Math.min(1,v)));
+ }
+ return out;
+}
+// Source colour is a land-cover proxy, not a species colour measurement.
+export function outerProxyColour(r,g,b){
+ if(![r,g,b].every(v=>Number.isFinite(v)&&v>=0&&v<=255))return null;
+ const linear=v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};
+ return [r,g,b].map(v=>linear(v)*.86+.014);
+}
+function attachNorthApron(THREE,layer,cells,sector,heightAt,weightAt,texture,extent){
  const {positions:verts,...stats}=refinedApronSurface(cells,heightAt,weightAt);
  if(!verts.length)return stats;
  const geo=new THREE.BufferGeometry();
@@ -182,7 +199,8 @@ function attachNorthApron(THREE,layer,cells,sector,heightAt,weightAt){
  // Shared coordinates (including neighbouring cells) receive continuous area-weighted normals.
  // Positions, source mask and triangle count remain exactly unchanged.
  geo.setAttribute('normal',new THREE.Float32BufferAttribute(smoothOuterLobeNormals(verts,verts.length),3));geo.computeBoundingSphere();
- const material=new THREE.MeshStandardMaterial({color:0x344825,roughness:1,flatShading:false});
+ geo.setAttribute('uv',new THREE.Float32BufferAttribute(apronDrapeUV(verts,extent),2));
+ const material=new THREE.MeshStandardMaterial({color:0xffffff,map:texture,roughness:1,metalness:0,flatShading:false});
  const mesh=new THREE.Mesh(geo,material);mesh.name='civita-'+sector+'-apron-understory-study';mesh.receiveShadow=true;
  mesh.userData={interpretive:true,source:'Regione Lazio DBGT 2014 outer colour drape proxy',cells:cells.length,areaM2:cells.reduce((sum,c)=>sum+(c.step||10)**2,0),physicalCollider:false,relief:stats};layer.add(mesh);return stats;
 }
@@ -194,8 +212,9 @@ export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightA
  const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
  const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx){layer.userData.outerWoodlandStatus='no-sampler';return;}
  ctx.drawImage(image,0,0);const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
- const e=grid.extent,weight=(x,z)=>{const u=(x-e[0])/(e[2]-e[0]),v=(z-e[1])/(e[3]-e[1]);if(!Number.isFinite(u+v)||u<0||u>1||v<0||v>1)return 0;
- const i=4*(Math.min(canvas.height-1,Math.floor(v*canvas.height))*canvas.width+Math.min(canvas.width-1,Math.floor(u*canvas.width)));return woodlandWeight(pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]);};
+ const e=grid.extent,sample=(x,z)=>{const u=(x-e[0])/(e[2]-e[0]),v=(z-e[1])/(e[3]-e[1]);if(!Number.isFinite(u+v)||u<0||u>1||v<0||v>1)return null;
+ const i=4*(Math.min(canvas.height-1,Math.floor(v*canvas.height))*canvas.width+Math.min(canvas.width-1,Math.floor(u*canvas.width)));return [pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]];};
+ const weight=(x,z)=>{const rgba=sample(x,z);return rgba?woodlandWeight(...rgba):0;};
  const routeDiagnostics={},plan=planOuterWoodland(e,innerExtent,weight,heightAt,data,480,walks,routeDiagnostics);
  const template=new THREE.IcosahedronGeometry(1,0);
  const positions=template.attributes.position.array,blocks=new Map();
@@ -206,7 +225,7 @@ export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightA
   if(!verts){rejected++;continue;}
   const key=Math.floor(patch.x/160)+','+Math.floor(patch.z/160);
   if(!blocks.has(key))blocks.set(key,{positions:[],colors:[],normals:[]});
-  const block=blocks.get(key),color=[.06+patch.tone*.035,.115+patch.tone*.055,.03+patch.tone*.018];
+  const block=blocks.get(key),rgba=sample(patch.x,patch.z),color=(rgba&&outerProxyColour(...rgba.slice(0,3)))||[.06+patch.tone*.035,.115+patch.tone*.055,.03+patch.tone*.018];
   block.positions.push(...verts);
   block.normals.push(...smoothOuterLobeNormals(verts,positions.length));
   for(let i=0;i<verts.length/3;i++)block.colors.push(...color);
@@ -217,11 +236,11 @@ export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightA
  layer.userData.outerWoodlandPatches=accepted;
  const routeCache=createApronRouteCache(data,walks);
  const north=refineNorthApron(e,innerExtent,weight,heightAt,data,walks,plan,null,routeCache);
- const apronRelief={north:attachNorthApron(THREE,layer,north.cells,'north',heightAt,weight)};
+ const apronRelief={north:attachNorthApron(THREE,layer,north.cells,'north',heightAt,weight,texture,e)};
  const {east,south}=planSideAprons(e,innerExtent,weight,heightAt,data,walks,plan,routeCache);
- apronRelief.east=attachNorthApron(THREE,layer,east.cells,'east',heightAt,weight);apronRelief.south=attachNorthApron(THREE,layer,south.cells,'south',heightAt,weight);
+ apronRelief.east=attachNorthApron(THREE,layer,east.cells,'east',heightAt,weight,texture,e);apronRelief.south=attachNorthApron(THREE,layer,south.cells,'south',heightAt,weight,texture,e);
  const corridors=planOuterCorridors(e,innerExtent,weight,heightAt,data,walks,plan,routeCache);
- for(const [sector,study] of Object.entries(corridors))apronRelief[sector]=attachNorthApron(THREE,layer,study.cells,sector,heightAt,weight);
+ for(const [sector,study] of Object.entries(corridors))apronRelief[sector]=attachNorthApron(THREE,layer,study.cells,sector,heightAt,weight,texture,e);
  const corridorSummary=Object.fromEntries(Object.entries(corridors).map(([sector,study])=>[sector,{cells:study.cells.length,areaM2:study.areaM2,coarseCells:study.coarseCells,fineCells:study.fineCells}]));
  layer.userData.outerWoodlandDiagnostics={corridors:corridorSummary,apronRelief,apronRouteIndexBuilds:routeCache.builds,smoothLobes:accepted*3,planned:plan.length,accepted,rejected,...routeDiagnostics,northApronCells:north.cells.length,northApronM2:north.areaM2,northApronCoarseCells:north.coarseCells,northApronFineCells:north.fineCells,eastApronCells:east.cells.length,eastApronM2:east.areaM2,eastApronCoarseCells:east.coarseCells,eastApronFineCells:east.fineCells,southApronCells:south.cells.length,southApronM2:south.areaM2,southApronCoarseCells:south.coarseCells,southApronFineCells:south.fineCells};
  if(!accepted)return;
