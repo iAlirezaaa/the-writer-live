@@ -75,6 +75,20 @@ export function planSlopeWoodland(extent,weightAt,heightAt,data={},limit=180,dia
  diagnostics.accepted=accepted.length;return accepted;
 }
 
+
+// MAYOR-318: smooth shared vertices within each terrain-following lobe.
+// Do not weld different lobes or move any vertex; source tests and triangle budget unchanged.
+export function slopeLobeNormals(vertices){
+ if(vertices.length%9!==0)throw new RangeError('Expected triangles');
+ const sums=new Map(),keys=[],key=(i)=>vertices.slice(i,i+3).map(v=>Math.round(v*1e6)).join(',');
+ for(let i=0;i<vertices.length;i+=9){
+  const u=[0,1,2].map(k=>vertices[i+3+k]-vertices[i+k]),v=[0,1,2].map(k=>vertices[i+6+k]-vertices[i+k]);
+  const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+  for(const j of [i,i+3,i+6]){const k=key(j),s=sums.get(k)||[0,0,0];keys.push(k);for(let t=0;t<3;t++)s[t]+=n[t];sums.set(k,s);}
+ }
+ return keys.flatMap(k=>{const n=sums.get(k),l=Math.hypot(...n);return Number.isFinite(l)&&l>1e-12?n.map(v=>v/l):[0,1,0];});
+}
+
 export function attachSlopeWoodland(THREE,layer,grid,texture,heightAt,data){
  const image=texture?.image;
  if(!image?.width||!image?.height||typeof document==='undefined'){layer.userData.slopeWoodlandStatus='no-image';return;}
@@ -84,33 +98,35 @@ export function attachSlopeWoodland(THREE,layer,grid,texture,heightAt,data){
  const diagnostics={},template=new THREE.IcosahedronGeometry(1,0),p=template.attributes.position,blocks=new Map(),prepared=new Map();
  // Warp every vertex before reserving a footprint; failed geometry leaves the location and budget available.
  const acceptGeometry=patch=>{
-  const verts=[];let valid=true;
+  const verts=[],normals=[];let valid=true;
   for(const lobe of patch.lobes){
+   const start=verts.length;
    for(let i=0;i<p.count;i++){
     const v=slopeLobeVertex(lobe,[p.getX(i),p.getY(i),p.getZ(i)],heightAt,sample,patch.maxY);
     if(!v){valid=false;break;}verts.push(...v);
    }
    if(!valid)break;
+   normals.push(...slopeLobeNormals(verts.slice(start)));
   }
   if(!valid)return false;
-  prepared.set(patch,verts);return true;
+  prepared.set(patch,{verts,normals});return true;
  };
  const planned=planSlopeWoodland(e,sample,heightAt,data,MAX_SLOPE_PATCHES,diagnostics,acceptGeometry);
  for(const patch of planned){
-  const verts=prepared.get(patch);
+  const {verts,normals}=prepared.get(patch);
   const key=Math.floor(patch.x/48)+','+Math.floor(patch.z/48);
-  if(!blocks.has(key))blocks.set(key,{positions:[],colors:[]});
+  if(!blocks.has(key))blocks.set(key,{positions:[],colors:[],normals:[]});
   const block=blocks.get(key),color=[.06+patch.tone*.045,.13+patch.tone*.07,.028+patch.tone*.022];
-  block.positions.push(...verts);for(let j=0;j<verts.length/3;j++)block.colors.push(...color);
+  block.positions.push(...verts);block.normals.push(...normals);for(let j=0;j<verts.length/3;j++)block.colors.push(...color);
  }
  template.dispose();
  const actual=planned.length;
  diagnostics.planned=actual+diagnostics.geometryRejected;
  layer.userData.slopeWoodlandDiagnostics=diagnostics;layer.userData.slopeWoodlandStatus=actual?'ready':'empty';if(!actual)return;
  const group=new THREE.Group();group.name='civita-lower-slope-woodland';group.userData={interpretive:true,source:'Regione Lazio DBGT 2014 colour drape and measured lower terrain',patches:actual,diagnostics,triangles:actual*60,lobes:actual*3,physicalCollider:false};
- const material=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,flatShading:true});
+ const material=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,flatShading:false});
  for(const [key,block] of blocks){
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(block.positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(block.colors,3));geo.computeVertexNormals();geo.computeBoundingSphere();
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(block.positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(block.colors,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(block.normals,3));geo.computeBoundingSphere();
   const mesh=new THREE.Mesh(geo,material);mesh.name='lower-slope-'+key;mesh.receiveShadow=true;group.add(mesh);
  }
  layer.add(group);

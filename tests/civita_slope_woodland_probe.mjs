@@ -41,3 +41,11 @@ let attempted=0;const recovered={},filled=planSlopeWoodland(ext,()=>1,flat,{volu
 assert.equal(filled.length,base.length);assert.equal(recovered.geometryRejected,12);assert.equal(recovered.accepted,filled.length);
 assert.equal(planSlopeWoodland(ext,()=>1,flat,{volumes},180,{},()=>false).length,0);
 console.log('CIVITA-SLOPE-COVERAGE-BACKFILL-OK',{full:full.length,areaEnvelope:fullDiag.coverageEnvelopeM2,geometryRejected:recovered.geometryRejected});
+
+import {slopeLobeNormals} from '../web/civita-slope-woodland.mjs';
+const tri=[0,0,0,0,0,1,1,0,0, 0,0,0,1,0,0,0,1,0];
+const normals=slopeLobeNormals(tri);assert.equal(normals.length,tri.length);
+assert.deepEqual(normals.slice(0,3),normals.slice(9,12));assert.deepEqual(normals.slice(6,9),normals.slice(12,15));
+for(let i=0;i<normals.length;i+=3)assert.ok(Math.abs(Math.hypot(...normals.slice(i,i+3))-1)<1e-8);
+assert.deepEqual(slopeLobeNormals(Array(9).fill(0)),[0,1,0,0,1,0,0,1,0]);
+assert.throws(()=>slopeLobeNormals([1,2,3]),RangeError);console.log('CIVITA-SLOPE-SHARED-NORMALS-OK');

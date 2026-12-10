@@ -108,6 +108,48 @@ export function aerialCourtNormals(vertices){
  }
  return keys.flatMap(k=>{const n=sums.get(k),l=Math.hypot(...n);return l>0?n.map(v=>v/l):[0,1,0];});
 }
+
+// MAYOR-318: quartiles of screened green pixels in the existing registered
+// 672x381 MindEarth/AGEA derivative (G>R+3, G>B+8, 45<G<180).
+// Aggregates only; imagery, shadow/season and reflectance are not interchangeable.
+// N-05 had only 2 qualifying pixels: retain the old neutral palette, not a measured colour.
+export const COURT_COLOUR_EVIDENCE=Object.freeze({
+ 'NW-01':{n:317,q:[[75,84,66],[87,98,77],[102,113,90]]},
+ 'N-02':{n:290,q:[[73,80,63],[88,95,76],[106,114,91]]},
+ 'N-03':{n:896,q:[[78,88,69],[92,102,81],[104,114,91]]},
+ 'NW-04':{n:111,q:[[67,77,64],[80,88,73],[95,100,82]]},
+ 'S-02':{n:679,q:[[85,94,74],[95,105,81],[104,113,89]]},
+ 'N-04':{n:267,q:[[76,86,67],[93,101,81],[106,114,92]]},
+ 'C-01':{n:97,q:[[78,85,69],[88,95,77],[103,111,90]]},
+ 'S-03':{n:253,q:[[91,98,75],[109,117,89],[120,125,98]]},
+ 'N-05':{n:2,q:null}
+});
+const courtLinear=v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};
+export function aerialCourtColour(id,x,z){
+ const e=COURT_COLOUR_EVIDENCE[id],fallback=[89,99,71];
+ if(!e||e.n<50||!e.q)return fallback.map(courtLinear);
+ // Continuous, bounded illustrative variation, not a pixel-to-ground map.
+ const t=Math.max(0,Math.min(1,.5+.30*Math.sin(x*.73+z*.29)*Math.cos(z*.53-x*.31)+.18*Math.sin(x*1.67+z*1.13)));
+ const a=t<.5?e.q[0]:e.q[1],b=t<.5?e.q[1]:e.q[2],u=t<.5?2*t:2*t-1;
+ return a.map((v,i)=>courtLinear(v+(b[i]-v)*u));
+}
+export function aerialCourtColors(cells,vertices){
+ if(vertices.length!==cells.length*72)throw new RangeError('Court colour topology mismatch');
+ const regions=new Map(),ids=[];
+ for(let i=0;i<vertices.length;i+=3){
+  const key=vertices.slice(i,i+3).join(','),id=cells[Math.floor(i/72)].id;
+  if(!regions.has(key))regions.set(key,new Set());
+  regions.get(key).add(id);ids.push(key);
+ }
+ const colours=new Map();
+ for(let i=0;i<vertices.length;i+=3){
+  const key=ids[i/3];if(colours.has(key))continue;
+  const rows=[...regions.get(key)].map(id=>aerialCourtColour(id,vertices[i],vertices[i+2]));
+  colours.set(key,[0,1,2].map(k=>rows.reduce((s,r)=>s+r[k],0)/rows.length));
+ }
+ return ids.flatMap(k=>colours.get(k));
+}
+
 export function attachAerialCourts(THREE,layer,data,walks,heightAt){const plan=planAerialCourts(data,walks,heightAt);const {vertices, ...relief}=aerialCourtReliefVertices(plan.cells);plan.relief=relief;layer.userData.aerialCourtStudy={...src,areaM2:plan.areaM2,byRegion:plan.byRegion,rejected:plan.rejected,rejectedByRegion:plan.rejectedByRegion,relief,reason:plan.reason,interpretive:true};if(!plan.cells.length)return plan;
- const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(vertices),3));g.computeBoundingSphere();const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x596347,roughness:1}));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);return plan;}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(vertices),3));g.setAttribute('color',new THREE.Float32BufferAttribute(aerialCourtColors(plan.cells,vertices),3));g.computeBoundingSphere();const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1}));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);return plan;}
 export {src as COURT_AERIAL_SOURCE,ties as COURT_TIES};
