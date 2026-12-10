@@ -59,3 +59,17 @@ for(let i=0;i<normals.length;i+=3)assert.ok(Math.abs(Math.hypot(...normals.slice
 assert.deepEqual(smoothOuterLobeNormals([0,0,0,0,0,0,0,0,0],9),[0,1,0,0,1,0,0,1,0]);
 assert.throws(()=>smoothOuterLobeNormals(v,10));
 console.log('CIVITA-OUTER-CORRIDORS-OK',Object.fromEntries(Object.entries(corridor).map(([k,c])=>[k,c.areaM2])));
+
+// MAYOR-325: all eight regions reuse the same two exact clearance indices per assembly.
+{
+ const {createApronRouteCache,northApronVertices,refineNorthApron}=await import('../web/civita-outer-woodland.mjs');
+ const cache=createApronRouteCache(westData,ww);
+ assert.deepEqual(planSideAprons(whole,fine,()=>1,flat,westData,ww,[],cache),planSideAprons(whole,fine,()=>1,flat,westData,ww));
+ assert.deepEqual(planOuterCorridors(whole,fine,()=>1,flat,westData,ww,[],cache),corridor);
+ assert.deepEqual(refineNorthApron(whole,fine,()=>1,flat,westData,ww,[],null,cache),refineNorthApron(whole,fine,()=>1,flat,westData,ww));
+ assert.equal(cache.builds,2);assert.equal(cache.forStep(5),cache.forStep(5));assert.throws(()=>cache.forStep(3));
+ const verts=northApronVertices(corridor.west.cells),n=smoothOuterLobeNormals(verts,verts.length),seen=new Map();
+ assert.equal(n.length,verts.length);
+ for(let i=0;i<verts.length;i+=3){const k=verts.slice(i,i+3).map(v=>Math.round(v*1e6)).join(',');const value=n.slice(i,i+3);assert.ok(Math.abs(Math.hypot(...value)-1)<1e-8);if(seen.has(k))assert.deepEqual(value,seen.get(k));seen.set(k,value);}
+ console.log('CIVITA-APRON-CONTINUITY-OK',{routeIndexBuilds:cache.builds,vertices:verts.length/3});
+}

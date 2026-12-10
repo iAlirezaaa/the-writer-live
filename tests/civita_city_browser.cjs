@@ -355,6 +355,7 @@ async function sourceCensus(){
     assert.equal(outer.triangles,outer.patches*60);
     assert.ok(outer.diagnostics.registeredRouteSegments>0,'Outer cover must use registered routes');
     assert.equal(outer.diagnostics.smoothLobes,outer.lobes);
+    assert.equal(outer.diagnostics.apronRouteIndexBuilds,2,'Eight outer regions share two clearance indices');
     assert.deepEqual(Object.keys(outer.diagnostics.corridors).sort(),['northEast','northWest','southEast','southWest','west']);
     for(const d of Object.values(outer.diagnostics.corridors)){assert.equal(d.cells,d.coarseCells+d.fineCells);assert.equal(d.areaM2,d.coarseCells*100+d.fineCells*25);}
     for(const sector of ['north','east','south']){const d=outer.diagnostics;assert.equal(d[sector+'ApronCells'],d[sector+'ApronCoarseCells']+d[sector+'ApronFineCells']);assert.equal(d[sector+'ApronM2'],100*d[sector+'ApronCoarseCells']+25*d[sector+'ApronFineCells']);}
