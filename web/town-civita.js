@@ -15,11 +15,11 @@ import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-f
 import {bridgeEdges} from './civita-details.js?v=mayor277-woodland-geometry';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
-import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor327-apron-drape';
+import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor330-garden-scarp';
 import {buildCivitaBuildings,overlapsSite} from './civita-buildings.js?v=mayor249-crown-relief';
 import {buildCivitaDetails} from './civita-details.js?v=mayor277-woodland-geometry';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor197-approach';
-import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor297-slope-support';
+import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor330-garden-scarp';
 
 // MAYOR-157/282: source envelopes; roof-point-supported interpretive profiles only.
  // No invented doors, no roofs without admissible source relief, never a collider. Exclude known passage volumes
