@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {courtRegistration,COURT_TIES,aerialCourtRegions,planAerialCourts,aerialCourtVertices,aerialCourtNormals,aerialCourtReliefVertices,aerialCourtReliefRegions} from '../web/civita-aerial-court.mjs';
-const fit=courtRegistration();assert.ok(fit&&fit.holdoutPx<2);assert.equal(courtRegistration([...COURT_TIES.slice(0,2),{...COURT_TIES[2],image:[535,40]}]),null);assert.equal(aerialCourtRegions().length,10);
+const fit=courtRegistration();assert.ok(fit&&fit.holdoutPx<2);assert.equal(courtRegistration([...COURT_TIES.slice(0,2),{...COURT_TIES[2],image:[535,40]}]),null);assert.equal(aerialCourtRegions().length,13);
 const r=[{id:'fixture',ring:[[-30,-30],[-10,-30],[-10,-10],[-30,-10]],marginM:2}],data={volumes:[{ring:[[-36,-30],[-33,-30],[-33,-10],[-36,-10]],base_y:0}],trees_measured:[],trees_scattered:[]},walks={routes:[{points:[[-30,-20,1],[-10,-20,1]]}],hubs:[{kind:'square',x:99,z:99}]};
 const p=planAerialCourts(data,walks,()=>0,r);assert.ok(p.areaM2>0);assert.equal(p.cells.length,p.areaM2);assert.ok(p.cells.every(c=>Math.abs(c.z+.5+20)>2));assert.equal(aerialCourtVertices(p.cells).length,p.cells.length*72);assert.equal(planAerialCourts(data,null,()=>0,r).areaM2,0);assert.equal(planAerialCourts(data,walks,()=>NaN,r).areaM2,0);assert.equal(planAerialCourts(data,walks,(x,z)=>x,r).areaM2,0);assert.ok(planAerialCourts({...data,trees_measured:[[-20,-15,0]]},walks,()=>0,r).areaM2<p.areaM2);assert.ok(planAerialCourts({...data,boundary_walls:[[[-30,-15],[-10,-15]]]},walks,()=>0,r).areaM2<p.areaM2);console.log('AERIAL-COURT-OK',JSON.stringify({fixtureAreaM2:p.areaM2,holdoutPx:fit.holdoutPx,regions:aerialCourtRegions().map(r=>r.id)}));
 
@@ -12,7 +12,7 @@ const sv=aerialCourtVertices(slope),sn=aerialCourtNormals(sv);for(let i=0;i<sn.l
 console.log('AERIAL-COURT-CONTINUOUS-NORMALS-OK');
 
 // Southern coverage is explicit, not a blanket relaxation of the northern admission window.
-const regions=aerialCourtRegions();assert.deepEqual(regions.map(r=>r.id),['NW-01','N-02','N-03','NW-04','S-01','S-02','N-04','C-01','S-03','W-05']);
+const regions=aerialCourtRegions();assert.deepEqual(regions.map(r=>r.id),['NW-01','N-02','N-03','NW-04','S-01','S-02','N-04','C-01','S-03','W-05','N-05','S-04','S-05']);
 for(const r of regions.filter(r=>r.id.startsWith('S-')||r.id==='W-05'))assert.ok(r.ring.every(q=>q[1]>15&&q[1]<65));
 const southRegion={id:'S-01',ring:[[-10,25],[10,25],[10,45],[-10,45]],marginM:2};
 const southData={volumes:[{ring:[[-16,25],[-13,25],[-13,45],[-16,45]],base_y:0}],trees_measured:[],trees_scattered:[]};
@@ -24,10 +24,13 @@ console.log('AERIAL-COURT-SOUTH-BOUNDED-OK',JSON.stringify({fixtureAreaM2:sp.are
 // Report why each reviewed polygon is empty without weakening existing safety margins.
 for(const key of Object.keys(p.rejected))assert.equal(Object.values(p.rejectedByRegion).reduce((sum,r)=>sum+r[key],0),p.rejected[key]);
 assert.ok(p.rejectedByRegion.fixture.routeWall>0);
-for(const id of ['S-03','W-05'])assert.equal(planAerialCourts(southData,southWalks,()=>0,[{...southRegion,id}]).areaM2,sp.areaM2);
+for(const id of ['S-03','W-05','S-04','S-05'])assert.equal(planAerialCourts(southData,southWalks,()=>0,[{...southRegion,id}]).areaM2,sp.areaM2);
 console.log('AERIAL-COURT-DISTRICT-REJECTION-OK');
 
 // Source-screened relief must preserve all accepted cells and clearance-hole borders.
 const reliefCells=[];for(let x=0;x<5;x++)for(let z=0;z<5;z++)if(x!==2||z!==2)reliefCells.push({id:'fixture',x,z,points:[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0],[.5,.5]].map(([u,v])=>[x+u,0,z+v])});
 const rp={id:'p',region:'fixture',ring:[[-1,-1],[-1,6],[6,6],[6,-1]]};const rr=aerialCourtReliefVertices(reliefCells,[rp]);assert.equal(rr.vertices.length,reliefCells.length*72);assert.equal(rr.maxLiftM,.42);assert.ok(rr.raisedCells>0);assert.equal(aerialCourtReliefVertices(reliefCells,[{...rp,region:'other'}]).raisedCells,0);assert.equal(aerialCourtReliefRegions().length,3);const heights=new Map();for(let i=0;i<rr.vertices.length;i+=3){const [x,y,z]=rr.vertices.slice(i,i+3),k=x+','+z;if(heights.has(k))assert.equal(heights.get(k),y);heights.set(k,y);if(x===0||x===5||z===0||z===5||(x>=2&&x<=3&&z>=2&&z<=3))assert.ok(Math.abs(y-.045)<1e-9);}
 console.log('AERIAL-COURT-RELIEF-OK',JSON.stringify({raisedCells:rr.raisedCells,maxLiftM:rr.maxLiftM}));
+
+// MAYOR-316: added source outlines are unique, bounded and cannot override old coverage.
+const allRegions=aerialCourtRegions();assert.equal(new Set(allRegions.map(x=>x.id)).size,13);assert.ok(allRegions.slice(10).every(r=>r.marginM===2&&r.ring.every(p=>p[0]>=-120&&p[0]<=100&&p[1]>=-110&&p[1]<=65)));const union=planAerialCourts(southData,southWalks,()=>0,[southRegion,{...southRegion,id:'S-04'}]);assert.equal(union.areaM2,sp.areaM2);assert.equal(union.byRegion['S-04'],undefined);console.log('AERIAL-COURT-MAYOR316-BOUNDED-OK');
