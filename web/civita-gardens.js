@@ -68,6 +68,13 @@ export function gardenClearance(data,walks){
   if(!Array.isArray(t)||!Number.isFinite(t[0])||!Number.isFinite(t[1]))continue;
   const [x,z]=t,reserve=.60;add({tree:[x,z],reserve},[x-reserve,z-reserve,x+reserve,z+reserve]);
  }
+ // MAYOR-330: keep all garden planting envelopes away from mapped cliff breaks.
+ // The 0.28m reserve is interpretive safety, not a measured scarp width.
+ for(const line of data.scarps||[])for(let i=1;i<line.length;i++){
+  const a=line[i-1],b=line[i];if(!a||!b||![a[0],a[1],b[0],b[1]].every(Number.isFinite))continue;
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.05)continue;
+  const reserve=.28;add({a,b,reserve},[Math.min(a[0],b[0])-reserve,Math.min(a[1],b[1])-reserve,Math.max(a[0],b[0])+reserve,Math.max(a[1],b[1])+reserve]);
+ }
  for(const route of walks?.routes||[])for(let i=1;i<route.points.length;i++){
   const a=route.points[i-1],b=route.points[i],p=a.slice(0,2).join(','),q=b.slice(0,2).join(','),id=p<q?p+'|'+q:q+'|'+p;
   if(seen.has(id))continue;seen.add(id);

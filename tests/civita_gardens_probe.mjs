@@ -212,3 +212,14 @@ console.log('CIVITA-GARDENS-OK',JSON.stringify({...built.counts,supportRaycasts,
   assert.equal(gardenBladePlacement({x:0,z:0,height:.2,yaw:0,side:0},()=>NaN),null);
   console.log('CIVITA-GARDEN-SLOPE-SUPPORT-OK',JSON.stringify({crowns:plants.length,raised:built.counts.raisedCrowns,maxLift:built.counts.maxCrownLiftM,herbs:blades.count}));
  }
+
+ // MAYOR-330: scarp exclusion applies to primary shrubs, herbs and infill via shared clearance.
+ {
+  const clearScarp=gardenClearance({volumes:[],scarps:[[[7.9,-2],[7.9,2]],[[0,0],[0,0]],[[NaN,0],[1,0]]]},{routes:[]});
+  assert.equal(clearScarp(8.05,0,0),false,'mapped scarp reserve crosses bucket boundary');
+  assert.equal(clearScarp(8.25,0,.11),false,'groundcover envelope cannot cross cliff break');
+  assert.equal(clearScarp(8.55,0,.22),true,'unrelated ground remains eligible');
+  assert.equal(clearScarp(7.9,2.35,.11),false,'endpoint reserve');
+  assert.equal(clearScarp(7.9,2.6,.11),true);
+  console.log('CIVITA-GARDEN-SCARP-CLEARANCE-OK');
+ }
