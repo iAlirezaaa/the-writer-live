@@ -62,3 +62,11 @@ assert.equal(planSlopeWoodland(ext,()=>0,flat,{volumes},180,{},()=>true,MAX_SLOP
 const masked=planSlopeWoodland(ext,(x,z)=>Math.abs(z-30)<=1.35?1:0,flat,{volumes,paths:[{points:[[-80,24],[80,24]]}]},180,{},()=>true,MAX_SLOPE_INFILL);
 assert.ok(masked.every(p=>p.radius===1.2&&Math.abs(p.z-24)>=p.radius+3));
 console.log('CIVITA-SLOPE-SOURCE-INFILL-OK',{primary:d319.primaryAccepted,infill:d319.infillAccepted,alternatives:d319.supportedAlternatives});
+
+// MAYOR-321: translate OSM paths and reserve actual registered walk envelope.
+const routeDiag={},registered={osm_offset:[0,8],routes:[{points:[[-80,0,5],[80,0,5]]}]};
+const registeredCover=planSlopeWoodland(ext,()=>1,flat,{volumes,paths:[{points:[[-80,24],[80,24]]}]},180,routeDiag,()=>true,MAX_SLOPE_INFILL,registered);
+assert.ok(registeredCover.length>0&&routeDiag.registeredRouteRejected>0);
+assert.equal(routeDiag.registeredRouteSegments,1);
+assert.ok(registeredCover.every(p=>Math.abs(p.z-32)>=p.radius+3&&Math.abs(p.z)>=p.radius+5));
+console.log('CIVITA-SLOPE-REGISTERED-ROUTES-OK',{accepted:registeredCover.length,rejected:routeDiag.registeredRouteRejected});

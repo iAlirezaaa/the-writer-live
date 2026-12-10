@@ -2,7 +2,7 @@ import {geoToCivita} from './civita-geo.mjs';
 import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor288-court-evidence';
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor257';
 import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor258';
-import {attachSlopeWoodland} from './civita-slope-woodland.mjs?v=mayor319';
+import {attachSlopeWoodland} from './civita-slope-woodland.mjs?v=mayor321-route-clearance';
 import {attachOuterWoodland} from './civita-outer-woodland.mjs?v=mayor286-north-subcells';
 /* MAYOR-082 — terrain from the Regione Lazio DBGT 2014 survey (CC BY 4.0).
  * Heights are a linear TIN through surveyed contours, spot heights, scarps and road edges,
@@ -532,7 +532,7 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
   loader.load(dataUrl(grid.texture).href,texture=>{
    texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;material.map=texture;material.needsUpdate=true;
    if(name==='inner')try{attachContinuousWoodland(THREE,layer,grid,texture,surfaceHeightAt,data,walkData,material);}catch{layer.userData.woodlandCoverStatus='error';onStatus('پوشش پیوستهٔ دامنه بارگیری نشد');}
-   if(name==='inner')try{attachSlopeWoodland(THREE,layer,grid,texture,surfaceHeightAt,data);}catch{layer.userData.slopeWoodlandStatus='error';onStatus('مطالعهٔ پوشش دامنه بارگیری نشد');}
+   if(name==='inner')try{attachSlopeWoodland(THREE,layer,grid,texture,surfaceHeightAt,data,walkData);}catch{layer.userData.slopeWoodlandStatus='error';onStatus('مطالعهٔ پوشش دامنه بارگیری نشد');}
    if(name==='outer')try{attachOuterWoodland(THREE,layer,grid,inner.extent,texture,surfaceHeightAt,data,walkData);}catch{layer.userData.outerWoodlandStatus='error';onStatus('مطالعهٔ پوشش گیاهی پیرامون بارگذاری نشد');}
    if(name==='inner')try{attachWoodlandUnderstory(THREE,layer,grid,texture,surfaceHeightAt,data);}catch{layer.userData.understoryStatus='error';onStatus('مطالعهٔ پوشش گیاهی افزوده بارگذاری نشد');}
   },undefined,()=>{if(name==='inner'){layer.userData.woodlandCoverStatus='texture-error';layer.userData.understoryStatus='texture-error';layer.userData.slopeWoodlandStatus='texture-error';}if(name==='outer')layer.userData.outerWoodlandStatus='texture-error';onStatus('تصویر پوشش زمین بارگذاری نشد');});
