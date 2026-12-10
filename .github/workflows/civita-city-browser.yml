@@ -6,6 +6,7 @@ on:
       - "web/**"
       - "index.html"
       - "tests/civita_city_browser.cjs"
+      - "tests/civita_aerial_court_probe.mjs"
       - "tests/civita_public_realm_probe.mjs"
       - "tests/civita_gardens_probe.mjs"
       - "tests/civita_atlas_probe.mjs"

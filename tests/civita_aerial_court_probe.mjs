@@ -115,3 +115,22 @@ assert.ok(index&&index.meshes===2);
 assert.equal(index.occupied(100,-21),true);assert.equal(index.occupied(105,-16),true);
 assert.equal(index.occupied(109,-6),false);assert.equal(index.occupied(113,-6),true);
 console.log('AERIAL-EAST-OCCUPANCY-OK',JSON.stringify({meshes:index.meshes,blockedCells:index.blockedCells}));
+
+
+ // MAYOR-335: retain the exact baseline and feather exposed edges without enlarging it.
+import {aerialCourtPreservesBaseline,aerialCourtEdgeRGBA} from '../web/civita-aerial-court.mjs';
+{
+const edgeCell=(x,z)=>({id:'edge',x,z,points:[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0],[.5,.5]].map(([u,v])=>[x+u,0,z+v])});
+const aa=edgeCell(0,0),bb=edgeCell(1,0),cc=edgeCell(0,1),dd=edgeCell(1,1);
+const edgeCells=[aa,bb,cc,dd],edgeVerts=aerialCourtVertices(edgeCells),edgeColors=aerialCourtEdgeRGBA(edgeCells,edgeVerts,edgeVerts.map(()=>.5));
+assert.equal(edgeColors.length,edgeVerts.length/3*4);
+for(let i=0;i<edgeVerts.length;i+=3){const x=edgeVerts[i],z=edgeVerts[i+2],alpha=edgeColors[i/3*4+3];assert.equal(alpha,x===0||z===0||x===2||z===2?0:1);}
+const hole=[aa,bb,cc],holeVerts=aerialCourtVertices(hole),holeColors=aerialCourtEdgeRGBA(hole,holeVerts,holeVerts.map(()=>.5));
+for(let i=0;i<holeVerts.length;i+=3)if(holeVerts[i]===1&&holeVerts[i+2]===1)assert.equal(holeColors[i/3*4+3],0);
+assert.ok(aerialCourtPreservesBaseline([aa,bb],edgeCells));
+assert.equal(aerialCourtPreservesBaseline([aa,bb],[aa,cc]),false);
+assert.equal(aerialCourtPreservesBaseline([aa],[aa,aa]),false);
+assert.equal(aerialCourtPreservesBaseline([aa],[{...aa,points:aa.points.map(([x,y,z])=>[x,y+.01,z])}]),false);
+assert.throws(()=>aerialCourtEdgeRGBA([aa],[],[]),RangeError);
+console.log('AERIAL-COURT-EDGE-BASELINE-OK');
+}
