@@ -1,4 +1,4 @@
-import {attachAerialCourts} from './civita-aerial-court.mjs?v=mayor315';
+import {attachAerialCourts} from './civita-aerial-court.mjs?v=mayor316';
 /* MAYOR-068 — Civita di Bagnoregio main-town adapter.
  * Licensed OSM 2D underlay + source-identified OSM way footprints.
  * Geometric elevations/facades/bridge/cliff are NOT validated scans.
