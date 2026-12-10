@@ -95,6 +95,39 @@ export function planSideAprons(extent,inner,weight,height,data,walks,patches=[])
  const south=refineNorthApron(extent,inner,weight,height,data,walks,patches,[-145,inner[3]+2,180,260]);
  return {east,south};
 }
+// MAYOR-324: fill previously untested disjoint outer corridor bands, never the fine DEM.
+// Same DBGT drape screening and conservative terrain/route/root/volume constraints.
+export function planOuterCorridors(extent,inner,weight,height,data,walks,patches=[]){
+ if(!Array.isArray(inner)||inner.length!==4||!inner.every(Number.isFinite))return {};
+ const [ix0,iz0,ix1,iz1]=inner;
+ const regions={
+  northWest:[ix0,-250,-145,iz0-2],
+  northEast:[ix1+2,-250,270,-110],
+  west:[ix0-90,-110,ix0-2,170],
+  southWest:[ix0,iz1+2,-145,260],
+  southEast:[ix1+2,170,270,260]
+ };
+ return Object.fromEntries(Object.entries(regions).map(([name,r])=>[name,
+  r[0]<r[2]&&r[1]<r[3]?refineNorthApron(extent,inner,weight,height,data,walks,patches,r):{cells:[],coarseCells:0,fineCells:0,areaM2:0}
+ ]));
+}
+// Area-weighted smooth normals, welded only within each lobe (not across adjacent crowns).
+export function smoothOuterLobeNormals(vertices,verticesPerLobe){
+ if(!verticesPerLobe||verticesPerLobe%9||vertices.length%verticesPerLobe)throw new RangeError('Invalid outer lobe triangle layout');
+ const out=[];
+ for(let start=0;start<vertices.length;start+=verticesPerLobe){
+  const end=start+verticesPerLobe, sums=new Map();
+  const key=i=>[vertices[i],vertices[i+1],vertices[i+2]].map(v=>Math.round(v*1e6)).join(',');
+  for(let i=start;i<end;i+=9){
+   const ux=vertices[i+3]-vertices[i],uy=vertices[i+4]-vertices[i+1],uz=vertices[i+5]-vertices[i+2];
+   const vx=vertices[i+6]-vertices[i],vy=vertices[i+7]-vertices[i+1],vz=vertices[i+8]-vertices[i+2];
+   const n=[uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx];
+   for(let j=i;j<i+9;j+=3){const k=key(j),s=sums.get(k)||[0,0,0];for(let a=0;a<3;a++)s[a]+=n[a];sums.set(k,s);}
+  }
+  for(let i=start;i<end;i+=3){const n=sums.get(key(i)),m=Math.hypot(...n);out.push(...(Number.isFinite(m)&&m>1e-12?n.map(v=>v/m):[0,1,0]));}
+ }
+ return out;
+}
 export function northApronVertices(cells){
  const out=[];for(const c of cells){const points=c.points.map((p,i)=>[p[0],p[1]+(i===8?(c.step===5?.14:.28):.035),p[2]]);
  for(let i=0;i<8;i++)out.push(...points[8],...points[i],...points[(i+1)%8]);}
@@ -127,9 +160,10 @@ export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightA
   const verts=buildOuterPatchVertices(patch,positions,heightAt,weight);
   if(!verts){rejected++;continue;}
   const key=Math.floor(patch.x/160)+','+Math.floor(patch.z/160);
-  if(!blocks.has(key))blocks.set(key,{positions:[],colors:[]});
+  if(!blocks.has(key))blocks.set(key,{positions:[],colors:[],normals:[]});
   const block=blocks.get(key),color=[.06+patch.tone*.035,.115+patch.tone*.055,.03+patch.tone*.018];
   block.positions.push(...verts);
+  block.normals.push(...smoothOuterLobeNormals(verts,positions.length));
   for(let i=0;i<verts.length/3;i++)block.colors.push(...color);
   accepted++;triangles+=verts.length/9;
  }
@@ -140,16 +174,19 @@ export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightA
  attachNorthApron(THREE,layer,north.cells);
  const {east,south}=planSideAprons(e,innerExtent,weight,heightAt,data,walks,plan);
  attachNorthApron(THREE,layer,east.cells,'east');attachNorthApron(THREE,layer,south.cells,'south');
- layer.userData.outerWoodlandDiagnostics={planned:plan.length,accepted,rejected,...routeDiagnostics,northApronCells:north.cells.length,northApronM2:north.areaM2,northApronCoarseCells:north.coarseCells,northApronFineCells:north.fineCells,eastApronCells:east.cells.length,eastApronM2:east.areaM2,eastApronCoarseCells:east.coarseCells,eastApronFineCells:east.fineCells,southApronCells:south.cells.length,southApronM2:south.areaM2,southApronCoarseCells:south.coarseCells,southApronFineCells:south.fineCells};
+ const corridors=planOuterCorridors(e,innerExtent,weight,heightAt,data,walks,plan);
+ for(const [sector,study] of Object.entries(corridors))attachNorthApron(THREE,layer,study.cells,sector);
+ const corridorSummary=Object.fromEntries(Object.entries(corridors).map(([sector,study])=>[sector,{cells:study.cells.length,areaM2:study.areaM2,coarseCells:study.coarseCells,fineCells:study.fineCells}]));
+ layer.userData.outerWoodlandDiagnostics={corridors:corridorSummary,smoothLobes:accepted*3,planned:plan.length,accepted,rejected,...routeDiagnostics,northApronCells:north.cells.length,northApronM2:north.areaM2,northApronCoarseCells:north.coarseCells,northApronFineCells:north.fineCells,eastApronCells:east.cells.length,eastApronM2:east.areaM2,eastApronCoarseCells:east.coarseCells,eastApronFineCells:east.fineCells,southApronCells:south.cells.length,southApronM2:south.areaM2,southApronCoarseCells:south.coarseCells,southApronFineCells:south.fineCells};
  if(!accepted)return;
- const material=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,flatShading:true});
+ const material=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,flatShading:false});
  const group=new THREE.Group();group.name='civita-outer-woodland-study';
  group.userData={interpretive:true,source:'Regione Lazio DBGT 2014 colour drape proxy',patches:accepted,lobes:accepted*3,triangles,physicalCollider:false};
  for(const [key,block] of blocks){
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(block.positions,3));
   geo.setAttribute('color',new THREE.Float32BufferAttribute(block.colors,3));
-  geo.computeVertexNormals();geo.computeBoundingSphere();
+  geo.setAttribute('normal',new THREE.Float32BufferAttribute(block.normals,3));geo.computeBoundingSphere();
   const mesh=new THREE.Mesh(geo,material);mesh.name='outer-woodland-'+key;mesh.receiveShadow=true;group.add(mesh);
  }
  layer.add(group);
