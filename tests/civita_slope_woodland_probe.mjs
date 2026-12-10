@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {slopeRouteIndex,planSouthSlopeWoodland,MAX_SOUTH_SLOPE_PATCHES} from '../web/civita-slope-woodland.mjs';
 import {planSlopeWoodland,slopeWoodlandWeight,slopeLobeVertex,MAX_SLOPE_PATCHES} from '../web/civita-slope-woodland.mjs';
 const ext=[-80,-70,80,70],volumes=[{id:'test',base_y:15,ring:[[-5,-5],[5,-5],[5,5],[-5,5]]}],flat=()=>-5;
 const base=planSlopeWoodland(ext,()=>1,flat,{volumes});
@@ -70,3 +71,14 @@ assert.ok(registeredCover.length>0&&routeDiag.registeredRouteRejected>0);
 assert.equal(routeDiag.registeredRouteSegments,1);
 assert.ok(registeredCover.every(p=>Math.abs(p.z-32)>=p.radius+3&&Math.abs(p.z)>=p.radius+5));
 console.log('CIVITA-SLOPE-REGISTERED-ROUTES-OK',{accepted:registeredCover.length,rejected:routeDiag.registeredRouteRejected});
+
+// MAYOR-322: indexed queries match brute force across negative cell edges, endpoints and varying radii.
+const routeFixture=[{a:[-17,-12],b:[34,14],pad:3},{a:[12,12],b:[12,12],pad:6},{a:[-45,16],b:[-12,16],pad:4}];
+const indexed=slopeRouteIndex(routeFixture);for(let x=-55;x<=55;x+=.75)for(let z=-30;z<=40;z+=.75)for(const r of [1.2,1.8,2.8]){
+ const expected=routeFixture.some(({a,b,pad})=>{const dx=b[0]-a[0],dz=b[1]-a[1],u=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-u*dx,z-a[1]-u*dz)<r+pad;});assert.equal(indexed(x,z,r),expected);
+}
+const apronExtent=[-80,-70,80,145],apronData={volumes:[{id:'south',base_y:20,ring:[[-5,55],[5,55],[5,65],[-5,65]]}],scarps:[[[-20,75],[0,75],[20,75]]]},apronWalks={osm_offset:[0,0],routes:[{points:[[-80,110,5],[80,110,5]]}]},apronDiag={};
+const apron=planSouthSlopeWoodland(apronExtent,()=>1,flat,apronData,apronWalks,[],apronDiag);
+assert.ok(apron.length>0&&apron.length<=MAX_SOUTH_SLOPE_PATCHES);assert.ok(apron.every(p=>p.z-p.radius>=80&&p.z+p.radius<=145&&Math.abs(p.z-110)>=p.radius+5));
+assert.equal(planSouthSlopeWoodland(apronExtent,()=>.91,flat,apronData,apronWalks,[]).length,0);assert.equal(planSouthSlopeWoodland(apronExtent,()=>1,flat,{...apronData,scarps:[]},apronWalks,[]).length,0);
+console.log('CIVITA-SOUTH-SLOPE-STUDY-OK',{patches:apron.length,envelope:apronDiag.coverageEnvelopeM2});
