@@ -3,7 +3,8 @@
 import {geoToCivita} from './civita-geo.mjs';
 const src=Object.freeze({"url":"https://source.coop/mindearth/italy-aerial","license":"CC BY 4.0","attribution":"© AGEA flights 2022–2024, modified by MindEarth; manually delineated cover study","artifact":16341365091,"window":[1348290.0626209064,5255368.161289916,1348691.3570194584,5255595.680881953],"step":0.597164283559817,"acquisitionDay":null,"registration":"approximate wall-top comparison; not surveyed"});
 const ties=[{"id":"retaining:159:3","survey":[136.4,188.8],"image":[136,188]},{"id":"boundary:151:1","survey":[302.2,64.2],"image":[302,65]},{"id":"retaining:176:0","survey":[529.5,31.4],"image":[530,32]}];
-const outlines=[["NW-01",[[205,144],[218,144],[226,149],[236,153],[233,160],[223,164],[215,169],[207,160]]],["N-02",[[333,68],[345,63],[359,65],[368,72],[365,83],[357,94],[348,101],[341,94],[337,84]]],["N-03",[[391,54],[406,49],[419,54],[430,52],[445,49],[458,51],[469,60],[464,70],[453,76],[443,87],[433,91],[421,85],[411,78],[398,75]]]];
+const outlines=[["NW-01",[[205,144],[218,144],[226,149],[236,153],[233,160],[223,164],[215,169],[207,160]]],["N-02",[[333,68],[345,63],[359,65],[368,72],[365,83],[357,94],[348,101],[341,94],[337,84]]],["N-03",[[391,54],[406,49],[419,54],[430,52],[445,49],[458,51],[469,60],[464,70],[453,76],[443,87],[433,91],[421,85],[411,78],[398,75]]],["NW-04",[[143,181],[152,175],[162,177],[169,185],[164,194],[151,199],[143,193]]],["S-01",[[277,286],[286,280],[297,282],[303,290],[300,300],[291,307],[282,304]]],["S-02",[[326,283],[337,276],[350,274],[362,269],[363,281],[358,296],[347,301],[335,314],[325,312],[322,303]]]];
+// MAYOR-312: separately delineated NW and south low-cover candidates from the same registered aerial window. Not a species or tree inventory.
 const ring8=[[0,0],[0,0.5],[0,1],[0.5,1],[1,1],[1,0.5],[1,0],[0.5,0]];
 const dist=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dz);};
 const edge=(p,r)=>Math.min(...r.map((a,i)=>dist(p,a,r[(i+1)%r.length])));
@@ -33,7 +34,9 @@ export function planAerialCourts(data,walks,heightAt,regions=aerialCourtRegions(
  for(const {id,ring,marginM} of regions){
   if(ring.length<3||!ring.every(valid)||!Number.isFinite(marginM)||marginM<2)continue;
   const [x0,x1,z0,z1]=[Math.min(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),Math.max(...ring.map(p=>p[1]))];
-  if((x1-x0)*(z1-z0)>2500||x0< -120||x1>100||z0< -110||z1>15)continue;
+  const south=id==='S-01'||id==='S-02';
+  // Extend the admission envelope only for the two reviewed southern polygons; keep all other guards unchanged.
+  if((x1-x0)*(z1-z0)>2500||x0< -120||x1>100||z0< -110||z1>(south?65:15)||(south&&z0<15))continue;
   for(let x=Math.ceil(x0);x+1<=x1;x++)for(let z=Math.ceil(z0);z+1<=z1;z++){
    const p=[x+.5,z+.5],key=x+','+z;if(used.has(key))continue;
    if(!inside(p,ring)||edge(p,ring)<marginM+Math.SQRT1_2){rejected.boundary++;continue;}
@@ -49,7 +52,18 @@ export function planAerialCourts(data,walks,heightAt,regions=aerialCourtRegions(
  }
  return {cells,byRegion,rejected,areaM2:cells.length,reason:cells.length?'candidate':'empty'};
 }
-export function aerialCourtVertices(cells){const out=[];for(const c of cells){const p=c.points.map((v,i)=>[v[0],v[1]+(i===8?.13:.025),v[2]]);for(let i=0;i<8;i++)out.push(...p[8],...p[i],...p[(i+1)%8]);}return out;}
+export function aerialCourtVertices(cells){const out=[];for(const c of cells){const p=c.points.map(v=>[v[0],v[1]+.045,v[2]]);for(let i=0;i<8;i++)out.push(...p[8],...p[i],...p[(i+1)%8]);}return out;}
+// Smooth coincident samples across cells; preserve nonindexed triangle-count QA.
+export function aerialCourtNormals(vertices){
+ const sums=new Map(),keys=[];
+ for(let i=0;i<vertices.length;i+=9){
+  const a=vertices.slice(i,i+3),b=vertices.slice(i+3,i+6),c=vertices.slice(i+6,i+9);
+  const u=b.map((v,j)=>v-a[j]),v=c.map((v,j)=>v-a[j]);
+  const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+  for(const q of [a,b,c]){const k=q.join(',');keys.push(k);const sum=sums.get(k)||[0,0,0];for(let j=0;j<3;j++)sum[j]+=n[j];sums.set(k,sum);}
+ }
+ return keys.flatMap(k=>{const n=sums.get(k),l=Math.hypot(...n);return l>0?n.map(v=>v/l):[0,1,0];});
+}
 export function attachAerialCourts(THREE,layer,data,walks,heightAt){const plan=planAerialCourts(data,walks,heightAt);layer.userData.aerialCourtStudy={...src,areaM2:plan.areaM2,byRegion:plan.byRegion,rejected:plan.rejected,reason:plan.reason,interpretive:true};if(!plan.cells.length)return plan;
- const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(aerialCourtVertices(plan.cells),3));g.computeVertexNormals();g.computeBoundingSphere();const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x596347,roughness:1}));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);return plan;}
+ const g=new THREE.BufferGeometry();const vertices=aerialCourtVertices(plan.cells);g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(vertices),3));g.computeBoundingSphere();const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x596347,roughness:1}));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);return plan;}
 export {src as COURT_AERIAL_SOURCE,ties as COURT_TIES};
