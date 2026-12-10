@@ -227,6 +227,27 @@ export function aerialCourtColors(cells,vertices){
  return ids.flatMap(k=>colours.get(k));
 }
 
-export function attachAerialCourts(THREE,layer,data,walks,heightAt,options={}){const plan=planAerialCourts(data,walks,heightAt,aerialCourtRegions(),options);const {vertices, ...relief}=aerialCourtReliefVertices(plan.cells);plan.relief=relief;layer.userData.aerialCourtStudy={...src,areaM2:plan.areaM2,byRegion:plan.byRegion,rejected:plan.rejected,rejectedByRegion:plan.rejectedByRegion,slopeSupport:plan.slopeSupport,relief,reason:plan.reason,interpretive:true};if(!plan.cells.length)return plan;
- const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(vertices),3));g.setAttribute('color',new THREE.Float32BufferAttribute(aerialCourtColors(plan.cells,vertices),3));g.computeBoundingSphere();const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1}));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);return plan;}
+// MAYOR-335: preserve accepted geometry and soften exposed edges inside the admitted footprint.
+export function aerialCourtPreservesBaseline(required,candidate){
+ if(!Array.isArray(required)||!Array.isArray(candidate))return false;
+ const key=c=>c.id+':'+c.x+','+c.z;
+ const next=new Map(candidate.map(c=>[key(c),c]));
+ if(next.size!==candidate.length)return false;
+ return required.every(c=>{const q=next.get(key(c));return q&&Array.isArray(c.points)&&Array.isArray(q.points)&&c.points.length===9&&q.points.length===9&&c.points.every((p,i)=>Array.isArray(p)&&Array.isArray(q.points[i])&&p.length===3&&q.points[i].length===3&&p.every((v,j)=>Number.isFinite(v)&&Number.isFinite(q.points[i][j])&&Math.abs(v-q.points[i][j])<=1e-8));});
+}
+export function aerialCourtEdgeRGBA(cells,vertices,rgb){
+ if(vertices.length!==cells.length*72||rgb.length!==vertices.length)throw new RangeError('Court alpha topology mismatch');
+ const admitted=new Set(cells.map(c=>c.x+','+c.z));
+ const axis=v=>Number.isInteger(v)?[v-1,v]:[Math.floor(v)];
+ const rgba=[];
+ for(let i=0;i<vertices.length;i+=3){
+  const x=vertices[i],z=vertices[i+2];
+  const full=axis(x).every(a=>axis(z).every(b=>admitted.has(a+','+b)));
+  rgba.push(rgb[i],rgb[i+1],rgb[i+2],full?1:0);
+ }
+ return rgba;
+}
+
+export function attachAerialCourts(THREE,layer,data,walks,heightAt,options={}){const plan=planAerialCourts(data,walks,heightAt,aerialCourtRegions(),options);if(options.requiredCells&&!aerialCourtPreservesBaseline(options.requiredCells,plan.cells))throw new Error('Aerial court baseline would be lost');const {vertices, ...relief}=aerialCourtReliefVertices(plan.cells);plan.relief=relief;layer.userData.aerialCourtStudy={...src,areaM2:plan.areaM2,byRegion:plan.byRegion,rejected:plan.rejected,rejectedByRegion:plan.rejectedByRegion,slopeSupport:plan.slopeSupport,relief,reason:plan.reason,interpretive:true};if(!plan.cells.length)return plan;
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(vertices),3));g.setAttribute('color',new THREE.Float32BufferAttribute(aerialCourtEdgeRGBA(plan.cells,vertices,aerialCourtColors(plan.cells,vertices)),4));g.computeBoundingSphere();const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,transparent:true,depthWrite:false,alphaTest:.02}));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);return plan;}
 export {src as COURT_AERIAL_SOURCE,ties as COURT_TIES};

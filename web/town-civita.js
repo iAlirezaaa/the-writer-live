@@ -1,4 +1,4 @@
-import {attachAerialCourts,eastCoverOccupancy} from './civita-aerial-court.mjs?v=mayor334-east-ground';
+import {attachAerialCourts,eastCoverOccupancy} from './civita-aerial-court.mjs?v=mayor335-court-edge';
 /* MAYOR-068 — Civita di Bagnoregio main-town adapter.
  * Licensed OSM 2D underlay + source-identified OSM way footprints.
  * Geometric elevations/facades/bridge/cliff are NOT validated scans.
@@ -339,9 +339,9 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
       void Promise.resolve(result.innerCoverReady).then(ok=>{
        if(!ok||typeof result.surfaceHeightAt!=='function'){recordCourt(study,'blocked');return;}
        const occ=eastCoverOccupancy(THREE,result.layer);
-       if(!occ){recordCourt(study,'blocked');return;}
+       if(!occ||occ.meshes===0){recordCourt(study,'blocked');return;}
        try{
-        const next=attachAerialCourts(THREE,result.layer,result.data,walkData,result.surfaceHeightAt,{exactSurface:true,eastOccupied:occ.occupied});
+        const next=attachAerialCourts(THREE,result.layer,result.data,walkData,result.surfaceHeightAt,{exactSurface:true,eastOccupied:occ.occupied,requiredCells:study.cells});
         if(baseline){result.layer.remove(baseline);baseline.geometry.dispose();baseline.material.dispose();}
         recordCourt(next,'ready',{meshes:occ.meshes,blockedCells:occ.blockedCells});
        }catch(error){recordCourt(study,'blocked');}
