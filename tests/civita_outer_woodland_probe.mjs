@@ -20,3 +20,19 @@ assert.equal(planOuterWoodland(ext,inner,()=>1,flat,{},3).length,3);
 console.log('CIVITA-OUTER-WOODLAND-PROXY-OK',{base:base.length,clear:clear.length});
 
 await import('./civita_outer_woodland_contact_probe.mjs');
+
+// MAYOR-323: registered route geometry and OSM offset protect outer patches.
+const diag={},walks={osm_offset:[0,16],routes:[{points:[[-150,96,6],[150,96,6]]}]};
+const registered=planOuterWoodland(ext,inner,()=>1,flat,{paths:[{points:[[-150,64],[150,64]]}]},480,walks,diag);
+assert.ok(registered.length>0&&diag.registeredRouteSegments===1&&diag.registeredRouteRejected>0);
+assert.ok(registered.every(p=>Math.abs(p.z-80)>=10&&Math.abs(p.z-96)>=12));
+const {planSideAprons}=await import('../web/civita-outer-woodland.mjs');
+const ee=[-440,-250,300,300],ii=[-440,-110,180,170],dd={volumes:[{base_y:30,ring:[[145,130],[165,130],[165,150],[145,150]]},{base_y:30,ring:[[30,130],[50,130],[50,150],[30,150]]}]},ww={osm_offset:[0,0],routes:[{points:[[200,170,6],[260,170,6]]}]};
+const side=planSideAprons(ee,ii,()=>1,flat,dd,ww);
+assert.ok(side.east.cells.length>0&&side.south.cells.length>0);
+assert.ok(side.east.cells.every(c=>c.x>=182&&c.x+c.step<=270&&c.z+c.step<=170));
+assert.ok(side.south.cells.every(c=>c.z>=172&&c.z+c.step<=260&&c.x+c.step<=180));
+for(const q of Object.values(side)){assert.equal(q.areaM2,q.cells.reduce((s,c)=>s+c.step*c.step,0));assert.equal(q.areaM2,q.coarseCells*100+q.fineCells*25);}
+assert.equal(planSideAprons(ee,ii,()=>.91,flat,dd,ww).east.cells.length,0);
+assert.equal(planSideAprons(ee,ii,()=>1,flat,dd,{}).south.cells.length,0);
+console.log('CIVITA-OUTER-SIDE-APRON-OK',{east:side.east.areaM2,south:side.south.areaM2,routeRejects:diag.registeredRouteRejected});

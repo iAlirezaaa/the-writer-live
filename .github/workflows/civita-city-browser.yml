@@ -15,6 +15,8 @@ on:
       - "tests/civita_writer_home_section_probe.mjs"
       - "tests/civita_terrain_probe.mjs"
       - "tests/civita_slope_woodland_probe.mjs"
+      - "tests/civita_outer_woodland_probe.mjs"
+      - "tests/civita_outer_woodland_contact_probe.mjs"
       - ".github/workflows/civita-city-browser.yml"
   workflow_dispatch:
 permissions:
@@ -75,3 +77,4 @@ jobs:
       - run: node tests/civita_writer_home_section_probe.mjs
       - run: node tests/civita_terrain_probe.mjs
       - run: node tests/civita_slope_woodland_probe.mjs
+      - run: node tests/civita_outer_woodland_probe.mjs

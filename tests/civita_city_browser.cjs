@@ -353,6 +353,8 @@ async function sourceCensus(){
     assert.ok(outer.diagnostics&&outer.diagnostics.planned===outer.diagnostics.accepted+outer.diagnostics.rejected);
     assert.equal(outer.diagnostics.accepted,outer.patches);
     assert.equal(outer.triangles,outer.patches*60);
+    assert.ok(outer.diagnostics.registeredRouteSegments>0,'Outer cover must use registered routes');
+    for(const sector of ['north','east','south']){const d=outer.diagnostics;assert.equal(d[sector+'ApronCells'],d[sector+'ApronCoarseCells']+d[sector+'ApronFineCells']);assert.equal(d[sector+'ApronM2'],100*d[sector+'ApronCoarseCells']+25*d[sector+'ApronFineCells']);}
     console.log('CIVITA-OUTER-WOODLAND-ACTUAL',JSON.stringify(outer));
     assert.ok(initial.paving.sanDonatoGravelCells>0,'San Donato must install source-bounded gravel finish');
     assert.equal(initial.buildingStatus,'ready');assert.equal(initial.publicRealmStatus,'ready');assert.equal(initial.detailStatus,'ready');
