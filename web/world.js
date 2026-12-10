@@ -6,7 +6,7 @@ import { openExplorer } from "./explorer.js?v=graph-structure-v1";
 import { initObjects, inspect, closeInspect, setTHREE } from "./objects.js?v=city-districts-20261108-v1";
 import { buildNotebook } from "./nb3d.js";
 import { initPanels } from "./panels.js";
-import { buildTown, nightLighting, STREET_Y } from "./town.js?v=mayor325-apron-continuity";
+import { buildTown, nightLighting, STREET_Y } from "./town.js?v=mayor326-apron-relief";
 import {clampCivitaTarget} from "./civita-geo.mjs?v=mayor139";
 import {CITY_TOURS,createStreetTour} from "./civita-street-tour.js?v=mayor294-tour-visibility";
 import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor225-planters";
@@ -294,9 +294,9 @@ const citizens = createCitizens({ THREE, scene, clickable, motionArchive });
 const citySceneBaseline = new Set(scene.children);
 let serverClockOffset = 0;
 let serverUtcOffset = -new Date().getTimezoneOffset();
-const CITY_CAMERAS = new Set(["town","civita","piazza","palazzo","gate","bridge","cliffs","home","east","north","vescovile"]);
+const CITY_CAMERAS = new Set(["southwest","town","civita","piazza","palazzo","gate","bridge","cliffs","home","east","north","vescovile"]);
 const EYE_VIEWS = new Set(["piazza","palazzo","gate","bridge","cliffs","home","east","vescovile"]);
-const OUTDOOR_VIEWS = ["town","civita","cars","publisher","bookstore","piazza","palazzo","gate","bridge","cliffs","home","east","north","vescovile"];
+const OUTDOOR_VIEWS = ["southwest","town","civita","cars","publisher","bookstore","piazza","palazzo","gate","bridge","cliffs","home","east","north","vescovile"];
 // The explicit day-tour URL and preview selector change only city lighting/crowd, not author time.
 let previewHour = new URLSearchParams(location.search).get('day')==='1'?12:null;
 function worldNow() {
@@ -1868,6 +1868,8 @@ const VIEWS = {
   // An elevated preset reveals the entrance without changing the wall or path.
   gate:     { pos: [-103, -3, 41], target: [-82.52864, -.75937, 31.06932] },
   bridge:   { pos: [-262, -31, 126], target: [-126, -21, 42] },
+  // Diagnostic wide view toward the source-screened southwest apron; not a reference-matched camera.
+  southwest: { pos: [-345, 170, 300], target: [-260, -55, 165] },
   cliffs:   { pos: [-20, -38, 205], target: [10, -12, 0] },
   east:     { pos: [145, 5, -71], target: [166.2603, -18.7, -92.0623] }, // frame the retained OSM garden outline on surveyed terrain
   bookstore:{ pos: [14, 4.6, 11.5], target: [10, -1.3, 0] },
@@ -1926,7 +1928,7 @@ function setView(name) {
   controls.maxDistance = name === "civita" ? 370 : name === "town" ? 370 : EYE_VIEWS.has(name) ? 320 : 140;
   controls.maxPolarAngle = (name==="town" || name==="civita") ? 1.08 : EYE_VIEWS.has(name) ? 1.72 : Math.PI*0.49;
   camera.far = CITY_CAMERAS.has(name) ? 2600 : 200;
-  camera.fov = name === "cellar" ? cellarViewPose(camera.aspect).fov : camera.aspect < 1 ? (name === "piazza" ? 78 : ["palazzo", "home", "vescovile"].includes(name) ? 64 : 40) : 40;
+  camera.fov = name === "southwest" ? (camera.aspect < 1 ? 60 : 48) : name === "cellar" ? cellarViewPose(camera.aspect).fov : camera.aspect < 1 ? (name === "piazza" ? 78 : ["palazzo", "home", "vescovile"].includes(name) ? 64 : 40) : 40;
   const shadowHalf = EYE_VIEWS.has(name) ? 130 : CITY_CAMERAS.has(name) ? 290 : 6;
   celestial.shadow.camera.left = -shadowHalf; celestial.shadow.camera.right = shadowHalf;
   celestial.shadow.camera.top = shadowHalf; celestial.shadow.camera.bottom = -shadowHalf;
@@ -1985,7 +1987,7 @@ function setView(name) {
     const polar = Math.acos(THREE.MathUtils.clamp(offset.y / Math.max(.001, distance), -1, 1));
     controls.maxPolarAngle = Math.max(controls.maxPolarAngle, polar + .015);
   }
-  const names = { cellar: "سرداب سنگی — نمای تفسیری", north: "شمال شهر — نمای معماری", vescovile: "محدودهٔ کاخ اسقفی — مطالعه", groundfloor: "طبقهٔ پایین خانه", palazzo: "کاخ آلمانی", piazza: "میدان سان دوناتو", gate: "دروازهٔ سانتا ماریا", bridge: "پل سیویتا", cliffs: "صخره‌ها و دره", east: "شرق شهر و باغ شاعر", home: "جلوی خانهٔ نویسنده", cars: "ماشین‌های شهر", town: "سیویتا دی بانیورجو", civita: "سیویتا از بالا", publisher: "دفتر ناشر", bookstore: "کتاب‌فروشی", building: "ساختمان نویسنده", overview: "اتاق نویسنده", follow: "همراه نویسنده", desk: "میز کار", window: "پنجره", library: "کتابخانهٔ خانه" };
+  const names = { southwest: "جنوب‌غرب — پوشش پیرامونی (مطالعه)", cellar: "سرداب سنگی — نمای تفسیری", north: "شمال شهر — نمای معماری", vescovile: "محدودهٔ کاخ اسقفی — مطالعه", groundfloor: "طبقهٔ پایین خانه", palazzo: "کاخ آلمانی", piazza: "میدان سان دوناتو", gate: "دروازهٔ سانتا ماریا", bridge: "پل سیویتا", cliffs: "صخره‌ها و دره", east: "شرق شهر و باغ شاعر", home: "جلوی خانهٔ نویسنده", cars: "ماشین‌های شهر", town: "سیویتا دی بانیورجو", civita: "سیویتا از بالا", publisher: "دفتر ناشر", bookstore: "کتاب‌فروشی", building: "ساختمان نویسنده", overview: "اتاق نویسنده", follow: "همراه نویسنده", desk: "میز کار", window: "پنجره", library: "کتابخانهٔ خانه" };
   $("location-label").textContent = names[name] || "اتاق نویسنده";
   observerUI?.syncView(name);
   camMoving = true;

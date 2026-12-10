@@ -13,7 +13,7 @@ const dir=path.resolve(process.env.CIVITA_QA_ARTIFACTS||path.join(root,'civita-b
 const smoke=process.env.CIVITA_QA_PROFILE==='smoke';
 const device=process.env.CIVITA_QA_DEVICE||'all';
 const shard=process.env.CIVITA_QA_SHARD||'full';
-const desktopViews={full:['piazza','palazzo','gate','bridge','east','home','north','vescovile','building','groundfloor','cellar','overview'],west:['piazza','palazzo','gate','bridge','cliffs'],east:['east','home','north','vescovile'],interior:['building','groundfloor','cellar','overview'],tours:[]};
+const desktopViews={full:['piazza','palazzo','gate','bridge','southwest','east','home','north','vescovile','building','groundfloor','cellar','overview'],west:['piazza','palazzo','gate','bridge','southwest','cliffs'],east:['east','home','north','vescovile'],interior:['building','groundfloor','cellar','overview'],tours:[]};
 assert.ok(Object.hasOwn(desktopViews,shard),'Unknown CIVITA_QA_SHARD');
 assert.ok(shard==='full'||device==='desktop','Shards apply only to desktop');
 assert.ok(['all','desktop','mobile'].includes(device),'Unknown CIVITA_QA_DEVICE');
@@ -356,6 +356,16 @@ async function sourceCensus(){
     assert.ok(outer.diagnostics.registeredRouteSegments>0,'Outer cover must use registered routes');
     assert.equal(outer.diagnostics.smoothLobes,outer.lobes);
     assert.equal(outer.diagnostics.apronRouteIndexBuilds,2,'Eight outer regions share two clearance indices');
+    const relief=outer.diagnostics.apronRelief;
+    assert.deepEqual(Object.keys(relief).sort(),['north','east','south','northEast','northWest','southEast','southWest','west'].sort());
+    for(const [sector,r] of Object.entries(relief)){
+      const cells=outer.diagnostics.corridors[sector]?.cells??outer.diagnostics[sector+'ApronCells'];
+      const area=outer.diagnostics.corridors[sector]?.areaM2??outer.diagnostics[sector+'ApronM2'];
+      assert.equal(r.refinedCells+r.fallbackCells,cells);
+      assert.ok(r.refinedAreaM2>=0&&r.refinedAreaM2<=area);
+      assert.ok(r.triangles>=8*cells&&r.triangles<=32*cells);
+    }
+    console.log('CIVITA-APRON-RELIEF-ACTUAL',JSON.stringify(relief));
     assert.deepEqual(Object.keys(outer.diagnostics.corridors).sort(),['northEast','northWest','southEast','southWest','west']);
     for(const d of Object.values(outer.diagnostics.corridors)){assert.equal(d.cells,d.coarseCells+d.fineCells);assert.equal(d.areaM2,d.coarseCells*100+d.fineCells*25);}
     for(const sector of ['north','east','south']){const d=outer.diagnostics;assert.equal(d[sector+'ApronCells'],d[sector+'ApronCoarseCells']+d[sector+'ApronFineCells']);assert.equal(d[sector+'ApronM2'],100*d[sector+'ApronCoarseCells']+25*d[sector+'ApronFineCells']);}
@@ -406,7 +416,7 @@ async function sourceCensus(){
      session.interactions.push({type:'startup-view-parity',cameraDistance:distance(first.camera,reselected.camera),targetDistance:distance(first.target,reselected.target)});
     });
     if(!smoke){
-     for(const view of name==='desktop'?desktopViews[shard]:['piazza','palazzo','bridge','east','home','north','vescovile','cellar','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
+     for(const view of name==='desktop'?desktopViews[shard]:['piazza','palazzo','bridge','southwest','east','home','north','vescovile','cellar','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
      if(name==='desktop'&&(shard==='full'||shard==='tours')){
       for(const [i,id] of ['bridge','historic','north','east'].entries())await attempt('tour:'+id,()=>tourCheck(i,id,id==='historic'));
       await attempt('view:piazza-night',async()=>{
