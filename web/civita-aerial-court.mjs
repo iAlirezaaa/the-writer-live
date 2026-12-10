@@ -3,7 +3,8 @@
 import {geoToCivita} from './civita-geo.mjs';
 const src=Object.freeze({"url":"https://source.coop/mindearth/italy-aerial","license":"CC BY 4.0","attribution":"© AGEA flights 2022–2024, modified by MindEarth; manually delineated cover study","artifact":16341365091,"window":[1348290.0626209064,5255368.161289916,1348691.3570194584,5255595.680881953],"step":0.597164283559817,"acquisitionDay":null,"registration":"approximate wall-top comparison; not surveyed"});
 const ties=[{"id":"retaining:159:3","survey":[136.4,188.8],"image":[136,188]},{"id":"boundary:151:1","survey":[302.2,64.2],"image":[302,65]},{"id":"retaining:176:0","survey":[529.5,31.4],"image":[530,32]}];
-const outlines=[["NW-01",[[205,144],[218,144],[226,149],[236,153],[233,160],[223,164],[215,169],[207,160]]],["N-02",[[333,68],[345,63],[359,65],[368,72],[365,83],[357,94],[348,101],[341,94],[337,84]]],["N-03",[[391,54],[406,49],[419,54],[430,52],[445,49],[458,51],[469,60],[464,70],[453,76],[443,87],[433,91],[421,85],[411,78],[398,75]]],["NW-04",[[143,181],[152,175],[162,177],[169,185],[164,194],[151,199],[143,193]]],["S-01",[[277,286],[286,280],[297,282],[303,290],[300,300],[291,307],[282,304]]],["S-02",[[326,283],[337,276],[350,274],[362,269],[363,281],[358,296],[347,301],[335,314],[325,312],[322,303]]],["N-04",[[470,52],[478,48],[488,49],[495,57],[493,67],[486,77],[476,75],[467,66]]],["C-01",[[428,125],[435,122],[442,126],[447,135],[453,139],[448,146],[437,144],[429,137]]],["S-03",[[398,251],[410,245],[421,244],[432,248],[438,257],[433,270],[424,282],[412,291],[402,283],[397,270]]],["W-05",[[150,301],[157,296],[167,299],[174,306],[171,316],[162,322],[151,318],[145,311]]],["N-05",[[308,80],[320,77],[330,85],[331,95],[322,105],[314,106],[307,95]]],["S-04",[[449,270],[462,263],[473,267],[478,280],[472,292],[463,301],[454,307],[446,301],[449,289]]],["S-05",[[85,284],[98,280],[111,283],[119,291],[118,300],[107,301],[94,297],[85,292]]],["N-06",[[533,38],[544,36],[554,41],[556,49],[551,58],[541,59],[534,52]]],["N-07",[[350,48],[362,43],[375,44],[384,49],[381,58],[367,61],[355,58]]],["W-06",[[246,215],[255,213],[264,217],[268,224],[263,230],[251,229],[245,223]]],["S-06",[[484,243],[495,240],[505,245],[508,254],[501,262],[490,263],[483,255]]]];
+const outlines=[["NW-01",[[205,144],[218,144],[226,149],[236,153],[233,160],[223,164],[215,169],[207,160]]],["N-02",[[333,68],[345,63],[359,65],[368,72],[365,83],[357,94],[348,101],[341,94],[337,84]]],["N-03",[[391,54],[406,49],[419,54],[430,52],[445,49],[458,51],[469,60],[464,70],[453,76],[443,87],[433,91],[421,85],[411,78],[398,75]]],["NW-04",[[143,181],[152,175],[162,177],[169,185],[164,194],[151,199],[143,193]]],["S-01",[[277,286],[286,280],[297,282],[303,290],[300,300],[291,307],[282,304]]],["S-02",[[326,283],[337,276],[350,274],[362,269],[363,281],[358,296],[347,301],[335,314],[325,312],[322,303]]],["N-04",[[470,52],[478,48],[488,49],[495,57],[493,67],[486,77],[476,75],[467,66]]],["C-01",[[428,125],[435,122],[442,126],[447,135],[453,139],[448,146],[437,144],[429,137]]],["S-03",[[398,251],[410,245],[421,244],[432,248],[438,257],[433,270],[424,282],[412,291],[402,283],[397,270]]],["W-05",[[150,301],[157,296],[167,299],[174,306],[171,316],[162,322],[151,318],[145,311]]],["N-05",[[308,80],[320,77],[330,85],[331,95],[322,105],[314,106],[307,95]]],["S-04",[[449,270],[462,263],[473,267],[478,280],[472,292],[463,301],[454,307],[446,301],[449,289]]],["S-05",[[85,284],[98,280],[111,283],[119,291],[118,300],[107,301],[94,297],[85,292]]],["N-06",[[533,38],[544,36],[554,41],[556,49],[551,58],[541,59],[534,52]]],["N-07",[[350,48],[362,43],[375,44],[384,49],[381,58],[367,61],[355,58]]],["W-06",[[246,215],[255,213],[264,217],[268,224],[263,230],[251,229],[245,223]]],["S-06",[[484,243],[495,240],[505,245],[508,254],[501,262],[490,263],[483,255]]],["E-01",[[555,150],[568,145],[580,141],[585,153],[579,166],[574,181],[563,185],[552,175],[550,162]]],["E-02",[[521,196],[532,188],[546,189],[552,201],[550,215],[541,225],[528,223],[516,215]]]];
+// MAYOR-332: two separate green east-slope outlines reviewed on the same 672x381 AGEA/MindEarth derivative; exact date/plant heights/species unknown. Only existing low-cover safety gates may admit geometry.
 // MAYOR-317: N-06/N-07/W-06/S-06 are separate visually screened ridge/pocket outlines; no native raster or canopy identity. Existing clearance guards are unchanged.
 // MAYOR-316: N-05, S-04, S-05 are manually screened north pocket, south terrace and bridge approach lawn outlines from the same AGEA derivative. They remain candidates subject to all original admission gates.
 // MAYOR-312: separately delineated NW and south low-cover candidates from the same registered aerial window. Not a species or tree inventory.
@@ -13,11 +14,14 @@ const edge=(p,r)=>Math.min(...r.map((a,i)=>dist(p,a,r[(i+1)%r.length])));
 const inside=(p,r)=>{let yes=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])yes=!yes;}return yes;};
 const valid=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
 export function courtRegistration(t=ties){
- if(t.length!==3||new Set(t.map(t=>t.id)).size!==3||t.some(t=>![...t.survey,...t.image].every(Number.isFinite)))return null;
+ if(!Array.isArray(t)||t.length!==3||t.some(q=>!q||typeof q.id!=='string'||!q.id.trim()||!Array.isArray(q.survey)||!Array.isArray(q.image)||q.survey.length!==2||q.image.length!==2||![...q.survey,...q.image].every(Number.isFinite))||new Set(t.map(q=>q.id)).size!==3)return null;
  const [a,b,c]=t,d=t=>t.image.map((v,i)=>v-t.survey[i]),u=d(a),v=d(b),w=d(c),shift=u.map((n,i)=>(n+v[i])/2);
  const residual=Math.hypot(w[0]-shift[0],w[1]-shift[1]);
- if(Math.hypot(a.survey[0]-b.survey[0],a.survey[1]-b.survey[1])<100||Math.hypot(u[0]-v[0],u[1]-v[1])>3||residual>3||Math.hypot(...shift)>4)return null;
- return {shift,holdoutPx:residual,marginM:2};
+ const baseline=Math.hypot(a.survey[0]-b.survey[0],a.survey[1]-b.survey[1]);
+ const off=(a,b,c)=>Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/Math.hypot(b[0]-a[0],b[1]-a[1]);
+ const holdoutOffsetPx=Math.min(off(a.survey,b.survey,c.survey),off(a.image,b.image,c.image));
+ if(baseline<100||!Number.isFinite(holdoutOffsetPx)||holdoutOffsetPx<20||Math.hypot(u[0]-v[0],u[1]-v[1])>3||residual>3||Math.hypot(...shift)>4)return null;
+ return {shift,holdoutPx:residual,holdoutOffsetPx,marginM:2};
 }
 export function aerialCourtRegions(t=ties){const fit=courtRegistration(t);if(!fit)return [];
  return outlines.map(([id,pixels])=>({id,ring:pixels.map(([u,v])=>{const px=src.window[0]+(u-fit.shift[0]+.5)*src.step,py=src.window[3]-(v-fit.shift[1]+.5)*src.step;const lon=px/6378137*180/Math.PI,lat=Math.atan(Math.sinh(py/6378137))*180/Math.PI;const q=geoToCivita(lat,lon);return [q.x,q.z];}),marginM:fit.marginM}));}
@@ -40,7 +44,9 @@ export function planAerialCourts(data,walks,heightAt,regions=aerialCourtRegions(
   const [x0,x1,z0,z1]=[Math.min(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),Math.max(...ring.map(p=>p[1]))];
   const south=['S-01','S-02','S-03','W-05','S-04','S-05','S-06'].includes(id);
   // Extend the admission envelope only for the reviewed southern and southwest polygons; keep all other guards unchanged.
-  if((x1-x0)*(z1-z0)>2500||x0< -120||x1>100||z0< -110||z1>(south?65:15)||(south&&z0<15))continue;
+  const east=id==='E-01'||id==='E-02';
+  // Narrow extension for the two reviewed east polygons only. All clearance, grade and support checks remain unchanged.
+  if((x1-x0)*(z1-z0)>2500||x0< -120||x1>(east?112:100)||z0< -110||z1>(south?65:15)||(south&&z0<15)||(east&&(x0<75||z0< -32)))continue;
   for(let x=Math.ceil(x0);x+1<=x1;x++)for(let z=Math.ceil(z0);z+1<=z1;z++){
    const p=[x+.5,z+.5],key=x+','+z;if(used.has(key))continue;
    if(!inside(p,ring)||edge(p,ring)<marginM+Math.SQRT1_2){reject('boundary');continue;}
@@ -122,7 +128,9 @@ export const COURT_COLOUR_EVIDENCE=Object.freeze({
  'N-04':{n:267,q:[[76,86,67],[93,101,81],[106,114,92]]},
  'C-01':{n:97,q:[[78,85,69],[88,95,77],[103,111,90]]},
  'S-03':{n:253,q:[[91,98,75],[109,117,89],[120,125,98]]},
- 'N-05':{n:2,q:null}
+ 'N-05':{n:2,q:null},
+ 'E-01':{n:679,q:[[109,119,93],[122,130,102],[132,139,109]]},
+ 'E-02':{n:695,q:[[86,98,79],[103,113,92],[117,126,105]]}
 });
 const courtLinear=v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};
 export function aerialCourtColour(id,x,z){
