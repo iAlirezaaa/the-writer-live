@@ -36,3 +36,26 @@ for(const q of Object.values(side)){assert.equal(q.areaM2,q.cells.reduce((s,c)=>
 assert.equal(planSideAprons(ee,ii,()=>.91,flat,dd,ww).east.cells.length,0);
 assert.equal(planSideAprons(ee,ii,()=>1,flat,dd,{}).south.cells.length,0);
 console.log('CIVITA-OUTER-SIDE-APRON-OK',{east:side.east.areaM2,south:side.south.areaM2,routeRejects:diag.registeredRouteRejected});
+
+// MAYOR-324: bands do not overlap earlier north/east/south or fine DEM.
+const {planOuterCorridors,smoothOuterLobeNormals}=await import('../web/civita-outer-woodland.mjs');
+const whole=[-600,-300,300,300],fine=[-440,-110,180,170],
+ westData={volumes:[{base_y:30,ring:[[-405,-10],[-395,-10],[-395,10],[-405,10]]},{base_y:30,ring:[[-180,-80],[-160,-80],[-160,-60],[-180,-60]]},{base_y:30,ring:[[145,130],[165,130],[165,150],[145,150]]},{base_y:30,ring:[[145,-90],[165,-90],[165,-70],[145,-70]]}]};
+const corridor=planOuterCorridors(whole,fine,()=>1,flat,westData,ww);
+assert.deepEqual(Object.keys(corridor),['northWest','northEast','west','southWest','southEast']);
+assert.ok(corridor.west.areaM2>0&&corridor.northWest.areaM2>0&&corridor.southEast.areaM2>0);
+const old=[...(planSideAprons(whole,fine,()=>1,flat,westData,ww).east.cells),...(planSideAprons(whole,fine,()=>1,flat,westData,ww).south.cells)];
+const all=[...old,...Object.values(corridor).flatMap(c=>c.cells)],seen=new Set();
+for(const c of all)for(let x=c.x;x<c.x+c.step;x+=5)for(let z=c.z;z<c.z+c.step;z+=5){const k=x+','+z;assert.ok(!seen.has(k),'outer cells overlap');seen.add(k);}
+for(const s of Object.values(corridor))assert.equal(s.areaM2,s.cells.reduce((sum,c)=>sum+c.step*c.step,0));
+assert.ok(Object.values(planOuterCorridors(whole,fine,()=>0,flat,westData,ww)).every(c=>!c.cells.length));
+assert.ok(Object.values(planOuterCorridors(whole,fine,()=>1,flat,westData,{})).every(c=>!c.cells.length));
+const v=[0,0,0, 1,0,0, 0,1,0, 0,0,0, 0,1,0, 0,0,1];
+const normals=smoothOuterLobeNormals(v,18);
+assert.equal(normals.length,v.length);
+assert.deepEqual(normals.slice(0,3),normals.slice(9,12));
+assert.ok(normals[0]>.7&&normals[2]>.7);
+for(let i=0;i<normals.length;i+=3)assert.ok(Math.abs(Math.hypot(...normals.slice(i,i+3))-1)<1e-8);
+assert.deepEqual(smoothOuterLobeNormals([0,0,0,0,0,0,0,0,0],9),[0,1,0,0,1,0,0,1,0]);
+assert.throws(()=>smoothOuterLobeNormals(v,10));
+console.log('CIVITA-OUTER-CORRIDORS-OK',Object.fromEntries(Object.entries(corridor).map(([k,c])=>[k,c.areaM2])));

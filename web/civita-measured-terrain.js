@@ -3,7 +3,7 @@ import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor257';
 import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor258';
 import {attachSlopeWoodland} from './civita-slope-woodland.mjs?v=mayor322-south-slope';
-import {attachOuterWoodland} from './civita-outer-woodland.mjs?v=mayor323-side-aprons';
+import {attachOuterWoodland} from './civita-outer-woodland.mjs?v=mayor324-outer-corridors';
 /* MAYOR-082 — terrain from the Regione Lazio DBGT 2014 survey (CC BY 4.0).
  * Heights are a linear TIN through surveyed contours, spot heights, scarps and road edges,
  * resampled by city/survey/build_civita_dbt.py. The draped image holds land cover only, no map labels.
