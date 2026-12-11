@@ -668,3 +668,33 @@ await import('./civita_scarp_continuity_probe.mjs');
  assert.equal(hasRegisteredSlopeRoutes({routes:[null,{points:[[0,0],[1,2]]}]}),true);
  console.log('CIVITA-SLOPE-DETAIL-FALLBACK-AND-ROUTE-OK');
 }
+
+// MAYOR-352: source-aligned DEM boundary, exact coverage and sampler parity.
+{
+ const {buildOuterSeamPlan,sampleOuterSeam,stitchedOuterGeometry}=await import('../web/civita-dem-seam.mjs');
+ const inner={extent:[0,0,10,10],step:2,cols:6,rows:6,heights:Float32Array.from({length:36},(_,i)=>Math.sin(i)*2)};
+ const outer={extent:[-10,-10,20,20],step:10,cols:4,rows:4,heights:Float32Array.from({length:16},(_,i)=>i*.5)};
+ const p=buildOuterSeamPlan(inner,outer);assert.ok(p);assert.equal(p.stats.removedCells,1);assert.equal(p.stats.transitionCells,4);assert.equal(p.stats.boundaryVertices,20);assert.equal(p.stats.addedVertices,16);
+ assert.equal(buildOuterSeamPlan({...inner,extent:[1,0,11,10]},outer),null);
+ assert.ok(Number.isNaN(sampleOuterSeam(outer,p,5,5)));
+ for(let j=0;j<6;j++)for(let i=0;i<6;i++){if(i!==0&&j!==0&&i!==5&&j!==5)continue;assert.ok(Math.abs(sampleOuterSeam(outer,p,i*2,j*2)-inner.heights[j*6+i])<1e-6);}
+ let area=0;for(let k=0;k<p.indices.length;k+=3){const a=p.indices[k]*3,b=p.indices[k+1]*3,c=p.indices[k+2]*3,v=p.positions;const twice=(v[b+2]-v[a+2])*(v[c]-v[a])-(v[b]-v[a])*(v[c+2]-v[a+2]);assert.ok(twice>0);area+=twice/2;const x=(v[a]+v[b]+v[c])/3,z=(v[a+2]+v[b+2]+v[c+2])/3,y=(v[a+1]+v[b+1]+v[c+1])/3;assert.ok(Math.abs(sampleOuterSeam(outer,p,x,z)-y)<1e-6);}
+ assert.equal(area,800);assert.ok(Number.isNaN(sampleOuterSeam(outer,p,21,5)));
+ console.log('CIVITA-DEM-SEAM-OK',p.stats);
+}
+
+// Actual committed 2014 DBGT files: full boundary and non-overlap, not only a fixture.
+{
+ const {readFile}=await import('node:fs/promises');
+ const {buildOuterSeamPlan,sampleOuterSeam,stitchedOuterGeometry}=await import('../web/civita-dem-seam.mjs');
+ const {decodeDem}=await import('../web/civita-measured-terrain.js');
+ const file=n=>new URL('../web/data/'+n,import.meta.url);
+ const data=JSON.parse(await readFile(file('civita-dbt.json'),'utf8'));
+ const get=async k=>{const g=data.dem[k],raw=await readFile(file(g.file));return decodeDem(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength),g,data.dem.encoding);};
+ const [inner,outer]=await Promise.all([get('inner'),get('outer')]);const p=buildOuterSeamPlan(inner,outer);assert.ok(p);
+ const h=inner.extent;let count=0;for(let j=0;j<inner.rows;j++)for(let i=0;i<inner.cols;i++){if(i!==0&&j!==0&&i!==inner.cols-1&&j!==inner.rows-1)continue;const y=sampleOuterSeam(outer,p,h[0]+i*inner.step,h[1]+j*inner.step);assert.ok(Math.abs(y-inner.heights[j*inner.cols+i])<1e-5);count++;}
+ assert.equal(count,900);assert.equal(p.stats.transitionCells,180);assert.equal(p.stats.addedVertices,720);assert.equal(p.stats.overlapRemovedM2,17600);
+ assert.ok(Number.isNaN(sampleOuterSeam(outer,p,170,-90)));
+ let area=0;const v=p.positions;for(let k=0;k<p.indices.length;k+=3){const a=p.indices[k]*3,b=p.indices[k+1]*3,c=p.indices[k+2]*3;const twice=(v[b+2]-v[a+2])*(v[c]-v[a])-(v[b]-v[a])*(v[c+2]-v[a+2]);assert.ok(twice>0);area+=twice/2;if(k%303===0){const x=(v[a]+v[b]+v[c])/3,z=(v[a+2]+v[b+2]+v[c+2])/3,y=(v[a+1]+v[b+1]+v[c+1])/3;assert.ok(Math.abs(sampleOuterSeam(outer,p,x,z)-y)<1e-5);}}
+ assert.equal(area,3786400);console.log('CIVITA-DBGT-ACTUAL-DEM-SEAM-OK',p.stats);
+}
