@@ -96,10 +96,25 @@ export function woodlandCoverDepths(plan){
  }
  return out;
 }
+// MAYOR-343: original bounded multi-scale low-canopy relief, confined to the
+// previously admitted source-colour cells. Continuous in world coordinates;
+// no new tree locations, inferred species, or surveyed canopy heights.
+export function woodlandCoverNoise(x,z){
+ const hash=(i,j)=>{let n=Math.imul(i,374761393)+Math.imul(j,668265263)|0;n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295;};
+ const ix=Math.floor(x),iz=Math.floor(z),a=x-ix,b=z-iz,u=a*a*(3-2*a),v=b*b*(3-2*b);
+ const lo=hash(ix,iz)*(1-u)+hash(ix+1,iz)*u,hi=hash(ix,iz+1)*(1-u)+hash(ix+1,iz+1)*u;
+ return lo*(1-v)+hi*v;
+}
 export function woodlandCoverRelief(x,z,depth){
- const low=.16+.10*(.5+.5*Math.sin(x*.71+z*.42)*Math.cos(z*.67-x*.23))+.06*(.5+.5*Math.cos(x*1.51+z*1.07));
- const interior=Math.max(0,Math.min(1,depth/3)),crest=.55+.22*(.5+.5*Math.sin(x*.23+z*.37)*Math.cos(z*.19-x*.31));
- return Math.min(1.15,low+interior*crest);
+ const broad=woodlandCoverNoise(x*.21,z*.21),medium=woodlandCoverNoise(x*.62+17,z*.62-11),fine=woodlandCoverNoise(x*1.21-9,z*1.21+23);
+ const interior=Math.max(0,Math.min(1,depth/3));
+ return Math.min(1.15,.13+.16*medium+.08*fine+interior*(.39+.39*broad+.16*medium));
+}
+export function woodlandCoverTint(x,z,depth){
+ const d=Math.max(0,Math.min(1,depth/3));
+ const tone=.55*woodlandCoverNoise(x*.21,z*.21)+.45*woodlandCoverNoise(x*.62+17,z*.62-11);
+ const amount=(.10+.90*d)*(.04+.06*(1-tone));
+ return [1-amount,1-amount*.63,1-amount*.90];
 }
 export function woodlandCoverBlocks(plan){
  const accepted=new Set(plan.cells.map(c=>key(c.i,c.j))),has=(i,j)=>accepted.has(key(i,j)),blocks=new Map();
@@ -114,8 +129,9 @@ export function woodlandCoverBlocks(plan){
   const v=samples.map((q,k)=>[q.x,q.y+(interior[k]?woodlandCoverRelief(q.x,q.z,near[k]):.035),q.z]),k0=key(Math.floor(cell.x/48),Math.floor(cell.z/48));
   if(!blocks.has(k0))blocks.set(k0,{positions:[],colors:[]});const block=blocks.get(k0);
   for(let k=0;k<8;k++)for(const idx of [8,k,(k+1)%8]){
-   const q=samples[idx],tone=.5+.5*Math.sin(q.x*.61+q.z*.34)*Math.cos(q.z*.48);block.positions.push(...v[idx]);// Use subdued tint on the source drape, fading to neutral at the boundary.
-   const tint=interior[idx]?(.90+.10*tone):1;block.colors.push(tint,tint,tint);
+   const q=samples[idx];block.positions.push(...v[idx]);
+   // Preserve exactly neutral edges and shared-node continuity.
+   block.colors.push(...(interior[idx]?woodlandCoverTint(q.x,q.z,near[idx]):[1,1,1]));
   }
  }
  return blocks;
@@ -137,15 +153,31 @@ export function woodlandCoverNormals(blocks){
  for(const [k,{positions:p}] of blocks){const n=new Float32Array(p.length);for(let i=0;i<p.length;i+=3){const s=sums.get(vkey(p,i)),len=Math.hypot(...s);n.set(len?s.map(x=>x/len):[0,1,0],i);}result.set(k,n);}
  return result;
 }
+// Do not tint the raw drape before the terrain shader classifies source colour.
+// The cover-only shader applies its bounded tint after terrain classification.
+export function woodlandCoverMaterial(THREE,texture,terrainMaterial){
+ if(!terrainMaterial)return new THREE.MeshStandardMaterial({color:texture?0xffffff:0x527341,map:texture,roughness:1,vertexColors:true});
+ // Only the real terrain shader explicitly opts in; preserve generic shared-material contract.
+ if(terrainMaterial.userData?.woodlandCoverTint!==true)return terrainMaterial;
+ const material=terrainMaterial.clone(),original=terrainMaterial.onBeforeCompile;
+ material.vertexColors=false;
+ material.onBeforeCompile=function(shader,renderer){
+  original.call(this,shader,renderer);
+  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 woodlandTint;\nvarying vec3 vWoodlandTint;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWoodlandTint=woodlandTint;');
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWoodlandTint;').replace('#include <roughnessmap_fragment>','diffuseColor.rgb *= vWoodlandTint;\n#include <roughnessmap_fragment>');
+ };
+ material.customProgramCacheKey=()=>terrainMaterial.customProgramCacheKey()+'|woodland-cover-tint-343';
+ return material;
+}
 export function buildWoodlandCover(THREE,layer,plan,texture=null,extent=null,terrainMaterial=null){
  if(!plan.cells.length)return null;
  const group=new THREE.Group();group.name='civita-continuous-woodland-cover';
  group.userData={interpretive:true,source:'Regione Lazio DBGT 2014 BOSCO-derived colour drape proxy',cells:plan.cells.length,areaM2:plan.areaM2,bySector:plan.bySector,physicalCollider:false};
  // Reuse the terrain shader rather than exposing uncorrected dark drape colours.
- const material=terrainMaterial??new THREE.MeshStandardMaterial({color:texture?0xffffff:0x527341,map:texture,roughness:1,vertexColors:true});
+ const material=woodlandCoverMaterial(THREE,texture,terrainMaterial);
  const blocks=woodlandCoverBlocks(plan),normals=woodlandCoverNormals(blocks);
  for(const [k,block] of blocks){
-  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(block.positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(block.colors,3));if(texture)geo.setAttribute('uv',new THREE.BufferAttribute(woodlandCoverUV(block.positions,extent),2));geo.setAttribute('normal',new THREE.BufferAttribute(normals.get(k),3));geo.computeBoundingSphere();
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(block.positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(block.colors,3));geo.setAttribute('woodlandTint',new THREE.Float32BufferAttribute(block.colors,3));if(texture)geo.setAttribute('uv',new THREE.BufferAttribute(woodlandCoverUV(block.positions,extent),2));geo.setAttribute('normal',new THREE.BufferAttribute(normals.get(k),3));geo.computeBoundingSphere();
   const mesh=new THREE.Mesh(geo,material);mesh.name='woodland-cover-'+k;mesh.receiveShadow=true;group.add(mesh);
  }
  layer.add(group);return group;
