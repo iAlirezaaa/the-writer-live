@@ -126,16 +126,28 @@ export function planOuterCorridors(extent,inner,weight,height,data,walks,patches
 }
 // MAYOR-341: source-gated residual outer understory beyond fixed study bands.
 // Keep old cells, rendered crowns, route/root/volume/terrain clearance; no tree identities.
-export function planResidualApron(extent,inner,weight,height,data,walks,patches=[],existing=[],routeCache=createApronRouteCache(data,walks)){
- const empty={cells:[],coarseCells:0,fineCells:0,areaM2:0,reason:'missing-source'};
- if(!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite)||!Array.isArray(inner)||inner.length!==4||!inner.every(Number.isFinite)||!walks?.routes?.length)return empty;
- const rings=(data?.volumes||[]).filter(v=>Number.isFinite(v.base_y)&&v.ring?.length>=3&&v.ring.every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]))).map(v=>v.ring);
- if(!rings.length)return empty;
+// Scope to the surveyed inner city's volumes, not all outlying settlements in VT334.
+export function residualApronBounds(extent,inner,data){
+ if(!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite)||!Array.isArray(inner)||inner.length!==4||!inner.every(Number.isFinite))return null;
+ const rings=(data?.volumes||[]).filter(v=>{
+  const r=v.ring;if(!Number.isFinite(v.base_y)||!Array.isArray(r)||r.length<3||!r.every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])))return false;
+  const x=r.reduce((s,p)=>s+p[0],0)/r.length,z=r.reduce((s,p)=>s+p[1],0)/r.length;
+  return x>=inner[0]&&x<=inner[2]&&z>=inner[1]&&z<=inner[3];
+ }).map(v=>v.ring);
+ if(!rings.length)return null;
  let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
  for(const ring of rings)for(const [x,z] of ring){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minZ=Math.min(minZ,z);maxZ=Math.max(maxZ,z);}
  const bounds=[Math.max(extent[0],minX-140),Math.max(extent[1],minZ-140),Math.min(extent[2],maxX+140),Math.min(extent[3],maxZ+140)];
+ return {bounds,localVolumes:rings.length,candidateGridCells:Math.max(0,Math.ceil((bounds[2]-bounds[0])/5))*Math.max(0,Math.ceil((bounds[3]-bounds[1])/5))};
+}
+export function planResidualApron(extent,inner,weight,height,data,walks,patches=[],existing=[],routeCache=createApronRouteCache(data,walks)){
+ const empty={cells:[],coarseCells:0,fineCells:0,areaM2:0,reason:'missing-source'};
+ if(!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite)||!Array.isArray(inner)||inner.length!==4||!inner.every(Number.isFinite)||!walks?.routes?.length)return empty;
+ const scope=residualApronBounds(extent,inner,data);
+ if(!scope)return empty;
+ const {bounds,localVolumes,candidateGridCells}=scope;
  if(bounds[2]<=bounds[0]||bounds[3]<=bounds[1])return {...empty,reason:'outside'};
- if(Math.ceil((bounds[2]-bounds[0])/5)*Math.ceil((bounds[3]-bounds[1])/5)>20000)return {...empty,reason:'budget'};
+ if(candidateGridCells>20000)return {...empty,reason:'budget',localVolumes,candidateGridCells};
  const occupied=new Set();
  const keys=c=>{
   if(!c||![c.x,c.z,c.step].every(Number.isFinite)||![5,10].includes(c.step))return null;
@@ -149,7 +161,7 @@ export function planResidualApron(extent,inner,weight,height,data,walks,patches=
   const k=keys(c);if(!k||k.some(v=>occupied.has(v)))continue;
   for(const v of k)occupied.add(v);cells.push(c);if(step===10)coarseCells++;else fineCells++;
  }
- return {cells,coarseCells,fineCells,areaM2:coarseCells*100+fineCells*25,reason:cells.length?'ready':'empty'};
+ return {cells,coarseCells,fineCells,areaM2:coarseCells*100+fineCells*25,localVolumes,candidateGridCells,reason:cells.length?'ready':'empty'};
 }
 // Area-weighted smooth normals, welded only within each lobe (not across adjacent crowns).
 export function smoothOuterLobeNormals(vertices,verticesPerLobe){
@@ -292,7 +304,7 @@ export function attachOuterWoodland(THREE,layer,grid,innerExtent,texture,heightA
  const residual=planResidualApron(e,innerExtent,weight,heightAt,data,walks,renderedPatches,[...north.cells,...east.cells,...south.cells,...Object.values(corridors).flatMap(c=>c.cells)],routeCache);
  apronRelief.residual=attachNorthApron(THREE,layer,residual.cells,'residual',heightAt,weight,texture,e,terrainMaterial);
  const corridorSummary=Object.fromEntries(Object.entries(corridors).map(([sector,study])=>[sector,{cells:study.cells.length,areaM2:study.areaM2,coarseCells:study.coarseCells,fineCells:study.fineCells}]));
- layer.userData.outerWoodlandDiagnostics={corridors:corridorSummary,apronRelief,residualApron:{cells:residual.cells.length,coarseCells:residual.coarseCells,fineCells:residual.fineCells,areaM2:residual.areaM2,reason:residual.reason},rejectedCrownReservationsReleased:rejected,apronRouteIndexBuilds:routeCache.builds,smoothLobes:accepted*3,refinedPatches,coarsePatches:accepted-refinedPatches,planned:plan.length,accepted,rejected,...routeDiagnostics,northApronCells:north.cells.length,northApronM2:north.areaM2,northApronCoarseCells:north.coarseCells,northApronFineCells:north.fineCells,eastApronCells:east.cells.length,eastApronM2:east.areaM2,eastApronCoarseCells:east.coarseCells,eastApronFineCells:east.fineCells,southApronCells:south.cells.length,southApronM2:south.areaM2,southApronCoarseCells:south.coarseCells,southApronFineCells:south.fineCells};
+ layer.userData.outerWoodlandDiagnostics={corridors:corridorSummary,apronRelief,residualApron:{cells:residual.cells.length,coarseCells:residual.coarseCells,fineCells:residual.fineCells,areaM2:residual.areaM2,localVolumes:residual.localVolumes,candidateGridCells:residual.candidateGridCells,reason:residual.reason},rejectedCrownReservationsReleased:rejected,apronRouteIndexBuilds:routeCache.builds,smoothLobes:accepted*3,refinedPatches,coarsePatches:accepted-refinedPatches,planned:plan.length,accepted,rejected,...routeDiagnostics,northApronCells:north.cells.length,northApronM2:north.areaM2,northApronCoarseCells:north.coarseCells,northApronFineCells:north.fineCells,eastApronCells:east.cells.length,eastApronM2:east.areaM2,eastApronCoarseCells:east.coarseCells,eastApronFineCells:east.fineCells,southApronCells:south.cells.length,southApronM2:south.areaM2,southApronCoarseCells:south.coarseCells,southApronFineCells:south.fineCells};
  if(!accepted)return;
  const material=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,flatShading:false});
  const group=new THREE.Group();group.name='civita-outer-woodland-study';

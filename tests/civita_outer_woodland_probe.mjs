@@ -150,3 +150,16 @@ console.log('CIVITA-OUTER-CORRIDORS-OK',Object.fromEntries(Object.entries(corrid
  assert.equal(planResidualApron(e,i,()=>1,flat,d,w,[],[{x:.1,z:0,step:5}]).reason,'unaligned-existing');
  console.log('CIVITA-RESIDUAL-APRON-OK',{syntheticAreaM2:q.areaM2,coarse:q.coarseCells,fine:q.fineCells,old:old.length});
 }
+
+// Real-source guard: the full VT334 has 510 volumes, not all in the inner city.
+{
+ const {readFile}=await import('node:fs/promises');
+ const {residualApronBounds}=await import('../web/civita-outer-woodland.mjs');
+ const data=JSON.parse(await readFile(new URL('../web/data/civita-dbt.json',import.meta.url),'utf8'));
+ const scope=residualApronBounds(data.dem.outer.extent,data.dem.inner.extent,data);
+ assert.equal(scope.localVolumes,61);
+ assert.equal(scope.candidateGridCells,7920);
+ assert.ok(scope.candidateGridCells<20000);
+ assert.deepEqual(residualApronBounds(data.dem.outer.extent,data.dem.inner.extent,{volumes:[]}),null);
+ console.log('CIVITA-RESIDUAL-REAL-SCOPE-OK',scope);
+}
