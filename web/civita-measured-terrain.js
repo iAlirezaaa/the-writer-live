@@ -284,7 +284,7 @@ float civitaRockPlanes(vec3 p,vec3 n){
  vec3 base=diffuseColor.rgb;
  // MAYOR-339: source-neutral garden ground remains mineral on gentle slopes too.
  // Preserve the drape's green evidence; never extend the garden mask or add plants.
- float poetDrapeGreen=0.0;
+ float poetDrapeGreen=1.0; // no map: retain prior finish, not inferred neutral ground
  #ifdef USE_MAP
  poetDrapeGreen=smoothstep(.012,.055,(base.g-base.r)/max(.0001,base.g+base.r))
                 *smoothstep(.08,.20,(base.g-base.b)/max(.0001,base.g+base.b));
