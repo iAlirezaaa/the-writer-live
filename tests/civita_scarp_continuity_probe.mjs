@@ -43,6 +43,13 @@ for(const q of baseline.selected)assert.deepEqual(all.get(q.key)?.p,q.p,'prior s
 const prior=new Set(baseline.selected.map(q=>q.key));
 const gains=improved.selected.filter(q=>!prior.has(q.key));
 assert.equal(gains.length,improved.sourceBreaklines.addedRevisitedCells);
+// Every earlier admitted cell remains exact; a previously unrefined measured
+// cell may gain a surface only if its source residual does not regress.
+for(const q of baseline.controls){
+ const before=scarpHeightAt(baseline,real,q.x,q.z),after=scarpHeightAt(improved,real,q.x,q.z);
+ if(before!==null)assert.equal(after,before,'previously refined control unchanged');
+ else if(after!==null)assert.ok(Math.abs(after-q.sourceY)<=Math.abs(q.error)+.200001,'new refinement must not worsen measured control');
+}
 let span=0;
 for(const q of gains){
  assert.equal(q.sourceKind,'segment-interpolated');

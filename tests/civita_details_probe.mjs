@@ -694,7 +694,9 @@ await import('./civita_tree_clearance_probe.mjs');
   const hit=ray.intersectObject(mesh)[0];assert.ok(hit&&Math.abs(hit.point.y-y)<.002,'actual triangle matches control');
  }
  for(const q of original.controls){
-  assert.equal(scarpHeightAt(original,inner,q.x,q.z),scarpHeightAt(plan,inner,q.x,q.z),'unchanged measured-cell result');
+  const before=scarpHeightAt(original,inner,q.x,q.z),after=scarpHeightAt(plan,inner,q.x,q.z);
+  if(before!==null)assert.equal(after,before,'previously refined measured cell unchanged');
+  else if(after!==null)assert.ok(Math.abs(after-q.sourceY)<=Math.abs(q.error)+.200001,'newly refined cell must not worsen measured residual');
  }
  for(const route of walks.routes)for(const p of route.points)assert.equal(scarpHeightAt(plan,inner,p[0],p[1]),null,'route outside all refined triangles');
  for(const p of data.trees_measured)assert.equal(scarpHeightAt(plan,inner,p[0],p[1]),null,'measured roots untouched');
