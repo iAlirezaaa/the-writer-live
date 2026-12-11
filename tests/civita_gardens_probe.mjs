@@ -1,3 +1,4 @@
+import {buildOuterSeamPlan,stitchedOuterGeometry} from '../web/civita-dem-seam.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -99,11 +100,11 @@ const parent=new THREE.Group(),built=buildCivitaGardens(THREE,parent,source,data
 assert.equal(built.layer.getObjectByName('civita-garden-groundcover'),undefined,'no opaque replacement terrain or fake terrace');
 assert.equal(built.counts.mediumHeightPlants,accents.length);assert.equal(built.layer.userData.canopyHeightInterpretive,true);assert.equal(built.counts.crownLobes,6);assert.equal(built.counts.groundcoverSpacingM,.32);assert.equal(built.counts.groundcoverM2,0);assert.equal(built.layer.userData.groundcoverPolicy,'retain-source-terrain');
 // Compare plant supports to the real indexed mesh triangles, independently of
-// the height sampler used for placement. Keep the exact inner/outer cutout and
-// overlap; filter only distant triangle indices to make the probe inexpensive.
-const terrain=[];
-for(const [g,hole,dy] of [[inner,null,0],[outer,terrainInnerHole(inner),-.05]]){
- const geometry=terrainGeometry(THREE,g,hole),pos=geometry.attributes.position,indices=[];
+// the height sampler used for placement. Use the exact stitched exterior and
+// fine interior, not the obsolete overlapping mesh; filter distant triangles.
+const terrain=[],seam=buildOuterSeamPlan(inner,outer);assert.ok(seam,'actual source grids admit the seam');
+for(const [geometry,dy] of [[terrainGeometry(THREE,inner),0],[stitchedOuterGeometry(THREE,outer,seam),0]]){
+ const pos=geometry.attributes.position,indices=[];
  const index=geometry.index.array,[minX,minZ,maxX,maxZ]=plan.bounds;
  for(let i=0;i<index.length;i+=3){
   const tri=[index[i],index[i+1],index[i+2]],xs=tri.map(k=>pos.getX(k)),zs=tri.map(k=>pos.getZ(k));
@@ -117,7 +118,7 @@ const actualHeight=(x,z)=>{ray.set(new THREE.Vector3(x,100,z),down);const hit=ra
 for(const p of plan.plants){
  for(const radius of [0,.5,1])for(let i=0;i<(radius?12:1);i++){
   const x=p.x+Math.cos(i*Math.PI/6)*p.r*radius,z=p.z+Math.sin(i*Math.PI/6)*p.r*radius,d=Math.abs(actualHeight(x,z)-heightAt(x,z));
-  worstSupportDifference=Math.max(worstSupportDifference,d);assert.ok(d<1e-5,'support matches the actual mesh, including overlap');
+  worstSupportDifference=Math.max(worstSupportDifference,d);assert.ok(d<1e-5,'support matches the actual stitched mesh');
  }
 }
 const stems=built.layer.getObjectByName('civita-garden-stems'),matrix=new THREE.Matrix4(),root=new THREE.Vector3();
