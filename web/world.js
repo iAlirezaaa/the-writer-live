@@ -3052,7 +3052,7 @@ Object.defineProperty(window,"__civitaQA",{value:()=>{
   scene.traverseVisible(o=>{if(o.isPointLight)lighting.pointLights++;if(o.isLight&&o.castShadow)lighting.shadowLights++;});
   const measuredTerrain=town.group.getObjectByName('civita-measured-terrain');
   const understory=measuredTerrain?.getObjectByName('civita-woodland-understory-study');
-  const woodlandUnderstory={status:measuredTerrain?.userData.understoryStatus??'unavailable',patches:understory?.userData.patches??0,instances:understory?.count??0,triangles:understory?.userData.geometryBudget??0};
+  const woodlandUnderstory={status:measuredTerrain?.userData.understoryStatus??'unavailable',patches:understory?.userData.patches??0,instances:understory?.userData.census?.instancedLobes??0,triangles:understory?.userData.census?.triangles??0,declaredTriangles:understory?.userData.geometryBudget??0,census:understory?.userData.census??null};
   const outerTerrain=town.group.getObjectByName('civita-measured-terrain'),outerGroup=outerTerrain?.getObjectByName('civita-outer-woodland-study');
   let outerTriangles=0;outerGroup?.traverse(o=>{if(o.isMesh&&o.geometry?.attributes.position)outerTriangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3*(o.isInstancedMesh?o.count:1);});
   const outerWoodland={status:outerTerrain?.userData.outerWoodlandStatus??'unavailable',patches:outerGroup?.userData.patches??0,lobes:outerGroup?.userData.lobes??0,triangles:outerTriangles,diagnostics:outerTerrain?.userData.outerWoodlandDiagnostics??null};

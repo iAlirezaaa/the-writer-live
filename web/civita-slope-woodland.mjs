@@ -29,12 +29,15 @@ export function slopeRouteIndex(routes,maxRadius=2.8){
  return (x,z,r)=>{const list=bins.get(key(Math.floor(x/size),Math.floor(z/size)))||[];return list.some(({a,b,pad})=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz)<r+pad;});};
 }
 export const MAX_SOUTH_SLOPE_PATCHES=160;
+export const MAX_CORE_GAP_PATCHES=160;
 export function planSlopeWoodland(extent,weightAt,heightAt,data={},limit=180,diagnostics={},acceptGeometry=()=>true,infillLimit=0,walks=null,study=null){
  const infillCap=Math.max(0,Math.min(MAX_SLOPE_INFILL,Math.floor(infillLimit)||0));
  if(!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite))return [];
  const maxRadius=2.8,spacing=3,cap=Math.max(0,Math.min(MAX_SLOPE_PATCHES,Math.floor(limit)||0));
  const core=[-140,-115,180,80],dist=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);};
  const region=study?.region||core, anchors=study?.anchors||[], excluded=study?.excluded||[];
+ const phase=study?.coreGap===true?.5:0;
+ const radii=study?.coreGap===true?[1.8,1.2]:[2.8,1.8,1.2];
  const volumes=(data.volumes||[]).filter(v=>Array.isArray(v.ring)&&v.ring.length>=3&&v.ring.every(p=>[p[0],p[1]].every(Number.isFinite))).map(v=>({id:v.id,base:v.base_y,ring:v.ring,box:[Math.min(...v.ring.map(p=>p[0])),Math.min(...v.ring.map(p=>p[1])),Math.max(...v.ring.map(p=>p[0])),Math.max(...v.ring.map(p=>p[1]))]})).filter(v=>v.box[0]<core[2]+100&&v.box[2]>core[0]-100&&v.box[1]<core[3]+100&&v.box[3]>core[1]-100);
  const coreVolumes=volumes.filter(v=>Number.isFinite(v.base)&&v.box[0]<core[2]&&v.box[2]>core[0]&&v.box[1]<core[3]&&v.box[3]>core[1]);
  Object.assign(diagnostics,{candidates:0,clearanceRejected:0,noNearbyVolume:0,sourceRejected:0,heightRejected:0,reliefRejected:0,lobeRejected:0,supported:0,overlapRejected:0,geometryRejected:0,accepted:0,nearbyVolumes:coreVolumes.length,byRadius:{},coverageEnvelopeM2:0,coverageBySector:{}});
@@ -49,14 +52,14 @@ export function planSlopeWoodland(extent,weightAt,heightAt,data={},limit=180,dia
  const routeBlocked=slopeRouteIndex(routes,maxRadius);
  const trees=[...(data.trees_measured||[]),...(data.trees_scattered||[])].filter(t=>[t[0],t[1]].every(Number.isFinite)&&t[0]>=region[0]-8&&t[0]<=region[2]+8&&t[1]>=region[1]-8&&t[1]<=region[3]+8);
  const result=[],alternatives=[];
- for(let i=Math.ceil((Math.max(extent[0],region[0])+1.2)/spacing);i*spacing<=Math.min(extent[2],region[2])-1.2;i++)for(let j=Math.ceil((Math.max(extent[1],region[1])+1.2)/spacing);j*spacing<=Math.min(extent[3],region[3])-1.2;j++){
-  const x=i*spacing,z=j*spacing;diagnostics.candidates++;
-  if(study&&!anchors.some(([a,b])=>dist(x,z,a,b)<=45)){diagnostics.sourceRejected++;continue;}
+ for(let i=Math.ceil((Math.max(extent[0],region[0])+1.2)/spacing-phase);(i+phase)*spacing<=Math.min(extent[2],region[2])-1.2;i++)for(let j=Math.ceil((Math.max(extent[1],region[1])+1.2)/spacing-phase);(j+phase)*spacing<=Math.min(extent[3],region[3])-1.2;j++){
+  const x=(i+phase)*spacing,z=(j+phase)*spacing;diagnostics.candidates++;
+  if(study&&!study.coreGap&&!anchors.some(([a,b])=>dist(x,z,a,b)<=45)){diagnostics.sourceRejected++;continue;}
   let nearest=null,nd=Infinity;for(const v of coreVolumes){const d=boxDist(x,z,v.box);if(d<nd){nearest=v;nd=d;}}
   if(!nearest||nd>90){diagnostics.noNearbyVolume++;continue;}
   const hash=(Math.imul(i,73856093)^Math.imul(j,19349663))>>>0,tone=(hash%997)/997;
   let primary=false;
-  for(const radius of [2.8,1.8,1.2]){
+  for(const radius of radii){
    if(x-radius<Math.max(extent[0],region[0])||z-radius<Math.max(extent[1],region[1])||x+radius>Math.min(extent[2],region[2])||z+radius>Math.min(extent[3],region[3])||excluded.some(p=>Math.hypot(x-p.x,z-p.z)<radius+p.radius+.1)||volumes.some(v=>boxDist(x,z,v.box)<radius+4)||trees.some(t=>Math.hypot(x-t[0],z-t[1])<radius+3)||segments.some(([a,b])=>dist(x,z,a,b)<radius+3)){diagnostics.clearanceRejected++;continue;}
    if(routeBlocked(x,z,radius)){diagnostics.registeredRouteRejected++;continue;}
    const heights=[];let reject=null;
@@ -123,6 +126,14 @@ export function planSouthSlopeWoodland(extent,weight,height,data,walks,baseline,
  return planSlopeWoodland(extent,(x,z)=>{const w=weight(x,z);return w>=.92?w:0;},height,data,MAX_SOUTH_SLOPE_PATCHES,diagnostics,acceptGeometry,0,walks,{region,anchors,excluded:baseline});
 }
 
+// MAYOR-346: a distinct half-cell lattice tests only gaps inside the existing
+// core study. Preserve every admitted primary/infill/south patch. Require the
+// registered routes and stronger source-color evidence; no new mapped trees.
+export function planCoreGapWoodland(extent,weight,height,data,walks,baseline,diagnostics={},acceptGeometry=()=>true){
+ if(!Array.isArray(walks?.routes)||!walks.routes.length||!Array.isArray(baseline)||!baseline.length){diagnostics.reason='missing-baseline-or-routes';return [];}
+ return planSlopeWoodland(extent,(x,z)=>{const w=weight(x,z);return Number.isFinite(w)&&w>=.92?w:0;},height,data,MAX_CORE_GAP_PATCHES,diagnostics,acceptGeometry,0,walks,{coreGap:true,excluded:baseline});
+}
+
 // MAYOR-318: smooth shared vertices within each terrain-following lobe.
 // Do not weld different lobes or move any vertex; source tests and triangle budget unchanged.
 export function slopeLobeNormals(vertices){
@@ -161,10 +172,15 @@ export function attachSlopeWoodland(THREE,layer,grid,texture,heightAt,data,walks
  };
  const baseline=planSlopeWoodland(e,sample,heightAt,data,MAX_SLOPE_PATCHES,diagnostics,acceptGeometry,MAX_SLOPE_INFILL,walks);
  const southDiagnostics={},south=planSouthSlopeWoodland(e,sample,heightAt,data,walks,baseline,southDiagnostics,acceptGeometry);
- const planned=[...baseline,...south];
+ const gapDiagnostics={},gap=planCoreGapWoodland(e,sample,heightAt,data,walks,[...baseline,...south],gapDiagnostics,acceptGeometry);
+ const planned=[...baseline,...south,...gap];
  diagnostics.southExtensionAccepted=south.length;diagnostics.southExtensionEnvelopeM2=southDiagnostics.coverageEnvelopeM2||0;diagnostics.southExtension=southDiagnostics;
- diagnostics.coverageEnvelopeM2+=diagnostics.southExtensionEnvelopeM2;
- for(const [sector,v] of Object.entries(southDiagnostics.coverageBySector||{})){const b=diagnostics.coverageBySector[sector]??={patches:0,envelopeM2:0};b.patches+=v.patches;b.envelopeM2+=v.envelopeM2;}
+ diagnostics.coreGapAccepted=gap.length;diagnostics.coreGapEnvelopeM2=gapDiagnostics.coverageEnvelopeM2||0;diagnostics.coreGap=gapDiagnostics;
+ diagnostics.coverageEnvelopeM2+=diagnostics.southExtensionEnvelopeM2+diagnostics.coreGapEnvelopeM2;
+ for(const d of [southDiagnostics,gapDiagnostics]){
+  for(const [sector,v] of Object.entries(d.coverageBySector||{})){const b=diagnostics.coverageBySector[sector]??={patches:0,envelopeM2:0};b.patches+=v.patches;b.envelopeM2+=v.envelopeM2;}
+  for(const [radius,count] of Object.entries(d.byRadius||{}))diagnostics.byRadius[radius]=(diagnostics.byRadius[radius]||0)+count;
+ }
  diagnostics.accepted=planned.length;
  for(const patch of planned){
   const {verts,normals}=prepared.get(patch);
@@ -175,7 +191,7 @@ export function attachSlopeWoodland(THREE,layer,grid,texture,heightAt,data,walks
  }
  template.dispose();
  const actual=planned.length;
- diagnostics.planned=actual+diagnostics.geometryRejected+(diagnostics.infillGeometryRejected||0);
+ diagnostics.planned=actual+diagnostics.geometryRejected+(diagnostics.infillGeometryRejected||0)+(southDiagnostics.geometryRejected||0)+(gapDiagnostics.geometryRejected||0);
  layer.userData.slopeWoodlandDiagnostics=diagnostics;layer.userData.slopeWoodlandStatus=actual?'ready':'empty';if(!actual)return;
  const group=new THREE.Group();group.name='civita-lower-slope-woodland';group.userData={interpretive:true,source:'Regione Lazio DBGT 2014 colour drape and measured lower terrain',patches:actual,diagnostics,triangles:actual*60,lobes:actual*3,physicalCollider:false};
  const material=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,flatShading:false});

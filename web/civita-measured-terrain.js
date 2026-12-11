@@ -2,7 +2,7 @@ import {geoToCivita} from './civita-geo.mjs';
 import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor343-cover-finish';
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor257';
 import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor338';
-import {attachSlopeWoodland,slopeLobeNormals} from './civita-slope-woodland.mjs?v=mayor322-south-slope';
+import {attachSlopeWoodland,slopeLobeNormals} from './civita-slope-woodland.mjs?v=mayor346-core-gap';
 import {attachOuterWoodland} from './civita-outer-woodland.mjs?v=mayor341-residual-cover';
 /* MAYOR-082 — terrain from the Regione Lazio DBGT 2014 survey (CC BY 4.0).
  * Heights are a linear TIN through surveyed contours, spot heights, scarps and road edges,
@@ -525,6 +525,22 @@ export function woodlandUnderstoryVertex(p,l,v,heightAt,weightAt){
  if(!Number.isFinite(y)||!Number.isFinite(w)||w<.85||Math.abs(y-l.ground)>2*(p.radius??UNDERSTORY_RADIUS)/UNDERSTORY_RADIUS)return null;
  return [x,y+(l.y-l.ground)+v[1]*l.sy,z];
 }
+// Count the actual nested render geometry, including retained instanced lobes.
+export function woodlandMeshCensus(group){
+ const result={meshes:0,instancedLobes:0,detailedTriangles:0,retainedTriangles:0,triangles:0};
+ group?.traverse(o=>{
+  if(!o.isMesh||!o.geometry?.attributes?.position)return;
+  const n=o.geometry.index?.count??o.geometry.attributes.position.count;
+  if(!Number.isFinite(n)||n<0||n%3)return;
+  const tris=n/3;result.meshes++;
+  if(o.isInstancedMesh){
+   const count=Number.isSafeInteger(o.count)&&o.count>=0?o.count:0;
+   result.instancedLobes+=count;result.retainedTriangles+=tris*count;
+  }else result.detailedTriangles+=tris;
+ });
+ result.triangles=result.detailedTriangles+result.retainedTriangles;
+ return result;
+}
 function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
  const sample=woodlandImageSampler(texture.image,grid.extent);
  if(!sample){layer.userData.understoryStatus='no-sampler';return;}
@@ -567,7 +583,8 @@ function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
   mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();mesh.receiveShadow=true;group.add(mesh);
  }
  group.userData={interpretive:true,source:'2014 DBGT colour drape proxy',patches:plan.length,detailedPatches:detailed,retainedPatches:fallback.length,geometryBudget:detailed*trianglesPerPatch+fallback.length*40,physicalCollider:false};
- layer.userData.understorySupportDiagnostics={patches:plan.length,detailedPatches:detailed,retainedPatches:fallback.length,triangles:group.userData.geometryBudget,interpretive:true};
+ const census=woodlandMeshCensus(group);group.userData.census=census;
+ layer.userData.understorySupportDiagnostics={patches:plan.length,detailedPatches:detailed,retainedPatches:fallback.length,triangles:census.triangles,declaredTriangles:group.userData.geometryBudget,census,interpretive:true};
  layer.add(group);
 }
 
