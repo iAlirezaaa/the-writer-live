@@ -112,6 +112,11 @@ async function sourceCensus(){
   if(!smoke&&device==='desktop'&&shard==='east'){
    try{report.ageaReference=await require('./civita_agea_reference_probe.cjs').captureAgea(dir);}
    catch(e){report.ageaReference={status:'unavailable',error:String(e.message||e)};}
+   // The north crop does not reach Giardino del Poeta. Obtain an independent bounded east crop, even when AGEA north succeeds.
+   if(!report.mindearthEastReference){
+    try{report.mindearthEastReference=await require('./civita_mindearth_window.cjs').captureMindEarth(dir,'east');}
+    catch(e){report.mindearthEastReference={status:'unavailable',error:String(e.message||e)};}
+   }
    if(report.ageaReference?.status!=='pixel-screened-candidate'){
     try{report.mindearthReference=await require('./civita_mindearth_window.cjs').captureMindEarth(dir);}
     catch(e){report.mindearthReference={status:'unavailable',error:String(e.message||e)};}
