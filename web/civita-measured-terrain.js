@@ -2,7 +2,7 @@ import {geoToCivita} from './civita-geo.mjs';
 import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor343-cover-finish';
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor257';
 import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor338';
-import {attachSlopeWoodland} from './civita-slope-woodland.mjs?v=mayor322-south-slope';
+import {attachSlopeWoodland,slopeLobeNormals} from './civita-slope-woodland.mjs?v=mayor322-south-slope';
 import {attachOuterWoodland} from './civita-outer-woodland.mjs?v=mayor341-residual-cover';
 /* MAYOR-082 — terrain from the Regione Lazio DBGT 2014 survey (CC BY 4.0).
  * Heights are a linear TIN through surveyed contours, spot heights, scarps and road edges,
@@ -491,27 +491,61 @@ export function woodlandLobes(p,heightAt){
  }
  return out;
 }
+// MAYOR-344: use actual source support at every proposed mesh vertex, not just
+// at the two lobe centres. No new roots, species, height measurement or footprint.
+export function woodlandUnderstoryVertex(p,l,v,heightAt,weightAt){
+ if(!Array.isArray(v)||v.length!==3||!v.every(Number.isFinite)||Math.hypot(...v)>1.000001)return null;
+ const c=Math.cos(l.yaw),s=Math.sin(l.yaw),dx=v[0]*l.sx,dz=v[2]*l.sz;
+ const x=l.x+dx*c+dz*s,z=l.z-dx*s+dz*c;
+ if(Math.hypot(x-p.x,z-p.z)>(p.radius??UNDERSTORY_RADIUS)+1e-6)return null;
+ const y=heightAt(x,z),w=weightAt(x,z);
+ if(!Number.isFinite(y)||!Number.isFinite(w)||w<.85||Math.abs(y-l.ground)>2*(p.radius??UNDERSTORY_RADIUS)/UNDERSTORY_RADIUS)return null;
+ return [x,y+(l.y-l.ground)+v[1]*l.sy,z];
+}
 function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
  const sample=woodlandImageSampler(texture.image,grid.extent);
  if(!sample){layer.userData.understoryStatus='no-sampler';return;}
  const plan=woodlandUnderstoryPlan(grid,sample,heightAt,data).map(p=>({...p,lobes:woodlandLobes(p,heightAt)})).filter(p=>p.lobes.length===2);
  layer.userData.understoryStatus=plan.length?'ready':'empty';
  if(!plan.length)return;
- const geometry=new THREE.IcosahedronGeometry(1,0),material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true});
- const mesh=new THREE.InstancedMesh(geometry,material,plan.length*2);
- mesh.name='civita-woodland-understory-study';mesh.userData={interpretive:true,source:'2014 DBGT colour drape proxy',patches:plan.length,geometryBudget:plan.length*40,physicalCollider:false};
- const dummy=new THREE.Object3D(),color=new THREE.Color();
- plan.forEach((p,i)=>{
+ const group=new THREE.Group();group.name='civita-woodland-understory-study';
+ const template=new THREE.IcosahedronGeometry(1,1),a=template.attributes.position,blocks=new Map(),fallback=[];
+ const colour=(p,k)=>[.055+p.tone*.035,.115+p.tone*.065,.028+p.tone*.023].map(v=>v*(k?.85:1));
+ let detailed=0;
+ for(const p of plan){
+  const positions=[],colors=[],normals=[];let valid=true;
   for(let k=0;k<2;k++){
-   const l=p.lobes[k];
-   dummy.position.set(l.x,l.y,l.z);
-   dummy.rotation.set(0,l.yaw,0);dummy.scale.set(l.sx,l.sy,l.sz);
-   dummy.updateMatrix();mesh.setMatrixAt(i*2+k,dummy.matrix);
-   color.setRGB(.055+p.tone*.035,.115+p.tone*.065,.028+p.tone*.023).multiplyScalar(k?.85:1);
-   mesh.setColorAt(i*2+k,color);
+   const l=p.lobes[k],vertices=[];
+   for(let i=0;i<a.count;i++){
+    const v=woodlandUnderstoryVertex(p,l,[a.getX(i),a.getY(i),a.getZ(i)],heightAt,sample);
+    if(!v){valid=false;break;}vertices.push(...v);
+   }
+   if(!valid)break;
+   positions.push(...vertices);normals.push(...slopeLobeNormals(vertices));
+   const rgb=colour(p,k);for(let i=0;i<vertices.length/3;i++)colors.push(...rgb);
   }
- });
- mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();mesh.receiveShadow=true;layer.add(mesh);
+  // All-or-nothing per original patch. Preserve the last released geometry
+  // on any unsupported added vertex; never consume a new planting position.
+  if(!valid){fallback.push(p);continue;}
+  const key=Math.floor(p.x/48)+','+Math.floor(p.z/48);
+  if(!blocks.has(key))blocks.set(key,{positions:[],normals:[],colors:[]});
+  const b=blocks.get(key);b.positions.push(...positions);b.normals.push(...normals);b.colors.push(...colors);detailed++;
+ }
+ const trianglesPerPatch=a.count/3*2;template.dispose();
+ const mat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,vertexColors:true});
+ for(const [key,b] of blocks){
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(b.positions,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(b.normals,3));g.setAttribute('color',new THREE.Float32BufferAttribute(b.colors,3));g.computeBoundingSphere();
+  const m=new THREE.Mesh(g,mat);m.name='woodland-understory-supported-'+key;m.receiveShadow=true;group.add(m);
+ }
+ if(fallback.length){
+  const mesh=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),fallback.length*2);
+  mesh.name='woodland-understory-retained';const dummy=new THREE.Object3D(),color=new THREE.Color();
+  fallback.forEach((p,i)=>p.lobes.forEach((l,k)=>{dummy.position.set(l.x,l.y,l.z);dummy.rotation.set(0,l.yaw,0);dummy.scale.set(l.sx,l.sy,l.sz);dummy.updateMatrix();mesh.setMatrixAt(i*2+k,dummy.matrix);mesh.setColorAt(i*2+k,color.setRGB(...colour(p,k)));}));
+  mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();mesh.receiveShadow=true;group.add(mesh);
+ }
+ group.userData={interpretive:true,source:'2014 DBGT colour drape proxy',patches:plan.length,detailedPatches:detailed,retainedPatches:fallback.length,geometryBudget:detailed*trianglesPerPatch+fallback.length*40,physicalCollider:false};
+ layer.userData.understorySupportDiagnostics={patches:plan.length,detailedPatches:detailed,retainedPatches:fallback.length,triangles:group.userData.geometryBudget,interpretive:true};
+ layer.add(group);
 }
 
 // MAYOR-300: preserve measured city data through transient transport failures.
