@@ -182,6 +182,20 @@ export function poetGardenSourceFinish(x,z,smoothUp,greenEvidence){
  return Math.max(poetGardenSlopeFinish(x,z,smoothUp),.65*poetGardenMineralContext(x,z)*(1-green));
 }
 
+// MAYOR-345: neutral source pixels inside the mapped garden need a continuous
+// mineral finish; the former 65% opacity left the original triangle colour visible.
+// Do not weaken the steep-face mineral gate or infer vegetation from missing pixels.
+export function poetGardenNeutralFinish(x,z,greenEvidence,hasMap=true){
+ if(!hasMap||!Number.isFinite(greenEvidence))return 0;
+ const t=Math.max(0,Math.min(1,1-greenEvidence));
+ return poetGardenMineralContext(x,z)*t*t*(3-2*t);
+}
+export function poetGardenReliefWeight(x,z,smoothUp,faceUp){
+ if(![smoothUp,faceUp].every(Number.isFinite))return 0;
+ const t=Math.max(0,Math.min(1,(Math.abs(faceUp)-.52)/.18));
+ // Blend only moderate faces: steep exposed scarps retain original relief.
+ return poetGardenMineralContext(x,z)*t*t*(3-2*t);
+}
 export function terrainMaterial(THREE,streetY){
  const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0});
  material.userData.woodlandCoverTint=true; // cover clone opt-in; raw source classification unchanged
@@ -393,6 +407,11 @@ float civitaRockPlanes(vec3 p,vec3 n){
  // No green pixels are added and surveyed elevations, paths and plant meshes are untouched.
  poetFinish=max(poetFinish,civitaPoetContext(vCivitaPos.xz)*.65*(1.0-poetDrapeGreen));
  vec3 poetContinuousSoil=mix(vec3(.16,.135,.09),vec3(.28,.235,.16),clumps);
+ #ifdef USE_MAP
+ // Neutral source pixels have a full soil finish in the garden interior.
+ // Smooth edge and chromatic transition; source-green pixels are untouched.
+ poetFinish=max(poetFinish,poetContext*smoothstep(0.0,1.0,1.0-poetDrapeGreen));
+ #endif
  diffuseColor.rgb=mix(diffuseColor.rgb,poetContinuousSoil,poetFinish);
 }`)
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
@@ -405,6 +424,10 @@ float civitaRockPlanes(vec3 p,vec3 n){
  float faceUpN=length(faceCrossN)>.00001?abs(faceNormalN.y):abs(normalize(vCivitaNormal).y);
  float faceDetailN=1.0-smoothstep(.35,1.4,length(fwidth(vCivitaPos)));
  float st=smoothstep(.1,.32,1.0-mix(abs(normalize(vCivitaNormal).y),faceUpN,faceDetailN*.85));
+ // Avoid per-face abrupt bump strength in moderate mapped garden ground.
+ // The cliff branch, very steep faces and all non-garden ground are unchanged.
+ float poetRelief=civitaPoetContext(vCivitaPos.xz)*smoothstep(.52,.70,faceUpN);
+ st=mix(st,smoothstep(.1,.32,1.0-abs(normalize(vCivitaNormal).y)),poetRelief);
  if(st>0.0){
  float h=vCivitaPos.y-civitaStreetY;
  vec3 cliffP=vec3(vCivitaPos.x,h,vCivitaPos.z);
