@@ -176,6 +176,12 @@ export function poetGardenSlopeFinish(x,z,smoothUp){
 }
 
 
+export function poetGardenSourceFinish(x,z,smoothUp,greenEvidence){
+ if(![smoothUp,greenEvidence].every(Number.isFinite))return 0;
+ const green=Math.max(0,Math.min(1,greenEvidence));
+ return Math.max(poetGardenSlopeFinish(x,z,smoothUp),.65*poetGardenMineralContext(x,z)*(1-green));
+}
+
 export function terrainMaterial(THREE,streetY){
  const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0});
  material.onBeforeCompile=shader=>{
@@ -276,6 +282,13 @@ float civitaRockPlanes(vec3 p,vec3 n){
  // Do not invent random scrub bands on bare cliff faces.
  }
  vec3 base=diffuseColor.rgb;
+ // MAYOR-339: source-neutral garden ground remains mineral on gentle slopes too.
+ // Preserve the drape's green evidence; never extend the garden mask or add plants.
+ float poetDrapeGreen=1.0; // no map: retain prior finish, not inferred neutral ground
+ #ifdef USE_MAP
+ poetDrapeGreen=smoothstep(.012,.055,(base.g-base.r)/max(.0001,base.g+base.r))
+                *smoothstep(.08,.20,(base.g-base.b)/max(.0001,base.g+base.b));
+ #endif
  float woodland=0.0;
  #ifdef USE_MAP
  // Chromatic contrast survives much of the original hillshade. Conservative soft classification.
@@ -375,6 +388,9 @@ float civitaRockPlanes(vec3 p,vec3 n){
  diffuseColor.rgb*=mix(.9+grain*.2,1.0,steep);
  // Use a continuous normal for the garden's neutral finish, not a per-triangle colour.
  float poetFinish=civitaPoetContext(vCivitaPos.xz)*.85*smoothstep(.08,.38,1.0-abs(normalize(vCivitaNormal).y));
+ // A continuous neutral-ground finish avoids hard flat/rock colour breaks.
+ // No green pixels are added and surveyed elevations, paths and plant meshes are untouched.
+ poetFinish=max(poetFinish,civitaPoetContext(vCivitaPos.xz)*.65*(1.0-poetDrapeGreen));
  vec3 poetContinuousSoil=mix(vec3(.16,.135,.09),vec3(.28,.235,.16),clumps);
  diffuseColor.rgb=mix(diffuseColor.rgb,poetContinuousSoil,poetFinish);
 }`)

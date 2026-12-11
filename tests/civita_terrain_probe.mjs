@@ -524,3 +524,20 @@ await import('./civita_slope_woodland_probe.mjs');
 }
 
 await import('./civita_scarp_continuity_probe.mjs');
+
+ // MAYOR-339: source-neutral mapped garden finish, independent of triangle slope at flat ground.
+ {
+  const {POET_GARDEN_WGS84,POET_GARDEN_OFFSET,poetGardenSourceFinish,poetGardenSlopeFinish}=await import('../web/civita-measured-terrain.js');
+  const ring=POET_GARDEN_WGS84.map(([lon,lat])=>{const p=geoToCivita(lat,lon);return [p.x+POET_GARDEN_OFFSET[0],p.z+POET_GARDEN_OFFSET[1]];});
+  const c=ring.reduce((a,p)=>[a[0]+p[0]/ring.length,a[1]+p[1]/ring.length],[0,0]);
+  assert.ok(Math.abs(poetGardenSourceFinish(...c,1,0)-.65)<1e-9);
+  assert.equal(poetGardenSourceFinish(...c,1,1),0);
+  for(let i=0;i<=20;i++){const up=i/20;assert.equal(poetGardenSourceFinish(...c,up,1),poetGardenSlopeFinish(...c,up));assert.ok(poetGardenSourceFinish(...c,up,0)>=poetGardenSlopeFinish(...c,up));}
+  for(const p of ring)assert.ok(poetGardenSourceFinish(...p,.5,0)<1e-9);
+  assert.equal(poetGardenSourceFinish(0,0,.5,0),0);
+  assert.equal(poetGardenSourceFinish(...c,NaN,0),0);
+  const material=terrainMaterial(THREE,-3),s={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>'};material.onBeforeCompile(s);
+  assert.ok(s.fragmentShader.includes('poetFinish=max(poetFinish,civitaPoetContext(vCivitaPos.xz)*.65*(1.0-poetDrapeGreen))'));
+  material.dispose();
+  console.log('CIVITA-GARDEN-SOURCE-NEUTRAL-FINISH-OK');
+ }
