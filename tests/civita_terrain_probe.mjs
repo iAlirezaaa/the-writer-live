@@ -579,3 +579,20 @@ await import('./civita_scarp_continuity_probe.mjs');
  assert.notEqual(cover,base);assert.equal(woodlandCoverMaterial({},null,{...base,userData:{}}).userData.woodlandCoverTint,undefined);cover.onBeforeCompile(shader);assert.ok(shader.vertexShader.includes('vWoodlandTint=woodlandTint'));assert.ok(shader.fragmentShader.indexOf('SOURCE_CLASSIFICATION')<shader.fragmentShader.indexOf('diffuseColor.rgb *= vWoodlandTint'));assert.ok(cover.customProgramCacheKey().includes('343'));assert.equal(base.customProgramCacheKey(),'terrain');
  console.log('CIVITA-WOODLAND-COVER-FINISH-OK',{syntheticCells:cells.length,triangles});
 }
+
+
+ // MAYOR-344: actual vertex sampling, reject unsupported added geometry and preserve footprint.
+ {
+  const {woodlandLobes,woodlandUnderstoryVertex}=await import('../web/civita-measured-terrain.js');
+  const p={x:30,z:40,radius:3.4,tone:.2},height=(x,z)=>.12*x-.08*z,weight=()=>.95;
+  const lobes=woodlandLobes(p,height);assert.equal(lobes.length,2);
+  for(const l of lobes)for(const v of [[0,1,0],[1,0,0],[0,0,-1],[0,-1,0],[.6,0,.8]]){
+   const q=woodlandUnderstoryVertex(p,l,v,height,weight);assert.ok(q&&q.every(Number.isFinite));assert.ok(Math.hypot(q[0]-p.x,q[2]-p.z)<=p.radius+1e-6);
+   assert.ok(Math.abs(q[1]-height(q[0],q[2])-(l.y-l.ground)-v[1]*l.sy)<1e-8);
+   assert.equal(woodlandUnderstoryVertex(p,l,v,height,()=>.84),null);
+   assert.equal(woodlandUnderstoryVertex(p,l,v,()=>NaN,weight),null);
+   assert.equal(woodlandUnderstoryVertex(p,l,v,()=>l.ground+3,weight),null);
+  }
+  assert.equal(woodlandUnderstoryVertex(p,lobes[0],[2,0,0],height,weight),null);
+  console.log('CIVITA-UNDERSTORY-SOURCE-VERTEX-OK');
+ }
