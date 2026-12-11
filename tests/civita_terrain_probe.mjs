@@ -596,3 +596,24 @@ await import('./civita_scarp_continuity_probe.mjs');
   assert.equal(woodlandUnderstoryVertex(p,lobes[0],[2,0,0],height,weight),null);
   console.log('CIVITA-UNDERSTORY-SOURCE-VERTEX-OK');
  }
+
+ // MAYOR-345: continuous neutral-only garden surface and moderate-face relief.
+ {
+  const {POET_GARDEN_WGS84,POET_GARDEN_OFFSET,poetGardenNeutralFinish,poetGardenReliefWeight}=await import('../web/civita-measured-terrain.js');
+  const {geoToCivita}=await import('../web/civita-geo.mjs');
+  const ring=POET_GARDEN_WGS84.map(([lon,lat])=>{const p=geoToCivita(lat,lon);return [p.x+POET_GARDEN_OFFSET[0],p.z+POET_GARDEN_OFFSET[1]];});
+  const c=ring.reduce((a,p)=>[a[0]+p[0]/4,a[1]+p[1]/4],[0,0]);
+  assert.equal(poetGardenNeutralFinish(...c,0),1);
+  assert.equal(poetGardenNeutralFinish(...c,1),0);
+  assert.equal(poetGardenNeutralFinish(...c,0,false),0);
+  assert.equal(poetGardenNeutralFinish(...c,NaN),0);
+  assert.equal(poetGardenNeutralFinish(...c,.5),.5);
+  assert.equal(poetGardenNeutralFinish(0,0,0),0);
+  for(const p of ring)assert.ok(poetGardenNeutralFinish(...p,0)<1e-9);
+  assert.equal(poetGardenReliefWeight(...c,.8,.52),0);
+  assert.ok(Math.abs(poetGardenReliefWeight(...c,.8,.61)-.5)<1e-9);
+  assert.ok(Math.abs(poetGardenReliefWeight(...c,.8,.7)-1)<1e-9);
+  assert.equal(poetGardenReliefWeight(0,0,.8,.8),0);
+  assert.equal(poetGardenReliefWeight(...c,NaN,.8),0);
+  console.log('CIVITA-GARDEN-NEUTRAL-RELIEF-OK');
+ }
