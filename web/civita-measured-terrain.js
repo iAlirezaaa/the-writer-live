@@ -1,5 +1,5 @@
 import {geoToCivita} from './civita-geo.mjs';
-import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor342-inner-residual';
+import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor343-cover-finish';
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor257';
 import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor338';
 import {attachSlopeWoodland} from './civita-slope-woodland.mjs?v=mayor322-south-slope';
@@ -184,6 +184,7 @@ export function poetGardenSourceFinish(x,z,smoothUp,greenEvidence){
 
 export function terrainMaterial(THREE,streetY){
  const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0});
+ material.userData.woodlandCoverTint=true; // cover clone opt-in; raw source classification unchanged
  material.onBeforeCompile=shader=>{
   shader.uniforms.civitaStreetY={value:streetY};
   shader.vertexShader=shader.vertexShader
