@@ -617,3 +617,31 @@ await import('./civita_scarp_continuity_probe.mjs');
   assert.equal(poetGardenReliefWeight(...c,NaN,.8),0);
   console.log('CIVITA-GARDEN-NEUTRAL-RELIEF-OK');
  }
+
+// MAYOR-346: half-grid infill must never displace an existing patch or admit
+// no-data, weak source pixels, routes, building footprints or rejected geometry.
+{
+ const {planCoreGapWoodland,MAX_CORE_GAP_PATCHES}=await import('../web/civita-slope-woodland.mjs');
+ const extent=[-20,-20,20,20],data={volumes:[{id:'fixture',base_y:20,ring:[[-2,-2],[2,-2],[2,2],[-2,2]]}]},walks={routes:[{points:[[-20,0,3],[20,0,3]]}]};
+ const baseline=[{x:10.5,z:10.5,radius:2.8}],yes=()=>1,flat=()=>0,d={};
+ const p=planCoreGapWoodland(extent,yes,flat,data,walks,baseline,d);
+ assert.ok(p.length>0&&p.length<=MAX_CORE_GAP_PATCHES);
+ assert.equal(d.accepted,p.length);assert.equal(Object.values(d.byRadius).reduce((a,b)=>a+b,0),p.length);
+ assert.deepEqual(p,planCoreGapWoodland(extent,yes,flat,data,walks,baseline,{}));
+ for(const q of p){assert.ok(q.radius<=1.8);assert.ok(Math.abs(q.x/3-Math.floor(q.x/3)-.5)<1e-9);assert.ok(Math.abs(q.z/3-Math.floor(q.z/3)-.5)<1e-9);assert.ok(Math.abs(q.z)>=q.radius+3);assert.ok(Math.hypot(q.x-baseline[0].x,q.z-baseline[0].z)>=q.radius+baseline[0].radius+.1);}
+ assert.equal(planCoreGapWoodland(extent,()=>.91,flat,data,walks,baseline,{}).length,0);
+ assert.equal(planCoreGapWoodland(extent,()=>NaN,flat,data,walks,baseline,{}).length,0);
+ assert.equal(planCoreGapWoodland(extent,yes,flat,data,walks,baseline,{},()=>false).length,0);
+ assert.equal(planCoreGapWoodland(extent,yes,flat,data,{routes:[]},baseline,{}).length,0);
+ console.log('CIVITA-CORE-GAP-SOURCE-AND-ROUTE-OK',p.length);
+}
+
+// MAYOR-346: nested indexed/non-indexed mesh and instanced fallback census.
+{
+ const {woodlandMeshCensus}=await import('../web/civita-measured-terrain.js');
+ const mesh=(n,count,index)=>({isMesh:true,isInstancedMesh:count!==null,count,geometry:{attributes:{position:{count:n}},index:index===null?null:{count:index}}});
+ const group={traverse:fn=>[{isMesh:false},mesh(240,null,null),mesh(12,null,6),mesh(60,3,null),mesh(60,0,null)].forEach(fn)};
+ assert.deepEqual(woodlandMeshCensus(group),{meshes:4,instancedLobes:3,detailedTriangles:82,retainedTriangles:60,triangles:142});
+ assert.deepEqual(woodlandMeshCensus(null),{meshes:0,instancedLobes:0,detailedTriangles:0,retainedTriangles:0,triangles:0});
+ console.log('CIVITA-ACTUAL-UNDERSTORY-CENSUS-OK');
+}
