@@ -1,3 +1,4 @@
+import {buildOuterSeamPlan,sampleOuterSeam,stitchedOuterGeometry} from './civita-dem-seam.mjs?v=mayor352';
 import {geoToCivita} from './civita-geo.mjs';
 import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor343-cover-finish';
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor257';
@@ -84,10 +85,12 @@ function meshCellHeight(g,x,z,hole){
  }
  return best===-Infinity?NaN:best;
 }
-export function createTerrainSurfaceSampler(inner,outer,scarpPlan=null){
+export function createTerrainSurfaceSampler(inner,outer,scarpPlan=null,seamPlan=buildOuterSeamPlan(inner,outer)){
  const hole=terrainInnerHole(inner);
  return (x,z)=>{
-  const a=scarpHeightAt(scarpPlan,inner,x,z)??meshCellHeight(inner,x,z,null),b=meshCellHeight(outer,x,z,hole)-.05;
+  const a=scarpHeightAt(scarpPlan,inner,x,z)??meshCellHeight(inner,x,z,null);
+  if(seamPlan)return Number.isFinite(a)?a:sampleOuterSeam(outer,seamPlan,x,z);
+  const b=meshCellHeight(outer,x,z,hole)-.05;
   return Number.isFinite(a)?(Number.isFinite(b)?Math.max(a,b):a):b;
  };
 }
@@ -621,7 +624,8 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  const heightAt=createHeightSampler(inner,outer);
  const walkData=await walksReady;
  const scarpPlan=createSegmentScarpPlan(inner,data,walkData,createScarpPlan);
- const surfaceHeightAt=createTerrainSurfaceSampler(inner,outer,scarpPlan);
+ const seamPlan=buildOuterSeamPlan(inner,outer);
+ const surfaceHeightAt=createTerrainSurfaceSampler(inner,outer,scarpPlan,seamPlan);
  const loader=new THREE.TextureLoader();
  const layer=new THREE.Group();layer.name='civita-measured-terrain';
  layer.userData={source:CIVITA_DBT_ATTRIBUTION,measured:true,scale:'1:5000',surveyYear:2014,woodlandCoverStatus:'pending',slopeWoodlandStatus:'pending',understoryStatus:'pending',outerWoodlandStatus:'pending'};
@@ -629,12 +633,13 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  let finishInnerCover;const innerCoverReady=new Promise(resolve=>{finishInnerCover=resolve;});
  const innerCoverTimeout=setTimeout(()=>finishInnerCover(false),60000);
  const finishInner=value=>{clearTimeout(innerCoverTimeout);finishInnerCover(value);};
+ layer.userData.demSeam=seamPlan?{status:'stitched',...seamPlan.stats}:{status:'legacy-fallback'};
  const hole=terrainInnerHole(inner);
  for(const [grid,cut,name] of [[outer,hole,'outer'],[inner,null,'inner']]){
   const material=terrainMaterial(THREE,streetY);
-  const mesh=new THREE.Mesh(terrainGeometry(THREE,grid,cut,name==='inner'?scarpPlan:null),material);
+  const mesh=new THREE.Mesh(name==='outer'&&seamPlan?stitchedOuterGeometry(THREE,outer,seamPlan):terrainGeometry(THREE,grid,cut,name==='inner'?scarpPlan:null),material);
   mesh.name='civita-terrain-'+name;mesh.receiveShadow=true;
-  if(name==='outer')mesh.position.y=-.05;
+  if(name==='outer'&&!seamPlan)mesh.position.y=-.05;
   layer.add(mesh);
   loader.load(dataUrl(grid.texture).href,texture=>{
    texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=8;material.map=texture;material.needsUpdate=true;
