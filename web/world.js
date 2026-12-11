@@ -6,7 +6,7 @@ import { openExplorer } from "./explorer.js?v=graph-structure-v1";
 import { initObjects, inspect, closeInspect, setTHREE } from "./objects.js?v=city-districts-20261108-v1";
 import { buildNotebook } from "./nb3d.js";
 import { initPanels } from "./panels.js";
-import { buildTown, nightLighting, STREET_Y } from "./town.js?v=mayor349-canopy-form";
+import { buildTown, nightLighting, STREET_Y } from "./town.js?v=mayor350-ordinary-roof";
 import {clampCivitaTarget} from "./civita-geo.mjs?v=mayor139";
 import {CITY_TOURS,createStreetTour} from "./civita-street-tour.js?v=mayor294-tour-visibility";
 import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor225-planters";

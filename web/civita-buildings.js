@@ -1,3 +1,4 @@
+import {ordinaryRoofTone} from './civita-ordinary-roof-tone.mjs?v=mayor350';
 import {finishCitySurface} from './civita-surface-finish.js?v=mayor248';
 /* MAYOR-082 — Civita buildings from the Regione Lazio survey.
  * MEASURED (per volume): footprint, ground level, eave level, height.
@@ -760,7 +761,7 @@ export function overlapsSite(v,site,radius=6.2){
 export function ordinaryVillagePalette(v){
  if(v.id===BELL_ROOF_ID||v.id===ALEMANNI_FACADE_REFERENCE.volumeId||v.id==='VT334_0000036750-253'||v.id==='VT334_0000036755-260'||v.height_m<2.2||!v.ring.some(([x,z])=>x>-130&&x<200&&z>-120&&z<90))return null;
  const h=(Math.imul(v.seed>>>0,2654435761)>>>0)%5;
- return {wall:[[1.13,1.04,.91],[.91,.92,.88],[1.03,.93,.82],[.79,.78,.72],[1.07,.99,.84]][h],roof:[[1.25,.83,.68],[.78,.82,.81],[1.06,.91,.76],[.88,.74,.65],[1.13,.99,.88]][h]};
+ return {wall:[[1.13,1.04,.91],[.91,.92,.88],[1.03,.93,.82],[.79,.78,.72],[1.07,.99,.84]][h],roof:ordinaryRoofTone(v)};
 }
 
 function tintFor(walls,roofs,v){
