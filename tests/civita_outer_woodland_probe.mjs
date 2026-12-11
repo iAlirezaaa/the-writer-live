@@ -130,3 +130,36 @@ console.log('CIVITA-OUTER-CORRIDORS-OK',Object.fromEntries(Object.entries(corrid
  assert.equal(chooseOuterPatchMesh(patch,coarse,detail,flat,()=>.8),null);
  console.log('CIVITA-APRON-DIAGONAL-CROWN-FALLBACK-OK');
 }
+
+// MAYOR-341: preserve old bands, fill only source-screened residual cells.
+{
+ const {planResidualApron,refineNorthApron,planSideAprons,planOuterCorridors,createApronRouteCache}=await import('../web/civita-outer-woodland.mjs');
+ const e=[-350,-350,350,350],i=[-100,-100,100,100],
+ d={volumes:[{base_y:30,ring:[[-95,-95],[-85,-95],[-85,-85],[-95,-85]]}],trees_measured:[[-180,-130,10]],trees_scattered:[[-190,-140,10]]},
+ w={routes:[{points:[[-160,-230,6],[-160,-105,6]]}]},crowns=[{x:-205,z:-125,radius:6}];
+ const cache=createApronRouteCache(d,w);
+ const old=[{x:-200,z:-150,step:5},...refineNorthApron(e,i,()=>1,flat,d,w,crowns,null,cache).cells,...Object.values(planSideAprons(e,i,()=>1,flat,d,w,crowns,cache)).flatMap(q=>q.cells),...Object.values(planOuterCorridors(e,i,()=>1,flat,d,w,crowns,cache)).flatMap(q=>q.cells)];
+ const q=planResidualApron(e,i,()=>1,flat,d,w,crowns,old,cache);
+ assert.ok(q.areaM2>0);assert.equal(q.areaM2,q.coarseCells*100+q.fineCells*25);assert.equal(cache.builds,2);
+ const seen=new Set(),add=(c,check)=>{for(let x=c.x;x<c.x+c.step;x+=5)for(let z=c.z;z<c.z+c.step;z+=5){const key=x+','+z;if(check)assert.ok(!seen.has(key),'residual overlap');seen.add(key);}};
+ old.forEach(c=>add(c,false));q.cells.forEach(c=>add(c,true));
+ for(const c of q.cells){const x=c.x+c.step/2,z=c.z+c.step/2,pad=Math.SQRT2*c.step/2;const rz=Math.max(-230,Math.min(-105,z));assert.ok(Math.hypot(x+160,z-rz)>=6+pad-1e-8);assert.ok(Math.hypot(x+180,z+130)>=pad+.55&&Math.hypot(x+190,z+140)>=pad+.55);assert.ok(Math.hypot(x+205,z+125)>=pad+6);assert.ok(c.x+c.step<=i[0]-2||c.x>=i[2]+2||c.z+c.step<=i[1]-2||c.z>=i[3]+2);}
+ assert.equal(planResidualApron(e,i,()=>.91,flat,d,w,[],old).areaM2,0);
+ assert.equal(planResidualApron(e,i,()=>1,()=>29,d,w,[],old).areaM2,0);
+ assert.equal(planResidualApron(e,i,()=>1,flat,d,{},[],old).areaM2,0);
+ assert.equal(planResidualApron(e,i,()=>1,flat,d,w,[],[{x:.1,z:0,step:5}]).reason,'unaligned-existing');
+ console.log('CIVITA-RESIDUAL-APRON-OK',{syntheticAreaM2:q.areaM2,coarse:q.coarseCells,fine:q.fineCells,old:old.length});
+}
+
+// Real-source guard: the full VT334 has 510 volumes, not all in the inner city.
+{
+ const {readFile}=await import('node:fs/promises');
+ const {residualApronBounds}=await import('../web/civita-outer-woodland.mjs');
+ const data=JSON.parse(await readFile(new URL('../web/data/civita-dbt.json',import.meta.url),'utf8'));
+ const scope=residualApronBounds(data.dem.outer.extent,data.dem.inner.extent,data);
+ assert.equal(scope.localVolumes,61);
+ assert.equal(scope.candidateGridCells,7920);
+ assert.ok(scope.candidateGridCells<20000);
+ assert.deepEqual(residualApronBounds(data.dem.outer.extent,data.dem.inner.extent,{volumes:[]}),null);
+ console.log('CIVITA-RESIDUAL-REAL-SCOPE-OK',scope);
+}
