@@ -698,3 +698,23 @@ await import('./civita_scarp_continuity_probe.mjs');
  let area=0;const v=p.positions;for(let k=0;k<p.indices.length;k+=3){const a=p.indices[k]*3,b=p.indices[k+1]*3,c=p.indices[k+2]*3;const twice=(v[b+2]-v[a+2])*(v[c]-v[a])-(v[b]-v[a])*(v[c+2]-v[a+2]);assert.ok(twice>0);area+=twice/2;if(k%303===0){const x=(v[a]+v[b]+v[c])/3,z=(v[a+2]+v[b+2]+v[c+2])/3,y=(v[a+1]+v[b+1]+v[c+1])/3;assert.ok(Math.abs(sampleOuterSeam(outer,p,x,z)-y)<1e-5);}}
  assert.equal(area,3786400);console.log('CIVITA-DBGT-ACTUAL-DEM-SEAM-OK',p.stats);
 }
+
+ // MAYOR-353: shared area-weighted normals, unchanged source geometry.
+ {
+  const {buildOuterSeamPlan,stitchedOuterGeometry,blendStitchedBoundaryNormals,sampleRenderedContact}=await import('../web/civita-dem-seam.mjs');
+  const {terrainGeometry,decodeDem}=await import('../web/civita-measured-terrain.js');
+  const data=JSON.parse(readFileSync(new URL('../web/data/civita-dbt.json',import.meta.url),'utf8'));
+  const load=k=>{const g=data.dem[k],buf=readFileSync(new URL('../web/data/'+g.file,import.meta.url));return decodeDem(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength),g,data.dem.encoding);};
+  const inner=load('inner'),outer=load('outer'),p=buildOuterSeamPlan(inner,outer),ig=terrainGeometry(THREE,inner),og=stitchedOuterGeometry(THREE,outer,p);
+  const beforeI=ig.attributes.position.array.slice(),beforeO=og.attributes.position.array.slice(),h=inner.extent,idx=new Map(),norm=og.attributes.normal;
+  for(let i=0;i<og.attributes.position.count;i++){const x=og.attributes.position.getX(i),z=og.attributes.position.getZ(i);if(x>=h[0]&&x<=h[2]&&z>=h[1]&&z<=h[3]&&(x===h[0]||x===h[2]||z===h[1]||z===h[3]))idx.set(x+','+z,i);}
+  const n=ig.attributes.normal;let oldMax=0;
+  for(let j=0;j<inner.rows;j++)for(let i=0;i<inner.cols;i++){if(i&&j&&i!==inner.cols-1&&j!==inner.rows-1)continue;const a=j*inner.cols+i,b=idx.get((h[0]+i*inner.step)+','+(h[1]+j*inner.step));oldMax=Math.max(oldMax,Math.hypot(n.getX(a)-norm.getX(b),n.getY(a)-norm.getY(b),n.getZ(a)-norm.getZ(b)));}
+  assert.equal(blendStitchedBoundaryNormals(ig,og,inner,p),900);
+  for(let j=0;j<inner.rows;j++)for(let i=0;i<inner.cols;i++){if(i&&j&&i!==inner.cols-1&&j!==inner.rows-1)continue;const a=j*inner.cols+i,b=idx.get((h[0]+i*inner.step)+','+(h[1]+j*inner.step));assert.ok(Math.hypot(n.getX(a)-norm.getX(b),n.getY(a)-norm.getY(b),n.getZ(a)-norm.getZ(b))<1e-7);assert.ok(Math.abs(Math.hypot(n.getX(a),n.getY(a),n.getZ(a))-1)<1e-6);}
+  assert.deepEqual(ig.attributes.position.array,beforeI);assert.deepEqual(og.attributes.position.array,beforeO);
+  assert.equal(sampleRenderedContact({heightAtLocal:()=>8,surfaceHeightAtLocal:()=>3},1,2),3);
+  assert.equal(sampleRenderedContact({heightAtLocal:()=>8},1,2),8);
+  assert.ok(Number.isNaN(sampleRenderedContact({heightAtLocal:()=>8,surfaceHeightAtLocal:()=>NaN},1,2)));
+  console.log('CIVITA-SEAM-NORMAL-CONTACT-OK',{boundary:900,oldMax});
+ }
