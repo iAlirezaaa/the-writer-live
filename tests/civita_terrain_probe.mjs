@@ -522,3 +522,5 @@ await import('./civita_slope_woodland_probe.mjs');
  assert.ok(s.fragmentShader.includes('diffuseColor.rgb=mix(diffuseColor.rgb,poetContinuousSoil,poetFinish)'));material.dispose();
  console.log('CIVITA-GARDEN-CONTINUOUS-FINISH-OK');
 }
+
+await import('./civita_scarp_continuity_probe.mjs');
