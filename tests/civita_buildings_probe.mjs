@@ -583,3 +583,16 @@ await import('./civita_alemanni_probe.mjs');
  layer.traverse(o=>o.geometry?.dispose());layer.children[0].material.dispose();
  console.log('CIVITA-FALLBACK-ROOF-STUDY-OK',{envelopes:layer.children.length,roofs,areaM2:area});
 }
+
+// MAYOR-350: source-context muted ordinary roofs, protected exceptions unchanged.
+{
+ const {ordinaryRoofTone}=await import('../web/civita-ordinary-roof-tone.mjs');
+ const candidates=data.volumes.filter(v=>ordinaryRoofTone(v));
+ assert.ok(candidates.length>=40);
+ assert.equal(new Set(candidates.map(v=>JSON.stringify(ordinaryRoofTone(v)))).size,5);
+ for(const v of candidates){const t=ordinaryRoofTone(v);assert.deepEqual(t,ordinaryRoofTone(v));assert.ok(t.every(n=>Number.isFinite(n)&&n>=.83&&n<=1.10));assert.ok(Math.max(...t)-Math.min(...t)<=.15);}
+ for(const id of ['VT334_0000036750-253','VT334_0000034072-003','VT334_0000036776-300','VT334_0000036755-260'])assert.equal(ordinaryRoofTone(data.volumes.find(v=>v.id===id)),null);
+ assert.equal(ordinaryRoofTone({id:'fixture',height_m:1,ring:[[0,0]]}),null);
+ assert.equal(ordinaryRoofTone({id:'fixture',height_m:8,ring:[[1000,1000]]}),null);
+ console.log('CIVITA-ORDINARY-ROOF-TONE-OK',JSON.stringify({volumes:candidates.length,interpretive:true}));
+}
