@@ -113,7 +113,7 @@ export function woodlandCoverRelief(x,z,depth){
 export function woodlandCoverTint(x,z,depth){
  const d=Math.max(0,Math.min(1,depth/3));
  const tone=.55*woodlandCoverNoise(x*.21,z*.21)+.45*woodlandCoverNoise(x*.62+17,z*.62-11);
- const amount=(.10+.90*d)*(.12+.22*(1-tone));
+ const amount=(.10+.90*d)*(.04+.06*(1-tone));
  return [1-amount,1-amount*.63,1-amount*.90];
 }
 export function woodlandCoverBlocks(plan){
@@ -157,6 +157,8 @@ export function woodlandCoverNormals(blocks){
 // The cover-only shader applies its bounded tint after terrain classification.
 export function woodlandCoverMaterial(THREE,texture,terrainMaterial){
  if(!terrainMaterial)return new THREE.MeshStandardMaterial({color:texture?0xffffff:0x527341,map:texture,roughness:1,vertexColors:true});
+ // Only the real terrain shader explicitly opts in; preserve generic shared-material contract.
+ if(terrainMaterial.userData?.woodlandCoverTint!==true)return terrainMaterial;
  const material=terrainMaterial.clone(),original=terrainMaterial.onBeforeCompile;
  material.vertexColors=false;
  material.onBeforeCompile=function(shader,renderer){

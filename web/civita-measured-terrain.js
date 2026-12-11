@@ -184,6 +184,7 @@ export function poetGardenSourceFinish(x,z,smoothUp,greenEvidence){
 
 export function terrainMaterial(THREE,streetY){
  const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0});
+ material.userData.woodlandCoverTint=true; // cover clone opt-in; raw source classification unchanged
  material.onBeforeCompile=shader=>{
   shader.uniforms.civitaStreetY={value:streetY};
   shader.vertexShader=shader.vertexShader

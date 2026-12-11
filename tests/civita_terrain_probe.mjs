@@ -566,7 +566,7 @@ await import('./civita_scarp_continuity_probe.mjs');
   assert.ok(a>=0&&a<=1&&Math.abs(a-b)<.0001);
   const h=woodlandCoverRelief(x,z,3);assert.ok(h>=.52&&h<=1.15);
   assert.ok(woodlandCoverRelief(x,z,3)>woodlandCoverRelief(x,z,0));
-  assert.ok(woodlandCoverTint(x,z,3).every(v=>v>=.65&&v<=1));
+  assert.ok(woodlandCoverTint(x,z,3).every(v=>v>=.90&&v<=1));
  }
  const ring=[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0],[.5,.5]],cells=[];
  for(let i=0;i<10;i++)for(let j=0;j<10;j++){if(i===4&&j===4)continue;const x=i*2+40,z=j*2;cells.push({i,j,x,z,samples:ring.map(([a,b])=>({x:x+a*2,z:z+b*2,y:-20+.1*(x+a*2),w:1}))});}
@@ -574,8 +574,8 @@ await import('./civita_scarp_continuity_probe.mjs');
  for(const {positions,colors} of blocks.values()){triangles+=positions.length/9;assert.equal(colors.length,positions.length);for(let k=0;k<positions.length;k+=3){const [x,y,z]=positions.slice(k,k+3),key=x+','+z,vals=[y,...colors.slice(k,k+3)];if(nodes.has(key))assert.deepEqual(vals,nodes.get(key));else nodes.set(key,vals);if(x===40||z===0||x===60||z===20){assert.ok(Math.abs(y-(-20+.1*x+.035))<1e-8);assert.deepEqual(vals.slice(1),[1,1,1]);}}}
  assert.equal(triangles,cells.length*8);
  // Mock only the material interface; actual WebGL compile is a separate gate.
- const base={vertexColors:false,clone(){return {...this}},customProgramCacheKey(){return 'terrain'},onBeforeCompile(s){s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','SOURCE_CLASSIFICATION');}};
+ const base={userData:{woodlandCoverTint:true},vertexColors:false,clone(){return {...this}},customProgramCacheKey(){return 'terrain'},onBeforeCompile(s){s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>','SOURCE_CLASSIFICATION');}};
  const cover=woodlandCoverMaterial({},null,base),shader={vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>'};
- assert.notEqual(cover,base);cover.onBeforeCompile(shader);assert.ok(shader.vertexShader.includes('vWoodlandTint=woodlandTint'));assert.ok(shader.fragmentShader.indexOf('SOURCE_CLASSIFICATION')<shader.fragmentShader.indexOf('diffuseColor.rgb *= vWoodlandTint'));assert.ok(cover.customProgramCacheKey().includes('343'));assert.equal(base.customProgramCacheKey(),'terrain');
+ assert.notEqual(cover,base);assert.equal(woodlandCoverMaterial({},null,{...base,userData:{}}).userData.woodlandCoverTint,undefined);cover.onBeforeCompile(shader);assert.ok(shader.vertexShader.includes('vWoodlandTint=woodlandTint'));assert.ok(shader.fragmentShader.indexOf('SOURCE_CLASSIFICATION')<shader.fragmentShader.indexOf('diffuseColor.rgb *= vWoodlandTint'));assert.ok(cover.customProgramCacheKey().includes('343'));assert.equal(base.customProgramCacheKey(),'terrain');
  console.log('CIVITA-WOODLAND-COVER-FINISH-OK',{syntheticCells:cells.length,triangles});
 }
