@@ -14,7 +14,7 @@ const ring=[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0]];
 const dist=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);};
 const valid=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
 const key=(i,j)=>i+','+j;
-export function planContinuousWoodland(extent,weightAt,heightAt,data,walks){
+export function planContinuousWoodland(extent,weightAt,heightAt,data,walks,{includeResidual=true}={}){
  const empty={cells:[],areaM2:0,bySector:{},reason:'missing-source'};
  if(!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite)||typeof weightAt!=='function'||typeof heightAt!=='function'||!walks?.routes?.length||!data?.volumes?.length)return empty;
  const [x0,z0,x1,z1]=extent;if(x1<=x0||z1<=z0)return empty;
@@ -35,7 +35,7 @@ export function planContinuousWoodland(extent,weightAt,heightAt,data,walks){
  const offset=Array.isArray(walks.osm_offset)&&walks.osm_offset.length===2&&walks.osm_offset.every(Number.isFinite)?walks.osm_offset:[0,0];
  for(const p of data.paths||[])if(Array.isArray(p.points))line(p.points.map(q=>valid(q)?[q[0]+offset[0],q[1]+offset[1]]:null),2);
  for(const p of [...(data.bridge_edges||[]),...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[])])line(p,2);
- const roots=(data.trees_measured||[]).filter(valid),cells=[],bySector={},diagnostics={sourceRejected:0,structureRejected:0,routeRejected:0,rootRejected:0,heightRejected:0,slopeRejected:0,bridgeExtensionCells:0,bridgeExtensionM2:0,southExtensionCells:0,southExtensionM2:0};
+ const roots=(data.trees_measured||[]).filter(valid),cells=[],bySector={},diagnostics={sourceRejected:0,structureRejected:0,routeRejected:0,rootRejected:0,heightRejected:0,slopeRejected:0,bridgeExtensionCells:0,bridgeExtensionM2:0,southExtensionCells:0,southExtensionM2:0,residualCells:0,residualM2:0,residualBySector:{},residualConsidered:0,residualSourceRejected:0,residualStructureRejected:0,residualRouteRejected:0,residualRootRejected:0,residualHeightRejected:0,residualSlopeRejected:0};
  // Index fixed surveyed roots; exact radial exclusion is unchanged.
  const rootBuckets=new Map(),rootBin=8,rootPad=.55+Math.SQRT2;
  for(const r of roots){const k=key(Math.floor(r[0]/rootBin),Math.floor(r[1]/rootBin));if(!rootBuckets.has(k))rootBuckets.set(k,[]);rootBuckets.get(k).push(r);}
@@ -62,22 +62,26 @@ export function planContinuousWoodland(extent,weightAt,heightAt,data,walks){
   const core=x>=CORE_AREA[0]&&x+STEP<=CORE_AREA[2]&&z>=CORE_AREA[1]&&z+STEP<=CORE_AREA[3];
   const bridge=core?null:bridgeAnchor(cx,cz);
   const south=!core&&!bridge&&southAnchor(cx,cz);
-  if(!core&&!bridge&&!south)continue;
+  // MAYOR-342: remaining inner-survey terrain; old three admission regions are unchanged.
+  const residual=!core&&!bridge&&!south;
+  if(residual&&!includeResidual)continue;
+  if(residual)diagnostics.residualConsidered++;
   const threshold=core?MIN_WEIGHT:.92;
-  if(!(weightAt(cx,cz)>=threshold)){diagnostics.sourceRejected++;continue;}
+  if(!(weightAt(cx,cz)>=threshold)){diagnostics.sourceRejected++;if(residual)diagnostics.residualSourceRejected++;continue;}
   let nearest=null,d=Infinity;for(const v of boxes){const q=boxDist(cx,cz,v.box);if(q<d){d=q;nearest=v;}}
-  if(!nearest||d<4+Math.SQRT2||((core||south)&&d>100)){diagnostics.structureRejected++;continue;}
-  if((buckets.get(bkey(cx,cz))||[]).some(s=>dist(cx,cz,s.a,s.b)<s.pad)){diagnostics.routeRejected++;continue;}
-  if(rootBlocked(cx,cz)){diagnostics.rootRejected++;continue;}
+  if(!nearest||d<4+Math.SQRT2||((core||south||residual)&&d>100)){diagnostics.structureRejected++;if(residual)diagnostics.residualStructureRejected++;continue;}
+  if((buckets.get(bkey(cx,cz))||[]).some(s=>dist(cx,cz,s.a,s.b)<s.pad)){diagnostics.routeRejected++;if(residual)diagnostics.residualRouteRejected++;continue;}
+  if(rootBlocked(cx,cz)){diagnostics.rootRejected++;if(residual)diagnostics.residualRootRejected++;continue;}
   const samples=[...ring,[.5,.5]].map(([a,b])=>{const px=x+a*STEP,pz=z+b*STEP;return {x:px,z:pz,y:heightAt(px,pz),w:weightAt(px,pz)};});
-  if(samples.some(q=>!Number.isFinite(q.w)||q.w<threshold)){diagnostics.sourceRejected++;continue;}
-  if(samples.some(q=>!Number.isFinite(q.y)||q.y>(bridge?bridge.y-4:nearest.base-12))){diagnostics.heightRejected++;continue;}
+  if(samples.some(q=>!Number.isFinite(q.w)||q.w<threshold)){diagnostics.sourceRejected++;if(residual)diagnostics.residualSourceRejected++;continue;}
+  if(samples.some(q=>!Number.isFinite(q.y)||q.y>(bridge?bridge.y-4:nearest.base-12))){diagnostics.heightRejected++;if(residual)diagnostics.residualHeightRejected++;continue;}
   let steep=false;for(let a=0;a<samples.length;a++)for(let b=a+1;b<samples.length;b++){const q=samples[a],r=samples[b];if(Math.abs(q.y-r.y)>MAX_SLOPE*Math.hypot(q.x-r.x,q.z-r.z)+1e-7)steep=true;}
-  if(steep){diagnostics.slopeRejected++;continue;}
+  if(steep){diagnostics.slopeRejected++;if(residual)diagnostics.residualSlopeRejected++;continue;}
   const sector=(cz<0?'north':'south')+'-'+(cx<0?'west':'east');bySector[sector]=(bySector[sector]||0)+4;
   if(bridge){diagnostics.bridgeExtensionCells++;diagnostics.bridgeExtensionM2+=4;}
   if(south){diagnostics.southExtensionCells++;diagnostics.southExtensionM2+=4;}
-  cells.push({i,j,x,z,samples,...(bridge?{bridgeExtension:true}:south?{southExtension:true}:{})});
+  if(residual){diagnostics.residualCells++;diagnostics.residualM2+=4;diagnostics.residualBySector[sector]=(diagnostics.residualBySector[sector]||0)+4;}
+  cells.push({i,j,x,z,samples,...(bridge?{bridgeExtension:true}:south?{southExtension:true}:residual?{residualExtension:true}:{})});
  }
  return {cells,areaM2:cells.length*4,bySector,diagnostics,reason:cells.length?'ready':'empty'};
 }

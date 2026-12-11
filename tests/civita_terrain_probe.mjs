@@ -541,3 +541,18 @@ await import('./civita_scarp_continuity_probe.mjs');
   material.dispose();
   console.log('CIVITA-GARDEN-SOURCE-NEUTRAL-FINISH-OK');
  }
+
+// MAYOR-342: residual inner woodland is additive and source/terrain screened.
+{
+ const {planContinuousWoodland}=await import('../web/civita-continuous-woodland.mjs');
+ const extent=[-240,-100,-120,-40],d={volumes:[{base_y:30,ring:[[-202,-82],[-198,-82],[-198,-78],[-202,-78]]}],trees_measured:[[-180,-80,10]]},w={routes:[{points:[[-170,-100,6],[-170,-40,6]]}]};
+ const flat=()=>0,green=()=>1;
+ const old=planContinuousWoodland(extent,green,flat,d,w,{includeResidual:false}),n=planContinuousWoodland(extent,green,flat,d,w);
+ assert.ok(n.diagnostics.residualM2>0);assert.equal(n.areaM2,old.areaM2+n.diagnostics.residualM2);
+ const keys=new Set(n.cells.map(c=>c.i+','+c.j));assert.equal(keys.size,n.cells.length);for(const c of old.cells)assert.ok(keys.has(c.i+','+c.j));
+ const r=n.diagnostics;assert.equal(r.residualM2,r.residualCells*4);assert.equal(Object.values(r.residualBySector).reduce((s,v)=>s+v,0),r.residualM2);
+ assert.equal(r.residualConsidered,r.residualCells+r.residualSourceRejected+r.residualStructureRejected+r.residualRouteRejected+r.residualRootRejected+r.residualHeightRejected+r.residualSlopeRejected);
+ for(const c of n.cells.filter(c=>c.residualExtension)){const x=c.x+1,z=c.z+1;assert.ok(Math.abs(x+170)>=6+Math.SQRT2-1e-8);assert.ok(Math.hypot(x+180,z+80)>=.55+Math.SQRT2-1e-8);assert.ok(c.samples.every(v=>v.w>=.92&&v.y<=18));}
+ assert.equal(planContinuousWoodland(extent,()=>.91,flat,d,w).diagnostics.residualM2,0);assert.equal(planContinuousWoodland(extent,green,()=>29,d,w).areaM2,0);
+ console.log('CIVITA-INNER-RESIDUAL-OK',{syntheticAreaM2:r.residualM2,retainedAreaM2:old.areaM2});
+}
