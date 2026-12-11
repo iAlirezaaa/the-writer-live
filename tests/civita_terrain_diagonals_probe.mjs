@@ -18,3 +18,22 @@ class Geo{setAttribute(){}setIndex(index){this.index=index;}computeVertexNormals
 const g=terrainGeometry({BufferGeometry:Geo,BufferAttribute:Attr},grid,null,plan);
 assert.deepEqual(g.index.slice(24,30),[5,9,10,5,10,6]);
 console.log('CIVITA-SOURCE-DIAGONAL-MESH-SAMPLER-OK',q.diagnostics);
+
+// Actual DBGT inner grid and existing source split plan. Never infer area from synthetic fixtures.
+{
+ const {readFileSync}=await import('node:fs');
+ const {decodeDem}=await import('../web/civita-measured-terrain.js');
+ const {createScarpPlan}=await import('../web/civita-scarp-refinement.mjs');
+ const {createSegmentScarpPlan}=await import('../web/civita-scarp-segments.mjs');
+ const data=JSON.parse(readFileSync(new URL('../web/data/civita-dbt.json',import.meta.url),'utf8'));
+ const routes=JSON.parse(readFileSync(new URL('../web/data/civita-walks.json',import.meta.url),'utf8'));
+ const raw=readFileSync(new URL('../web/data/'+data.dem.inner.file,import.meta.url));
+ const inner=decodeDem(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength),data.dem.inner,data.dem.encoding);
+ const prior=createSegmentScarpPlan(inner,data,routes,createScarpPlan),study=sourceDiagonalPlan(inner,data,routes,prior);
+ const d=study.diagnostics;
+ assert.equal(d.accepted,study.cells.size);assert.equal(d.areaM2,d.accepted*inner.step**2);
+ assert.equal(d.considered,d.accepted+d.protected+d.priorSplit+d.ambiguous+d.insufficient+d.rejected);
+ assert.ok(d.afterSquared<=d.beforeSquared);
+ for(const k of study.cells){assert.ok(!prior.lookup.has(k*2)&&!prior.lookup.has(k*2+1));}
+ console.log('CIVITA-ACTUAL-SOURCE-DIAGONALS',JSON.stringify(d));
+}
