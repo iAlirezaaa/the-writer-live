@@ -82,3 +82,26 @@ const apron=planSouthSlopeWoodland(apronExtent,()=>1,flat,apronData,apronWalks,[
 assert.ok(apron.length>0&&apron.length<=MAX_SOUTH_SLOPE_PATCHES);assert.ok(apron.every(p=>p.z-p.radius>=80&&p.z+p.radius<=145&&Math.abs(p.z-110)>=p.radius+5));
 assert.equal(planSouthSlopeWoodland(apronExtent,()=>.91,flat,apronData,apronWalks,[]).length,0);assert.equal(planSouthSlopeWoodland(apronExtent,()=>1,flat,{...apronData,scarps:[]},apronWalks,[]).length,0);
 console.log('CIVITA-SOUTH-SLOPE-STUDY-OK',{patches:apron.length,envelope:apronDiag.coverageEnvelopeM2});
+
+ // MAYOR-349: inward upper-crown sculpt, unchanged ground/rim and old source admission.
+import {sculptSlopeCrownUnit,supportedSlopeDetail} from '../web/civita-slope-woodland.mjs';
+ for(const u of [[0,-1,0],[1,0,0],[-.6,.8,0],[.3,.5,.4],[0,1,0]]){
+  const p=sculptSlopeCrownUnit(u,.23,1);
+  assert.deepEqual(p,sculptSlopeCrownUnit(u,.23,1));
+  assert.ok(Math.hypot(...p)<=Math.hypot(...u)+1e-9);
+  if(u[1]<=0)assert.deepEqual(p,u);
+ }
+ const crownPatch={x:0,z:0,radius:3,tone:.23,maxY:10,lobes:[{x:0,z:0,y:.4,ground:0,yaw:0,sx:1,sy:1,sz:1}]};
+ const crownCoarse=[[1,0,0],[0,1,0],[0,0,1]],crownFine=[...crownCoarse,[.6,.8,0],[0,1,0],[0,0,1]];
+ const okShape=supportedSlopeDetail(crownPatch,crownCoarse,crownFine,()=>0,()=>1);
+ assert.ok(okShape.shaped&&okShape.detailed);
+ const originalUpper=crownFine[3],shift=sculptSlopeCrownUnit(originalUpper,.23,0);
+ const blocked=(x,z)=>Math.abs(x-shift[0])<1e-8&&Math.abs(z-shift[2])<1e-8?0:1;
+ const oldShape=supportedSlopeDetail(crownPatch,crownCoarse,crownFine,()=>0,blocked);
+ assert.ok(oldShape.detailed&&!oldShape.shaped);
+ assert.equal(oldShape.verts[9],.6);
+ assert.equal(supportedSlopeDetail(crownPatch,crownCoarse,crownFine,()=>0,()=>0),null);
+ let sampleCalls=0;
+ supportedSlopeDetail(crownPatch,crownCoarse,[...crownFine,...crownFine],()=>0,()=>{sampleCalls++;return 1;});
+ assert.equal(sampleCalls,11);
+ console.log('CIVITA-SLOPE-CROWN-FORM-OK');

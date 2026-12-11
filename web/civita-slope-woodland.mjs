@@ -154,13 +154,30 @@ export function slopeLobeNormals(vertices){
 }
 
 // MAYOR-347: resolve more of the existing envelope, never relocate a patch.
+// MAYOR-349: sculpt upper crown lobes inside their existing envelope.
+// Original interpretive form, not botanical identity. Lower contact and rim remain unchanged.
+export function sculptSlopeCrownUnit(unit,tone=0,lobeIndex=0){
+ const [x,y,z]=unit;
+ if(y<=0)return unit.slice();
+ const phase=Number.isFinite(tone)?tone*Math.PI*2:0;
+ const a=Math.atan2(z,x)+phase+lobeIndex*1.7;
+ const valley=.5+.5*Math.cos(5*a+.8*y);
+ const pinch=1-.24*Math.sin(Math.PI*Math.min(1,y))*(.25+.75*valley);
+ return [x*pinch,y*(.88+.12*pinch),z*pinch];
+}
 export function supportedSlopeDetail(patch,coarse,fine,heightAt,weightAt){
- const build=template=>{
+ const build=(template,sculpt=false)=>{
   const verts=[],normals=[],colors=[];
-  for(const lobe of patch.lobes){
-   const start=verts.length;
+  for(const [lobeIndex,lobe] of patch.lobes.entries()){
+   const start=verts.length,cache=new Map();
    for(const unit of template){
-    const v=slopeLobeVertex(lobe,unit,heightAt,weightAt,patch.maxY);
+    const key=unit.join(',');
+    // Exact duplicate vertices in a non-indexed template share the same source sample.
+    let v=cache.get(key);
+    if(!cache.has(key)){
+     v=slopeLobeVertex(lobe,sculpt?sculptSlopeCrownUnit(unit,patch.tone,lobeIndex):unit,heightAt,weightAt,patch.maxY);
+     cache.set(key,v);
+    }
     if(!v||Math.hypot(v[0]-patch.x,v[2]-patch.z)>patch.radius+1e-6)return null;
     verts.push(...v);
     // Bounded interpretive canopy shading: shaded base and brighter upper foliage.
@@ -173,7 +190,9 @@ export function supportedSlopeDetail(patch,coarse,fine,heightAt,weightAt){
  };
  // Retain original accepted support if added samples fail; never admit from fine alone.
  const base=build(coarse);if(!base)return null;
- const detail=build(fine);return detail?{...detail,detailed:true}:{...base,detailed:false};
+ const detail=build(fine);if(!detail)return {...base,detailed:false,shaped:false};
+ const shaped=build(fine,true);
+ return shaped?{...shaped,detailed:true,shaped:true}:{...detail,detailed:true,shaped:false};
 }
 
 export function attachSlopeWoodland(THREE,layer,grid,texture,heightAt,data,walks){
@@ -203,9 +222,10 @@ export function attachSlopeWoodland(THREE,layer,grid,texture,heightAt,data,walks
   for(const [sector,v] of Object.entries(d.coverageBySector||{})){const b=diagnostics.coverageBySector[sector]??={patches:0,envelopeM2:0};b.patches+=v.patches;b.envelopeM2+=v.envelopeM2;}
   for(const [radius,count] of Object.entries(d.byRadius||{}))diagnostics.byRadius[radius]=(diagnostics.byRadius[radius]||0)+count;
  }
- diagnostics.accepted=planned.length;diagnostics.detailedPatches=0;diagnostics.retainedPatches=0;diagnostics.renderTriangles=0;
+ diagnostics.accepted=planned.length;diagnostics.detailedPatches=0;diagnostics.retainedPatches=0;diagnostics.renderTriangles=0;diagnostics.shapedPatches=0;
  for(const patch of planned){
-  const {verts,normals,colors,detailed}=prepared.get(patch);
+  const {verts,normals,colors,detailed,shaped}=prepared.get(patch);
+  if(shaped)diagnostics.shapedPatches++;
   if(detailed)diagnostics.detailedPatches++;else diagnostics.retainedPatches++;
   diagnostics.renderTriangles+=verts.length/9;
   const key=Math.floor(patch.x/48)+','+Math.floor(patch.z/48);
