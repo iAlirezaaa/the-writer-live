@@ -107,7 +107,11 @@ async function sourceCensus(){
 
 
  const report={schema:2,profile:smoke?'smoke':'full',device,shard,startedAt:new Date().toISOString(),sourceCoverage:await sourceCensus(),sessions:[],failures:[]};
- async function persist(){
+ if(!smoke&&device==='desktop'&&shard==='east'){
+  // Fixture failures are regressions; network/source failures are optional evidence, not a runtime dependency.
+  report.referenceFixtureCheck=require('./civita_mindearth_window.cjs').selfTest();
+ }
+ async function captureReferences(){
   // Optional source evidence is not a city runtime dependency.
   if(!smoke&&device==='desktop'&&shard==='east'){
    try{report.ageaReference=await require('./civita_agea_reference_probe.cjs').captureAgea(dir);}
@@ -122,10 +126,14 @@ async function sourceCensus(){
     catch(e){report.mindearthReference={status:'unavailable',error:String(e.message||e)};}
    }
   }
+ }
+ async function persist(){
   await fs.writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2));
   const cards=report.sessions.flatMap(s=>s.captures.map(c=>'<figure><a href="'+escapeHTML(c.file)+'"><img src="'+escapeHTML(c.file)+'" alt="'+escapeHTML(s.name+' '+c.label)+'" loading="lazy"></a><figcaption><strong>'+escapeHTML(s.name+' / '+c.label)+'</strong><br>Actual WebGL frame '+c.state.frame+'; '+c.state.triangles.toLocaleString('en-US')+' main-color-pass triangles; '+c.state.drawCalls+' main-color-pass draw calls (shadow passes excluded).<br>'+escapeHTML(c.captureMethod==='canvas-fallback'?'Canvas-only export after page screenshot timeout; UI not included.':c.captureMethod==='cdp-page-screenshot'?'Chromium full-viewport surface capture including UI (retry).':'Page screenshot including UI.')+' Paused after rendering for capture. This is visual evidence for review, not automatic fidelity approval.</figcaption></figure>')).join('');
   await fs.writeFile(path.join(dir,'index.html'),'<!doctype html><meta charset="utf-8"><title>Civita actual rendered QA</title><style>body{font:16px system-ui;background:#1a2025;color:#eef0ed;margin:32px}a{color:#bee2df}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px}figure{margin:0;background:#263039;padding:12px}img{width:100%;height:auto}figcaption{padding:12px 2px;line-height:1.6}pre{white-space:pre-wrap}</style><h1>Civita actual rendered QA</h1><p>Checkout assets; real Chromium WebGL; no external requests or mocked geometry. Software-renderer timing is not a phone performance measurement.</p><p><a href="report.json">Full source, runtime, timing and interaction report</a></p><p>Profile: '+report.profile+'. Captures: '+report.sessions.reduce((n,s)=>n+s.captures.length,0)+'. Failures: '+report.failures.length+'.</p><main>'+cards+'</main><h2>Failures</h2><pre>'+escapeHTML(JSON.stringify(report.failures,null,2))+'</pre>');
  }
+ // Capture once, independently of all screenshot/report persistence; failures remain recorded.
+ await captureReferences();await persist();
  const launch={headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']};
  if(process.env.CIVITA_CHROMIUM_EXECUTABLE)launch.executablePath=process.env.CIVITA_CHROMIUM_EXECUTABLE;
  let browser;
