@@ -1,4 +1,4 @@
-import {buildOuterSeamPlan,sampleOuterSeam,stitchedOuterGeometry} from './civita-dem-seam.mjs?v=mayor352';
+import {buildOuterSeamPlan,sampleOuterSeam,stitchedOuterGeometry,blendStitchedBoundaryNormals} from './civita-dem-seam.mjs?v=mayor353';
 import {geoToCivita} from './civita-geo.mjs';
 import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor343-cover-finish';
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor257';
@@ -650,6 +650,7 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
    if(name==='inner')finishInner(['woodlandCoverStatus','slopeWoodlandStatus','understoryStatus'].every(k=>['ready','empty'].includes(layer.userData[k]))&&['candidate','empty'].includes(layer.userData.courtRootCoverDiagnostics?.reason));
   },undefined,()=>{if(name==='inner'){finishInner(false);layer.userData.woodlandCoverStatus='texture-error';layer.userData.understoryStatus='texture-error';layer.userData.slopeWoodlandStatus='texture-error';}if(name==='outer')layer.userData.outerWoodlandStatus='texture-error';onStatus('تصویر پوشش زمین بارگذاری نشد');});
  }
+ if(seamPlan){const ig=layer.getObjectByName('civita-terrain-inner').geometry,og=layer.getObjectByName('civita-terrain-outer').geometry;layer.userData.demSeam.sharedNormals=blendStitchedBoundaryNormals(ig,og,inner,seamPlan);}
  // Past the survey window the land continues as a plain ring that the haze swallows, so the map has no edge.
  const horizon=new THREE.Mesh(new THREE.RingGeometry(900,6000,64),new THREE.MeshStandardMaterial({color:0x4c5a3c,roughness:1}));
  horizon.rotation.x=-Math.PI/2;horizon.position.set(-200,-150,0);horizon.name='civita-horizon-land';layer.add(horizon);

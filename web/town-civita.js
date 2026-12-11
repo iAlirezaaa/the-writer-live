@@ -1,3 +1,4 @@
+import {sampleRenderedContact} from './civita-dem-seam.mjs?v=mayor353';
 import {attachAerialCourts,eastCoverOccupancy} from './civita-aerial-court.mjs?v=mayor336-regional-slope';
 /* MAYOR-068 — Civita di Bagnoregio main-town adapter.
  * Licensed OSM 2D underlay + source-identified OSM way footprints.
@@ -15,7 +16,7 @@ import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-f
 import {bridgeEdges} from './civita-details.js?v=mayor277-woodland-geometry';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
-import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor352-dem-seam';
+import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor353-terrain-contact';
 import {buildCivitaBuildings,overlapsSite} from './civita-buildings.js?v=mayor350-ordinary-roof';
 import {buildCivitaDetails} from './civita-details.js?v=mayor277-woodland-geometry';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor197-approach';
@@ -267,12 +268,12 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    if(!sourceRelief)return;
    // With the measured survey loaded, the OSM proxies give way to it; their records stay for provenance and routes.
    if((buildingModel||fallbackMassing?.children.length)&&vectorModel?.layer)for(const obj of vectorModel.layer.children)if(obj.isMesh||obj.isLine)obj.visible=false;
-   const height=sourceRelief.heightAtLocal;
+   const height=(x,z)=>sampleRenderedContact(sourceRelief,x,z);
    const markHeight=height(gate.x,gate.z);
    if(Number.isFinite(markHeight))marker.position.y=.4+markHeight;
    if(bridgeModel?.group){
      const start=bridgeModel.stations?.[0];
-     const h=start&&height(start.x,start.z);
+     const h=start&&sourceRelief.heightAtLocal(start.x,start.z);
      if(Number.isFinite(h)){
        bridgeModel.group.position.y=h;
        bridgeModel.group.userData.deckStartGroundElevationFromApproximateDEM=true;
@@ -285,7 +286,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
          const h=height(obj.position.x,obj.position.z);
          if(Number.isFinite(h)){
            obj.position.y=.18+h;
-           obj.userData.elevationSource='Mapzen EU-DEM visual terrain (not surveyed)';
+           obj.userData.elevationSource='Lazio DBGT rendered terrain (proxy contact, not field verified)';
            obj.userData.groundContactVerified=false;
          }
        }else if(obj.isLine&&obj.geometry?.attributes?.position){
@@ -347,7 +348,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
        }catch(error){recordCourt(study,'blocked');}
       }).catch(()=>recordCourt(study,'blocked'));
      }catch(error){group.userData.cityBuild.aerialCourtStudy={reason:'error',eastGroundState:'blocked',error:String(error.message).slice(0,120)};}
-     sourceRelief={heightAtLocal:result.heightAt};
+     sourceRelief={heightAtLocal:result.heightAt,surfaceHeightAtLocal:result.surfaceHeightAt};
      Object.assign(group.userData.cityBuild,{terrainReliefSource:result.data.source.attribution,terrainElevationSurveyed:true,terrainSurveyScale:result.data.source.scale});
      tryRenderMeasuredBuildings();
      if(buildingModel||fallbackMassing?.children.length){survey.visible=false;marker.visible=false;}
@@ -412,7 +413,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      if(detailModel)detailModel.street.bulbMaterial.color.setRGB(.29+dusk*.71,.27+dusk*.55,.21+dusk*.2);
      if(sourceRelief&&ambientPedestrians&&!ambientPedestrians.selfGrounded){
        for(const walker of ambientPedestrians.group.children){
-         const h=sourceRelief.heightAtLocal(walker.position.x,walker.position.z);
+         const h=sampleRenderedContact(sourceRelief,walker.position.x,walker.position.z);
          if(Number.isFinite(h))walker.position.y=.13+h;
        }
      }

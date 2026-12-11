@@ -68,3 +68,27 @@ export function stitchedOuterGeometry(THREE,outer,plan){
  for(let i=0;i<p.length/3;i++){uv[2*i]=(p[3*i]-e[0])/(e[2]-e[0]);uv[2*i+1]=1-(p[3*i+2]-e[1])/(e[3]-e[1]);}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setIndex(plan.indices);g.computeVertexNormals();return g;
 }
+
+// MAYOR-353: common area-weighted normals on the exact shared DEM boundary.
+// This changes lighting only, never elevation or the source support polygon.
+export function blendStitchedBoundaryNormals(innerGeometry,outerGeometry,inner,plan){
+ const h=inner.extent,fs=inner.step,ip=innerGeometry.attributes.position.array,op=outerGeometry.attributes.position.array;
+ const n=2*(inner.cols+inner.rows-2),pairs=[],outerByKey=new Map(),im=new Map(),om=new Map();
+ const key=(x,z)=>`${Math.round((x-h[0])/fs)},${Math.round((z-h[1])/fs)}`;
+ for(let i=0;i<op.length/3;i++){const x=op[3*i],z=op[3*i+2];if(x>=h[0]&&x<=h[2]&&z>=h[1]&&z<=h[3]&&(x===h[0]||x===h[2]||z===h[1]||z===h[3]))outerByKey.set(key(x,z),i);}
+ for(let j=0;j<inner.rows;j++)for(let i=0;i<inner.cols;i++){if(i&&j&&i!==inner.cols-1&&j!==inner.rows-1)continue;const a=j*inner.cols+i,b=outerByKey.get(`${i},${j}`);if(b===undefined||Math.abs(ip[3*a+1]-op[3*b+1])>1e-5)return 0;im.set(a,pairs.length);om.set(b,pairs.length);pairs.push([a,b]);}
+ if(pairs.length!==n||pairs.length!==plan.stats.boundaryVertices)return 0;
+ const sums=new Float64Array(n*3);
+ const accumulate=(g,map)=>{const p=g.attributes.position.array,idx=g.index.array;for(let k=0;k<idx.length;k+=3){const a=idx[k],b=idx[k+1],c=idx[k+2],m=[map.get(a),map.get(b),map.get(c)];if(m.every(i=>i===undefined))continue;const u=3*a,v=3*b,w=3*c,ax=p[v]-p[u],ay=p[v+1]-p[u+1],az=p[v+2]-p[u+2],bx=p[w]-p[u],by=p[w+1]-p[u+1],bz=p[w+2]-p[u+2];const x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx;for(const i of m)if(i!==undefined){sums[3*i]+=x;sums[3*i+1]+=y;sums[3*i+2]+=z;}}};
+ accumulate(innerGeometry,im);accumulate(outerGeometry,om);
+ const normals=[];for(let i=0;i<n;i++){const x=sums[3*i],y=sums[3*i+1],z=sums[3*i+2],l=Math.hypot(x,y,z);if(!Number.isFinite(l)||l===0||y<=0)return 0;normals.push([x/l,y/l,z/l]);}
+ pairs.forEach(([a,b],i)=>{innerGeometry.attributes.normal.setXYZ(a,...normals[i]);outerGeometry.attributes.normal.setXYZ(b,...normals[i]);});
+ innerGeometry.attributes.normal.needsUpdate=true;outerGeometry.attributes.normal.needsUpdate=true;return n;
+}
+
+// For fallback walking/proxy contacts, prefer the mesh sampler. Do not invent a
+// contact by falling back to bilinear where the exact sampler rejects a point.
+export function sampleRenderedContact(relief,x,z){
+ const sample=typeof relief?.surfaceHeightAtLocal==='function'?relief.surfaceHeightAtLocal:relief?.heightAtLocal;
+ return typeof sample==='function'?sample(x,z):NaN;
+}
