@@ -76,6 +76,7 @@ jobs:
           node-version: '22'
       - run: node tests/civita_atlas_probe.mjs
       - run: node tests/civita_public_realm_probe.mjs
+      - run: node tests/civita_aerial_court_probe.mjs
       - run: node tests/civita_gardens_probe.mjs
       - run: node tests/civita_details_probe.mjs
       - run: node tests/civita_buildings_probe.mjs
