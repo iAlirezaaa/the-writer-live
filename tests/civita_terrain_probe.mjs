@@ -645,3 +645,26 @@ await import('./civita_scarp_continuity_probe.mjs');
  assert.deepEqual(woodlandMeshCensus(null),{meshes:0,instancedLobes:0,detailedTriangles:0,retainedTriangles:0,triangles:0});
  console.log('CIVITA-ACTUAL-UNDERSTORY-CENSUS-OK');
 }
+
+// MAYOR-347: fine slope detail must keep the admitted envelope and fall back
+// atomically to the old silhouette if an added vertex has no source support.
+{
+ const {supportedSlopeDetail,hasRegisteredSlopeRoutes,planCoreGapWoodland}=await import('../web/civita-slope-woodland.mjs');
+ const l={x:10,z:10,y:1,ground:0,yaw:0,sx:1,sy:1,sz:1};
+ const patch={x:10,z:10,radius:2,tone:.5,maxY:10,lobes:[l]};
+ const coarse=[[0,1,0],[1,0,0],[0,0,1]],fine=[...coarse,[0,1,0],[.6,0,.8],[0,0,1]];
+ const h=(x,z)=>.1*(x-10),good=()=>1;
+ const a=supportedSlopeDetail(patch,coarse,fine,h,good);
+ assert.equal(a.detailed,true);assert.equal(a.verts.length,18);assert.equal(a.normals.length,a.verts.length);assert.equal(a.colors.length,a.verts.length);assert.ok(a.colors[1]>a.colors[4]);
+ for(let i=0;i<a.verts.length;i+=3)assert.ok(Math.hypot(a.verts[i]-10,a.verts[i+2]-10)<=2);
+ const b=supportedSlopeDetail(patch,coarse,fine,h,(x,z)=>Math.abs(x-10.6)<.01&&Math.abs(z-10.8)<.01?0:1);
+ assert.equal(b.detailed,false);assert.equal(b.verts.length,9);
+ assert.equal(supportedSlopeDetail(patch,coarse,fine,h,()=>0),null);
+ assert.equal(supportedSlopeDetail({...patch,radius:.1},coarse,fine,h,good),null);
+ for(const w of [{routes:[{}]},{routes:[null]},{routes:[{points:[[0,0],[0,0]]}]},{routes:[{points:[[0,0],[NaN,2]]}]}]){
+  assert.equal(hasRegisteredSlopeRoutes(w),false);
+  assert.equal(planCoreGapWoodland([-20,-20,20,20],good,h,{},w,[patch],{}).length,0);
+ }
+ assert.equal(hasRegisteredSlopeRoutes({routes:[null,{points:[[0,0],[1,2]]}]}),true);
+ console.log('CIVITA-SLOPE-DETAIL-FALLBACK-AND-ROUTE-OK');
+}
