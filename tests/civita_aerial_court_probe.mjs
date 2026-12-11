@@ -134,3 +134,35 @@ assert.equal(aerialCourtPreservesBaseline([aa],[{...aa,points:aa.points.map(([x,
 assert.throws(()=>aerialCourtEdgeRGBA([aa],[],[]),RangeError);
 console.log('AERIAL-COURT-EDGE-BASELINE-OK');
 }
+
+
+// MAYOR-336: bounded regional source screen, exact terrain, existing coverage retention.
+import {REGIONAL_SLOPE_CELLS,regionalSlopeScreen,extendRegionalSlopePlan,regionalCoverOccupancy} from '../web/civita-aerial-court.mjs';
+{
+ const data={volumes:[{ring:[[58,17],[61,17],[61,30],[58,30]],base_y:0}],trees_measured:[],trees_scattered:[]};
+ const walks={routes:[{points:[[50,10,1],[60,10,1]]}],hubs:[{kind:'square',x:0,z:0}]};
+ const height=(x,z)=>-20+.2*x;
+ const base=planAerialCourts(data,walks,height);
+ const added=extendRegionalSlopePlan(base,data,walks,height,()=>false);
+ assert.equal(Object.values(REGIONAL_SLOPE_CELLS).flat().length,22);
+ assert.equal(added.slopeSupport.regional.accepted,18);
+ assert.equal(added.byRegion['S-04'],2);assert.equal(added.byRegion['S-06'],16);
+ assert.ok(aerialCourtPreservesBaseline(base.cells,added.cells));
+ assert.ok(added.cells.slice(base.cells.length).every(c=>regionalSlopeScreen(c.id,c.x,c.z)));
+ assert.equal(added.rejected.height,base.rejected.height-18);
+ assert.equal(Object.values(added.rejectedByRegion).reduce((n,r)=>n+r.height,0),added.rejected.height);
+ assert.equal(extendRegionalSlopePlan(base,data,walks,height,()=>true).areaM2,base.areaM2);
+ assert.equal(extendRegionalSlopePlan(base,data,walks,height,()=>undefined).areaM2,base.areaM2);
+ assert.equal(extendRegionalSlopePlan(base,data,walks,(x,z)=>-20+1.1*x,()=>false).areaM2,base.areaM2);
+ assert.equal(regionalSlopeScreen('S-06',68,20),true);
+ assert.equal(regionalSlopeScreen('S-06',68,19),false);
+ assert.equal(regionalSlopeScreen('N-07',68,20),false);
+ const root=new THREE.Group(),terrain=new THREE.Group();root.add(terrain);
+ const garden=new THREE.Mesh(new THREE.BoxGeometry(.4,.4,.4),mat);garden.name='civita-garden-fixture';garden.position.set(68.5,0,20.5);root.add(garden);
+ const regional=regionalCoverOccupancy(THREE,terrain);
+ assert.ok(regional&&regional.meshes===1);
+ assert.equal(regional.occupied(68,20),true);assert.equal(regional.occupied(69,20),false);assert.equal(regional.occupied(68,19),true);
+ const partial=extendRegionalSlopePlan(base,data,walks,height,regional.occupied);
+ assert.equal(partial.slopeSupport.regional.accepted,17);
+ console.log('AERIAL-REGIONAL-SLOPE-OK',JSON.stringify({fixture:added.slopeSupport.regional,blockedGarden:1}));
+}

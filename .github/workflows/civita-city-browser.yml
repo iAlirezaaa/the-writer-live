@@ -46,7 +46,12 @@ jobs:
       - name: Install pinned Playwright and Chromium
         run: |
           npm install --no-save --ignore-scripts --package-lock=false playwright@1.62.1
-          npx --no-install playwright install --with-deps chromium
+          # A transient apt mirror 403 must not silently skip browser QA.
+          for attempt in 1 2 3; do
+            if npx --no-install playwright install --with-deps chromium; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 10)); fi
+          done
+          exit 1
       - name: Check actual city in desktop and mobile WebGL
         timeout-minutes: 17
         env:
