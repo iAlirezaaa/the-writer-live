@@ -1,4 +1,5 @@
 import {geoToCivita} from './civita-geo.mjs';
+import {sourceDiagonalPlan} from './civita-terrain-diagonals.mjs?v=mayor348';
 import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor343-cover-finish';
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor257';
 import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor338';
@@ -68,7 +69,7 @@ export function terrainInnerHole(inner){
  const m=inner.step,e=inner.extent;
  return [e[0]+m,e[1]+m,e[2]-m,e[3]-m];
 }
-function meshCellHeight(g,x,z,hole){
+function meshCellHeight(g,x,z,hole,diagonalCells=null){
  const u=(x-g.extent[0])/g.step,v=(z-g.extent[1])/g.step;
  if(!Number.isFinite(u)||!Number.isFinite(v)||u<0||v<0||u>g.cols-1||v>g.rows-1)return NaN;
  const i=Math.min(g.cols-2,Math.floor(u)),j=Math.min(g.rows-2,Math.floor(v));
@@ -79,7 +80,7 @@ function meshCellHeight(g,x,z,hole){
   const X=g.extent[0]+k*g.step,Z=g.extent[1]+l*g.step;
   if(hole&&X>=hole[0]&&X+g.step<=hole[2]&&Z>=hole[1]&&Z+g.step<=hole[3])continue;
   const n=l*g.cols+k,h=g.heights,A=h[n],B=h[n+1],C=h[n+g.cols],D=h[n+g.cols+1];
-  const y=a+b<=1?A+(B-A)*a+(C-A)*b:D+(C-D)*(1-a)+(B-D)*(1-b);
+  const y=diagonalCells?.has(n)?(a>=b?A+(B-A)*a+(D-B)*b:A+(C-A)*b+(D-C)*a):(a+b<=1?A+(B-A)*a+(C-A)*b:D+(C-D)*(1-a)+(B-D)*(1-b));
   if(Number.isFinite(y))best=Math.max(best,y);
  }
  return best===-Infinity?NaN:best;
@@ -87,7 +88,7 @@ function meshCellHeight(g,x,z,hole){
 export function createTerrainSurfaceSampler(inner,outer,scarpPlan=null){
  const hole=terrainInnerHole(inner);
  return (x,z)=>{
-  const a=scarpHeightAt(scarpPlan,inner,x,z)??meshCellHeight(inner,x,z,null),b=meshCellHeight(outer,x,z,hole)-.05;
+  const a=scarpHeightAt(scarpPlan,inner,x,z)??meshCellHeight(inner,x,z,null,scarpPlan?.diagonalCells),b=meshCellHeight(outer,x,z,hole)-.05;
   return Number.isFinite(a)?(Number.isFinite(b)?Math.max(a,b):a):b;
  };
 }
@@ -109,7 +110,7 @@ export function terrainGeometry(THREE,g,hole=null,scarpPlan=null){
   if(hole&&x>=hole[0]&&x+step<=hole[2]&&z>=hole[1]&&z+step<=hole[3])continue;
   const a=j*cols+i,b=a+1,c=a+cols,d=c+1;
   const split=(i,j,k,key)=>{const p=added.get(key);if(p===undefined)index.push(i,j,k);else index.push(i,j,p,j,k,p,k,i,p);};
-  split(a,c,b,2*a);split(b,c,d,2*a+1);
+  if(scarpPlan?.diagonalCells?.has(a))index.push(a,c,d,a,d,b);else{split(a,c,b,2*a);split(b,c,d,2*a+1);}
  }
  const geometry=new THREE.BufferGeometry();
  geometry.setAttribute('position',new THREE.BufferAttribute(position,3));
@@ -621,11 +622,13 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  const heightAt=createHeightSampler(inner,outer);
  const walkData=await walksReady;
  const scarpPlan=createSegmentScarpPlan(inner,data,walkData,createScarpPlan);
+ const diagonal=sourceDiagonalPlan(inner,data,walkData,scarpPlan);
+ if(scarpPlan)scarpPlan.diagonalCells=diagonal.cells;
  const surfaceHeightAt=createTerrainSurfaceSampler(inner,outer,scarpPlan);
  const loader=new THREE.TextureLoader();
  const layer=new THREE.Group();layer.name='civita-measured-terrain';
  layer.userData={source:CIVITA_DBT_ATTRIBUTION,measured:true,scale:'1:5000',surveyYear:2014,woodlandCoverStatus:'pending',slopeWoodlandStatus:'pending',understoryStatus:'pending',outerWoodlandStatus:'pending'};
- layer.userData.scarpControlRefinement={candidate:true,controls:scarpPlan?.controls.length||0,selected:scarpPlan?.selected.length||0,...scarpPlan?.sourceBreaklines};
+ layer.userData.scarpControlRefinement={candidate:true,controls:scarpPlan?.controls.length||0,selected:scarpPlan?.selected.length||0,...scarpPlan?.sourceBreaklines,diagonal:diagonal.diagnostics};
  let finishInnerCover;const innerCoverReady=new Promise(resolve=>{finishInnerCover=resolve;});
  const innerCoverTimeout=setTimeout(()=>finishInnerCover(false),60000);
  const finishInner=value=>{clearTimeout(innerCoverTimeout);finishInnerCover(value);};

@@ -668,3 +668,5 @@ await import('./civita_scarp_continuity_probe.mjs');
  assert.equal(hasRegisteredSlopeRoutes({routes:[null,{points:[[0,0],[1,2]]}]}),true);
  console.log('CIVITA-SLOPE-DETAIL-FALLBACK-AND-ROUTE-OK');
 }
+
+await import('./civita_terrain_diagonals_probe.mjs');
