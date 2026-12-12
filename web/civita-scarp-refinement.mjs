@@ -1,8 +1,10 @@
 // MAYOR-257: source-constrained refinement candidate. Candidate: existing measured source, not a full cliff survey.
 // Source: existing DBGT 2014 scarp coordinates, DEM and registered walks. No invented points.
-export function scarpRefinement(grid,data,walks){
+// MAYOR-362: include surveyed western/southern inner DEM controls, preserving the one-cell seam guard.
+export const SCARP_CONTROL_BOUNDS=Object.freeze([-438,-108,176,166]);
+export function scarpRefinement(grid,data,walks,{bounds=SCARP_CONTROL_BOUNDS}={}){
  const {cols,rows,step,extent:e,heights:h}=grid;
- const bounds=[-150,-105,155,115],groups=new Map(),cells=new Map(),rejected={},controls=[];
+ const groups=new Map(),cells=new Map(),rejected={},controls=[];
  const reject=k=>rejected[k]=(rejected[k]||0)+1;
  const bary=(p,a,b,c)=>{const den=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1]);if(Math.abs(den)<1e-10)return null;const u=((b[1]-c[1])*(p[0]-c[0])+(c[0]-b[0])*(p[1]-c[1]))/den,v=((c[1]-a[1])*(p[0]-c[0])+(a[0]-c[0])*(p[1]-c[1]))/den;return [u,v,1-u-v];};
  const blend=(weights,points)=>weights.reduce((s,w,i)=>s+w*points[i][2],0);
@@ -56,9 +58,9 @@ export function scarpHeightAt(plan,grid,x,z){
  }
  return null;
 }
-export function createScarpPlan(grid,data,walks){
+export function createScarpPlan(grid,data,walks,options){
  if(!Array.isArray(walks?.routes)||!walks.routes.length||!Array.isArray(data?.scarps)||!data.scarps.length)return null;
- const plan=scarpRefinement(grid,data,walks);
+ const plan=scarpRefinement(grid,data,walks,options);
  plan.lookup=new Map(plan.selected.map(q=>[q.key,q]));
  return plan;
 }

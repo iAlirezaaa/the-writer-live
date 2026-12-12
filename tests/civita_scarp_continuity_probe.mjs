@@ -57,3 +57,18 @@ for(const q of gains){
  assert.ok(q.score>0);span+=q.sourceSpanM;
 }
 console.log('CIVITA-SCARP-REAL-SOURCE',JSON.stringify({prior:baseline.selected.length,added:gains.length,sourceSpanM:span,projectedTriangleAreaM2:gains.length*meta.step*meta.step/2,revisited:improved.sourceBreaklines.revisitedMeasuredCells}));
+
+// MAYOR-362: compare the earlier town-only domain with the expanded measured inner DEM.
+const oldBounds=[-150,-105,155,115];
+const oldTown=createSegmentScarpPlan(real,survey,walking,createScarpPlan,{bounds:oldBounds});
+assert.ok(oldTown&&improved);
+const oldKeys=new Set(oldTown.selected.map(q=>q.key));
+for(const q of oldTown.selected)assert.deepEqual(all.get(q.key)?.p,q.p,'existing town source controls must remain unchanged');
+const western=improved.selected.filter(q=>!oldKeys.has(q.key));
+assert.ok(western.length>=50,'real western and southern breakline coverage must increase materially');
+for(const q of western){
+ assert.ok(q.p[0]<oldBounds[0]||q.p[0]>oldBounds[2]||q.p[1]<oldBounds[1]||q.p[1]>oldBounds[3]);
+ assert.ok(Math.abs(scarpHeightAt(improved,real,q.p[0],q.p[1])-q.p[2])<1e-6);
+ assert.ok(q.score>0);
+}
+console.log('CIVITA-SCARP-WEST-SOUTH',JSON.stringify({previous:oldTown.selected.length,expanded:improved.selected.length,newControls:western.length,newMeasured:western.filter(q=>q.sourceKind!=='segment-interpolated').length,newInterpolated:western.filter(q=>q.sourceKind==='segment-interpolated').length,projectedTriangleAreaM2:western.length*meta.step*meta.step/2}));
