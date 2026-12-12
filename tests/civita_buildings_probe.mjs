@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {buildCivitaBuildings,planGateVault,gateOgivalHeight,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,streetRoofUV,streetChimneySupported,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE,planPriestFront,planPriestBatter,PRIEST_FRONT_STUDY,masonryStyleForEdge,weatheredWall} from '../web/civita-buildings.js';
+import {buildCivitaBuildings,planGateVault,gateOgivalHeight,planOpenings,resolveRoof,roofHeightAt,overlapsSite,wallFoot,renderedWallFoot,ridgeInteriorIntervals,ridgeSupportedIntervals,roofEdgeSegments,drawTufa,drawStreetTufa,streetTimberTint,streetRowEligible,planStreetRows,planFacadeRecesses,streetCorniceProfile,streetRoofUV,ordinaryGableSurfaceStudy,streetChimneySupported,planAlemanniFacade,planAlemanniMuseumFront,ALEMANNI_FACADE_REFERENCE,planPriestFront,planPriestBatter,PRIEST_FRONT_STUDY,masonryStyleForEdge,weatheredWall} from '../web/civita-buildings.js';
 import {routeClearanceIndex,planNarrowStoop,planCafeTableDressing} from '../web/civita-street-furnishing.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler,terrainInnerHole,terrainGeometry,validateCivitaDbt} from '../web/civita-measured-terrain.js';
 const src=readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8');
@@ -250,6 +250,21 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  }
  assert.ok(eligible>0);console.log('CIVITA-STREET-ROOF-SURFACE-OK',{eligible,samples});
  }
+
+// MAYOR-372: extend existing physical tile distance to smaller ordinary gables.
+{
+ const selected=data.volumes.filter(v=>ordinaryGableSurfaceStudy(v,resolveRoof(v)));
+ assert.ok(selected.length>0,'actual small gable source coverage');
+ for(const v of selected){
+  const roof=resolveRoof(v),[cx,cz,dx,dz]=roof.ridge;
+  assert.ok(!streetRowEligible(v)&&!roof.hip&&roof.slope>0);
+  const origin=streetRoofUV(v,roof,cx,cz),across=streetRoofUV(v,roof,cx-dz*1.6,cz+dx*1.6);
+  assert.ok(Math.abs(across[1]-origin[1]-Math.hypot(1,roof.slope))<1e-7);
+  assert.ok(v.ring.every(([x,z])=>streetRoofUV(v,roof,x,z).every(Number.isFinite)));
+ }
+ for(const v of data.volumes.filter(v=>/0000036750-253$|0000036770-28[45]$|0000036776-30[01]$|0000040709-|0000034072-003$|0000036755-260$/.test(v.id)))assert.equal(ordinaryGableSurfaceStudy(v,resolveRoof(v)),false);
+ console.log('CIVITA-ORDINARY-GABLE-SURFACE-OK',JSON.stringify({volumes:selected.length,footprintM2:selected.reduce((n,v)=>n+v.area_m2,0),ids:selected.map(v=>v.id)}));
+}
 
 // MAYOR-155: exact source candidate, no ground-door moves and no partial facade.
 {
