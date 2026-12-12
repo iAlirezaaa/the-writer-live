@@ -97,7 +97,7 @@ export function sampleRenderedContact(relief,x,z){
 // Preserve the existing fine-grid seam, all its vertices, every existing
 // source height and protected routes/walls/trees/buildings. No extrapolation
 // of the line or reconstruction of vertical faces from a height field.
-export function refineOuterScarpPlan(outer,plan,data,walks,buildPlan){
+export function refineOuterScarpPlan(outer,plan,data,walks,buildPlan,buildSegmentPlan=null){
  if(!plan||typeof buildPlan!=='function')return plan;
  const {cols,rows,step,extent}=outer,h=plan.hole;
  const pad=step,reach=250;
@@ -109,8 +109,13 @@ export function refineOuterScarpPlan(outer,plan,data,walks,buildPlan){
  // The stitched coarse mesh has the existing -5cm rendering offset.
  const grid={...outer,heights:Float32Array.from(outer.heights,(_,i)=>plan.positions[3*i+1])};
  const refinement=buildPlan(grid,data,walks,{bounds,cellAllowed:allowed});
- const selected=(refinement?.selected||[]).filter(q=>allowed(Math.floor(q.key/2)));
- const stats={controls:refinement?.controls.length||0,selected:selected.length,projectedTriangleAreaM2:selected.length*step*step/2,rejected:refinement?.rejected||{},bySector:{},measured:true};
+ const measured=(refinement?.selected||[]).filter(q=>allowed(Math.floor(q.key/2)));
+ // Keep all admitted survey vertices; only add derived controls in untouched triangles.
+ const occupied=new Set(measured.map(q=>q.key));
+ const expanded=typeof buildSegmentPlan==='function'?buildSegmentPlan(grid,data,walks,buildPlan,{bounds,cellAllowed:allowed}):null;
+ const derived=(expanded?.selected||[]).filter(q=>q.sourceKind==='segment-interpolated'&&!occupied.has(q.key)&&allowed(Math.floor(q.key/2)));
+ const selected=[...measured,...derived];
+ const stats={controls:refinement?.controls.length||0,selected:selected.length,projectedTriangleAreaM2:selected.length*step*step/2,rejected:refinement?.rejected||{},bySector:{},measured:true,selectedMeasured:measured.length,selectedDerived:derived.length,derivedSourceSpanM:derived.reduce((n,q)=>n+q.sourceSpanM,0),derivedProjectedAreaM2:derived.length*step*step/2};
  const lookup=new Map(selected.map(q=>[q.key,q]));
  if(!selected.length)return {...plan,outerScarp:stats};
  const positions=Array.from(plan.positions),indices=[],special=new Map(plan.special);
@@ -130,5 +135,5 @@ export function refineOuterScarpPlan(outer,plan,data,walks,buildPlan){
   }
   if(changed)special.set(k,cell);indices.push(...cell);
  }
- return {...plan,positions:new Float32Array(positions),indices,special,outerScarp:stats,outerScarpControls:selected.map(q=>({key:q.key,p:q.p,before:q.before,sourceLine:q.li,sourcePoint:q.pi}))};
+ return {...plan,positions:new Float32Array(positions),indices,special,outerScarp:stats,outerScarpControls:selected.map(q=>({key:q.key,p:q.p,before:q.before,sourceKind:q.sourceKind||'measured',sourceLine:q.sourceLine??q.li,sourcePoint:q.sourceKind==='segment-interpolated'?null:q.pi,sourceSegment:q.sourceSegment??null,sourceT:q.sourceT??null}))};
 }

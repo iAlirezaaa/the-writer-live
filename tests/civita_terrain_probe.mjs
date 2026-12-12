@@ -780,3 +780,35 @@ await import('./civita_scarp_continuity_probe.mjs');
  console.log('CIVITA-OUTER-SCARP-SOURCE-OK',JSON.stringify(s));
  g.dispose();
 }
+
+
+// MAYOR-374: segment-derived coarse relief is additive and preserves survey controls.
+{
+ const {buildOuterSeamPlan,refineOuterScarpPlan,sampleOuterSeam}=await import('../web/civita-dem-seam.mjs');
+ const {createScarpPlan}=await import('../web/civita-scarp-refinement.mjs');
+ const {createSegmentScarpPlan}=await import('../web/civita-scarp-segments.mjs');
+ const {decodeDem}=await import('../web/civita-measured-terrain.js');
+ const data=JSON.parse(readFileSync(new URL('../web/data/civita-dbt.json',import.meta.url),'utf8'));
+ const walks=JSON.parse(readFileSync(new URL('../web/data/civita-walks.json',import.meta.url),'utf8'));
+ const load=k=>{const g=data.dem[k],b=readFileSync(new URL('../web/data/'+g.file,import.meta.url));return decodeDem(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),g,data.dem.encoding);};
+ const inner=load('inner'),outer=load('outer'),base=buildOuterSeamPlan(inner,outer);
+ const measured=refineOuterScarpPlan(outer,base,data,walks,createScarpPlan);
+ const next=refineOuterScarpPlan(outer,base,data,walks,createScarpPlan,createSegmentScarpPlan);
+ assert.equal(next.outerScarp.selectedMeasured,measured.outerScarp.selected);
+ const additions=next.outerScarpControls.filter(q=>q.sourceKind==='segment-interpolated');
+ assert.equal(additions.length,next.outerScarp.selectedDerived);
+ assert.ok(additions.length>0,'actual source-supported segment additions required');
+ const prior=new Set(measured.outerScarpControls.map(q=>q.key));
+ for(const q of measured.outerScarpControls){const [x,z,y]=q.p;assert.ok(Math.abs(sampleOuterSeam(outer,next,x,z)-y)<.002);}
+ for(const q of additions){
+  assert.ok(!prior.has(q.key));
+  const a=data.scarps[q.sourceLine][q.sourceSegment],b=data.scarps[q.sourceLine][q.sourceSegment+1];
+  assert.ok(q.sourceT>0&&q.sourceT<1);
+  for(let j=0;j<3;j++)assert.ok(Math.abs(q.p[j]-(a[j]+(b[j]-a[j])*q.sourceT))<1e-6);
+  assert.ok(Math.abs(sampleOuterSeam(outer,next,q.p[0],q.p[1])-q.p[2])<.002);
+ }
+ assert.deepEqual(next.positions.slice(0,base.positions.length),base.positions);
+ for(const [k,tri] of base.special)assert.deepEqual(next.special.get(k),tri);
+ assert.equal(next.indices.length-measured.indices.length,6*additions.length);
+ console.log('CIVITA-OUTER-SCARP-BREAKLINES-OK',JSON.stringify(next.outerScarp));
+}
