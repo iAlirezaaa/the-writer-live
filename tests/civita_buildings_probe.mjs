@@ -616,3 +616,25 @@ await import('./civita_alemanni_probe.mjs');
  assert.equal(ordinaryRoofTone({id:'fixture',height_m:8,ring:[[1000,1000]]}),null);
  console.log('CIVITA-ORDINARY-ROOF-TONE-OK',JSON.stringify({volumes:candidates.length,interpretive:true}));
 }
+
+ // MAYOR-376: low ordinary roof underside/fascia, actual source volumes and generated mesh.
+ {
+ const {planOrdinaryEave}=await import('../web/civita-buildings.js');
+ const study=model.layer.userData.ordinaryRoofClosureStudy;
+ assert.ok(study.interpretive&&study.volumeCount>0&&study.linearM>0);
+ const mesh=model.layer.getObjectByName('civita-ordinary-roof-closure');
+ assert.ok(mesh&&mesh.userData.interpretive);
+ assert.equal(mesh.geometry.attributes.position.count,12*study.edges.length);
+ assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
+ const byId=new Map(data.volumes.map(v=>[v.id,v]));
+ for(const rec of study.edges){
+  const v=byId.get(rec.volumeId);assert.ok(v&&v.height_m>=2.2&&v.height_m<5.2&&!streetRowEligible(v));
+  assert.equal(v.walls[rec.edge][2],null);assert.equal(rec.tiles,0);assert.ok(rec.lengthM>0);
+  assert.ok(planOrdinaryEave(v,resolveRoof(v),rec.edge).some(p=>Math.abs(p.length-rec.lengthM)<1e-6));
+ }
+ for(const id of ['VT334_0000036750-253','VT334_0000034072-003','VT334_0000036776-300','VT334_0000036755-260']){
+  const v=byId.get(id);assert.ok(v);for(let i=0;i<v.ring.length;i++)assert.deepEqual(planOrdinaryEave(v,resolveRoof(v),i),[]);
+ }
+ assert.equal(homed.homeLayer.getObjectByName('civita-ordinary-roof-closure'),undefined);
+ console.log('CIVITA-ORDINARY-EAVE-CLOSURE-OK',JSON.stringify({volumes:study.volumeCount,edgeSegments:study.edges.length,linearM:study.linearM,vertices:mesh.geometry.attributes.position.count}));
+ }
