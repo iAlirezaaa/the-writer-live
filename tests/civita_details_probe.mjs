@@ -905,7 +905,9 @@ await import('./civita_tree_clearance_probe.mjs');
  const grids=['inner','outer'].map(k=>{const buf=readFileSync(new URL('../web/data/'+source.dem[k].file,import.meta.url));return decodeDem(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength),source.dem[k],source.dem.encoding);});
  const sourceHeight=createHeightSampler(...grids),surfaceHeight=createTerrainSurfaceSampler(...grids);
  const r=planRegionalRetainingWalls(source,sourceHeight,surfaceHeight,walks);
- assert.ok(r.stats.accepted>=5&&r.stats.lengthM>=50);assert.equal(r.lines.length,r.indices.length);assert.equal(r.stats.considered,r.stats.accepted+r.stats.invalid+r.stats.ground+r.stats.protected+r.stats.buried);
+ const previous=planRegionalRetainingWalls(source,sourceHeight,surfaceHeight,walks,undefined,[-700,-500,530,500]);
+ assert.equal(previous.stats.accepted,14);assert.ok(Math.abs(previous.stats.lengthM-156.68212786734668)<.01);
+ assert.ok(previous.indices.every(i=>r.indices.includes(i)));assert.equal(r.stats.accepted,79);assert.ok(Math.abs(r.stats.lengthM-962.8558147466142)<.01);assert.equal(r.lines.length,r.indices.length);assert.equal(r.stats.considered,r.stats.accepted+r.stats.invalid+r.stats.ground+r.stats.protected+r.stats.buried);
  r.indices.forEach((i,j)=>assert.equal(r.lines[j],source.retaining_walls[i]));
  console.log('CIVITA-REGIONAL-RETAINING-WALLS',JSON.stringify({stats:r.stats,indices:r.indices}));
 }
