@@ -20,7 +20,7 @@ import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor377
 import {buildCivitaBuildings,overlapsSite} from './civita-buildings.js?v=mayor376-core-eaves';
 import {buildCivitaDetails} from './civita-details.js?v=mayor371-slope-roots';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor369-east-service';
-import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor361-source-screen';
+import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor378-crown-support';
 
 // MAYOR-157/282: source envelopes; roof-point-supported interpretive profiles only.
  // No invented doors, no roofs without admissible source relief, never a collider. Exclude known passage volumes

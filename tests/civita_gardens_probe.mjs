@@ -2,7 +2,7 @@ import {buildOuterSeamPlan,stitchedOuterGeometry} from '../web/civita-dem-seam.m
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {validateCivitaGardens,loadCivitaGardens,planCivitaGardens,buildCivitaGardens,gardenPlantSupport,gardenClearance,gardenCrownGeometry,gardenHerbGeometry,gardenWoodyGeometry,planGardenInfill,crownSurfaceHeight,gardenCrownPlacement,gardenBladePlacement} from '../web/civita-gardens.js';
+import {validateCivitaGardens,loadCivitaGardens,planCivitaGardens,buildCivitaGardens,gardenPlantSupport,gardenClearance,gardenCrownGeometry,gardenHerbGeometry,gardenWoodyGeometry,planGardenInfill,crownSurfaceHeight,gardenCrownPlacement,gardenBladePlacement,gardenStemPlacement} from '../web/civita-gardens.js';
 import {decodeDem,createTerrainSurfaceSampler,terrainGeometry,terrainInnerHole} from '../web/civita-measured-terrain.js';
 const file=n=>new URL('../web/data/'+n,import.meta.url),data=JSON.parse(readFileSync(file('civita-dbt.json'))),source=JSON.parse(readFileSync(file('civita-gardens.json'))),walks=JSON.parse(readFileSync(file('civita-walks.json')));
 const sourceText=readFileSync(file('civita-gardens.json'),'utf8');assert.ok(!/"(?:user|uid)"\s*:/.test(sourceText),'no contributor personal metadata');
@@ -81,12 +81,22 @@ assert.equal(wallClear(.3,0,.15),false);assert.equal(wallClear(.5,0,.15),true);a
 
 const crown=gardenCrownGeometry(THREE);const cp=crown.attributes.position;
 assert.equal(cp.count,crown.attributes.normal.count);assert.equal(cp.count,crown.attributes.color.count);
-assert.ok(cp.count>240&&cp.count<=1440,'bounded multi-lobe shrub geometry');
+assert.ok(cp.count>240&&cp.count<=2400,'bounded multi-lobe shrub geometry');
 for(let i=0;i<cp.count;i++)assert.ok(Math.hypot(cp.getX(i),cp.getZ(i))<=1.000001&&Math.abs(cp.getY(i))<=1.000001,'crown stays in existing support envelope');
 const colours=crown.attributes.color.array;assert.ok(colours.every(v=>Number.isFinite(v)&&v>=.35&&v<=1));
 assert.ok(Math.max(...colours)-Math.min(...colours)>.25,'varied garden foliage tones');
 const distinct=new Set(Array.from({length:cp.count},(_,i)=>crown.attributes.color.getY(i).toFixed(3)));assert.ok(distinct.size>20,'not a single colour per lobe');
-assert.equal(cp.count,1224,'6 lobes with 12 folded leaves each, under prior 1440 vertex budget');
+assert.equal(cp.count,2304,'6 subdivided lobes with 12 folded leaves each, bounded 768 triangles');
+// Shared lobe vertices have the same normalized smooth normal (not flat face normals).
+for(let l=0;l<6;l++){
+ const seen=new Map(),n=crown.attributes.normal,start=l*384;
+ for(let i=start;i<start+240;i++){
+  const key=[cp.getX(i),cp.getY(i),cp.getZ(i)].map(v=>v.toFixed(6)).join(',');
+  const normal=[n.getX(i),n.getY(i),n.getZ(i)];assert.ok(Math.abs(Math.hypot(...normal)-1)<1e-5);
+  if(seen.has(key))assert.ok(normal.every((v,j)=>Math.abs(v-seen.get(key)[j])<1e-5));else seen.set(key,normal);
+ }
+ assert.ok(seen.size<240);
+}
 for(const x of [-.35,0,.35]){const y=crownSurfaceHeight(crown,x,0);assert.ok(Number.isFinite(y)&&y>0&&y<=1,'flower mount intersects a real crown triangle');}
 assert.equal(crownSurfaceHeight(crown,2,0),null);
 crown.dispose();
@@ -248,4 +258,21 @@ console.log('CIVITA-GARDENS-OK',JSON.stringify({...built.counts,supportRaycasts,
  assert.ok(candidate.coverScreen.excludedPlants+candidate.coverScreen.excludedInfill+candidate.coverScreen.excludedTufts>0);
  assert.deepEqual(planCivitaGardens(source,data,walks,heightAt,null),plan);
  console.log('CIVITA-GARDEN-PROXY-SCREEN-FIXTURE',JSON.stringify(candidate.coverScreen));
+}
+
+// MAYOR-378: woody base supports follow the real terrain; upper support never moves.
+{
+ let extended=0;
+ for(const it of [...plan.plants,...plan.infill]){
+  const old=gardenCrownPlacement(it),next=gardenStemPlacement(it,heightAt);
+  assert.equal(next.crownY,old.crownY);
+  assert.ok(Math.abs(next.stemY+.19*next.stemScale-old.stemY-.19*old.stemScale)<1e-8);
+  const bottom=next.stemY-.5*next.stemScale;
+  for(let i=0;i<8;i++){const a=i*Math.PI/4,r=it.r*.055;assert.ok(bottom<=heightAt(it.x+r*Math.cos(a),it.z+r*Math.sin(a))-.012+1e-8);}
+  if(next.stemScale>old.stemScale+1e-8)extended++;
+ }
+ const it={x:0,z:0,y:2,h:.5,r:.3,support:{max:2.1}};
+ const a=gardenCrownPlacement(it),b=gardenStemPlacement(it,(x,z)=>2+8*x);
+ assert.ok(b.stemScale>a.stemScale);assert.deepEqual(gardenStemPlacement(it,()=>NaN),a);
+ console.log('CIVITA-GARDEN-CROWN-SUPPORT-OK',JSON.stringify({crownTriangles:768,shrubs:plan.plants.length+plan.infill.length,extended}));
 }
