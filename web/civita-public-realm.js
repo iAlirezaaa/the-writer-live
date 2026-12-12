@@ -272,6 +272,40 @@ export function planPublicPaving(data,walks,heightAt){
  const approach=planBridgeApproachFinish(data,walks,heightAt,output);const approachKeys=new Set(approach.existing);for(const q of output)if(approachKeys.has(q.x+','+q.z))q.approachFinish=true;output.push(...approach.cells);
  return {approachAddedCells:approach.cells.length,approachFinishCells:approach.existing.length+approach.cells.length,approachSteep:approach.steep,approachBlocked:approach.blocked,approachUnconnected:approach.unconnected,approachLengthM:approach.lengthM,gateSurfaceAddedCells:gateCoverage.cells.length,gateSurfaceSteep:gateCoverage.steep,gateSurfaceBlocked:gateCoverage.blocked,gateSurfaceUnconnected:gateCoverage.unconnected,cells:output,rejected,squareSources,localLaneCells:localLanes.length,localLaneSources:[...new Set(localLanes.map(q=>q.localLaneSourceId))].sort(),sourceSegments:unique.size,streetExtensionCells:extension.length,streetExtensionSources:[...new Set(extension.map(q=>q.extensionSourceId))].sort(),gatePassageCells:output.filter(q=>q.gatePassage).length,cellSize:CELL,lift:LIFT,interpretive:true};
 }
+
+// MAYOR-368: bounded eastern OSM path surface study. Width/finish interpretive; not an access claim.
+export function planEasternGardenPath(data,walks,heightAt,baseCells){
+ const ids=new Set(['way/343173741','way/343173745']),offset=walks?.osm_offset;
+ const none={cells:[],sources:[],blocked:0,steep:0,isolated:0,components:0,connectedToPaving:0};
+ if(!Array.isArray(offset)||offset.length!==2||!offset.every(Number.isFinite)||!Array.isArray(data?.paths)||!Array.isArray(data?.volumes)||!Array.isArray(baseCells)||!Array.isArray(data.trees_measured)||typeof heightAt!=='function')return none;
+ const [dx,dz]=offset,segments=[],barriers=[],roots=data.trees_measured.filter(t=>t[0]>=140&&t[0]<=167&&t[1]>=-89&&t[1]<=-43);
+ for(const p of data.paths)if(ids.has(p.id)&&p.kind==='path'&&Array.isArray(p.points))for(let i=1;i<p.points.length;i++){const a=p.points[i-1],b=p.points[i];if([a?.[0],a?.[1],b?.[0],b?.[1]].every(Number.isFinite)&&Math.hypot(a[0]-b[0],a[1]-b[1])>.05)segments.push({id:p.id,a:[a[0]+dx,a[1]+dz],b:[b[0]+dx,b[1]+dz]});}
+ if(!segments.length)return none;
+ for(const l of [...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[])])for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i];if([a?.[0],a?.[1],b?.[0],b?.[1]].every(Number.isFinite)&&Math.max(a[0],b[0])>=140&&Math.min(a[0],b[0])<=170&&Math.max(a[1],b[1])>=-90&&Math.min(a[1],b[1])<=-40)barriers.push([a,b]);}
+ const solid=realmSolidIndex(data.volumes),crosses=realmPavingFootprintIndex(data.volumes),key=(x,z)=>`${x},${z}`,occupied=new Set(baseCells.map(q=>key(q.x,q.z))),eligible=new Map();
+ let blocked=0,steep=0,isolated=0,components=0,connectedToPaving=0;
+ for(let x=141;x<166;x+=.5)for(let z=-88;z<-44;z+=.5){
+  const k=key(x,z);if(occupied.has(k))continue;
+  const cx=x+.25,cz=z+.25,src=segments.find(s=>dist(cx,cz,s.a,s.b)<=.55);
+  if(!src)continue;
+  const probes=[];for(const u of [0,.25,.5])for(const v of [0,.25,.5])probes.push([x+u,z+v]);
+  if(!probes.every(p=>segments.some(s=>dist(...p,s.a,s.b)<=.85)))continue;
+  if(probes.some(p=>solid(...p))||crosses(x,z)||barriers.some(([a,b])=>dist(cx,cz,a,b)<.55)||roots.some(t=>Math.hypot(cx-t[0],cz-t[1])<1)){blocked++;continue;}
+  const h=probes.map(p=>heightAt(...p));if(!h.every(Number.isFinite)||Math.max(...h)-Math.min(...h)>.45){steep++;continue;}
+  eligible.set(k,{x,z,heights:h.map(y=>y+.028),sourceId:src.id});
+ }
+ const out=[],neighbors=[[-.5,0],[.5,0],[0,-.5],[0,.5]];
+ // Keep only continuous source-supported visual components; never fill an unsafe gap or
+ // mark them walkable. They may be disconnected from the validated pedestrian network.
+ while(eligible.size){const [first,start]=eligible.entries().next().value;eligible.delete(first);const part=[start];let joins=false;
+  for(let i=0;i<part.length;i++){const q=part[i];for(const [a,b] of neighbors){const k=key(q.x+a,q.z+b);if(occupied.has(k))joins=true;const c=eligible.get(k);if(c){eligible.delete(k);part.push(c);}}}
+  const xs=part.map(c=>c.x),zs=part.map(c=>c.z),span=Math.hypot(Math.max(...xs)-Math.min(...xs),Math.max(...zs)-Math.min(...zs));
+  if(part.length<8||span<2){isolated+=part.length;continue;}
+  components++;if(joins)connectedToPaving++;out.push(...part);
+ }
+ return {cells:out,sources:[...new Set(out.map(q=>q.sourceId))].sort(),blocked,steep,isolated,components,connectedToPaving};
+}
+
 export function planVenuePlaques(data,doors,windows,walks,heightAt){
  const solid=realmSolidIndex(data.volumes),used=new Set(),out=[],[dx,dz]=walks?.osm_offset||[0,0];
  const names=new Set();
@@ -435,6 +469,19 @@ export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[
  // Separate sampler preserves the sRGB albedo and gives joints/fine gravel relief.
  for(const [m,tex,scale] of [[material,map,.016],[gravelMaterial,gravel,.011]])if(tex){const bump=tex.clone();bump.colorSpace=THREE.NoColorSpace;bump.needsUpdate=true;m.bumpMap=bump;m.bumpScale=scale;}
  const mesh=new THREE.Mesh(geo,[material,gravelMaterial]);mesh.name='civita-paved-lanes-and-squares';mesh.receiveShadow=true;layer.add(mesh);
+
+ // Separate mapped path study: no change to approved paving or walking graph.
+ const easternPath=planEasternGardenPath(data,walks,heightAt,plan.cells);
+ if(easternPath.cells.length){
+  const xyz=[],texcoords=[],tones=[];
+  for(const q of easternPath.cells)for(let i=0;i<2;i++)for(let j=0;j<2;j++){
+   const a=i*3+j,b=(i+1)*3+j,c=i*3+j+1,d=(i+1)*3+j+1;
+   for(const k of [a,c,b,b,c,d]){const x=q.x+Math.floor(k/3)*.25,z=q.z+k%3*.25;xyz.push(x,q.heights[k],z);texcoords.push(x*.75,z*.75);const tone=.78+.14*sanDonatoGravelTone(x,z);tones.push(tone,tone,tone);}
+  }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(texcoords,2));g.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));g.computeVertexNormals();
+  const mat=gravelMaterial.clone();mat.color.setHex(gravel?0xc8b89e:0xa18d72);
+  const m=new THREE.Mesh(g,mat);m.name='civita-east-mapped-path-study';m.receiveShadow=true;m.userData={sourceIds:easternPath.sources,widthInterpretive:true,materialInterpretive:true,accessVerified:false,physicalCollider:false};layer.add(m);
+ }
  const plaques=planVenuePlaques(data,doors,windows,walks,heightAt);
  for(const p of plaques){const board=new THREE.Group();board.name='civita-venue-plaque-'+p.sourceId;board.position.set(p.x,p.y,p.z);board.rotation.y=p.yaw;board.userData={sourceId:p.sourceId,placementInterpretive:true,name:p.name,offsetM:p.offsetM};
   const backing=new THREE.Mesh(new THREE.BoxGeometry(p.w+.04,p.h+.04,.075),new THREE.MeshStandardMaterial({color:0x69513a,roughness:.92}));backing.castShadow=true;board.add(backing);
@@ -454,5 +501,5 @@ export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[
   for(const side of [-1,1]){const face=new THREE.Mesh(new THREE.PlaneGeometry(.57,.39),mat);face.rotation.y=side*Math.PI/2;face.position.set(side*.033,-.02,.44);g.add(face);}
   layer.add(g);
  }
- parent.add(layer);return {layer,counts:{approachAddedCells:plan.approachAddedCells,approachAddedM2:plan.approachAddedCells*CELL*CELL,approachFinishCells:plan.approachFinishCells,approachFinishM2:plan.approachFinishCells*CELL*CELL,approachSteep:plan.approachSteep,approachBlocked:plan.approachBlocked,approachUnconnected:plan.approachUnconnected,approachLengthM:plan.approachLengthM,gateSurfaceAddedCells:plan.gateSurfaceAddedCells,gateSurfaceAddedM2:plan.gateSurfaceAddedCells*CELL*CELL,gateSurfaceSteep:plan.gateSurfaceSteep,gateSurfaceBlocked:plan.gateSurfaceBlocked,gateSurfaceUnconnected:plan.gateSurfaceUnconnected,venueBladeSigns:bladeSigns.length,pavingCells:plan.cells.length,pavingM2:plan.cells.length*CELL*CELL,squareSources:plan.squareSources,gatePassageCells:plan.gatePassageCells,gatePassageM2:plan.gatePassageCells*CELL*CELL,sanDonatoGravelCells:plan.cells.filter(q=>q.finish==='san-donato-gravel').length,venuePlaques:plaques.length,streetExtensionCells:plan.streetExtensionCells,streetExtensionM2:plan.streetExtensionCells*CELL*CELL,streetExtensionSources:plan.streetExtensionSources,localLaneCells:plan.localLaneCells,localLaneM2:plan.localLaneCells*CELL*CELL,localLaneSources:plan.localLaneSources,rejectedPavingCells:plan.rejected},plan,plaques,bladeSigns};
+ parent.add(layer);return {layer,counts:{easternMappedPathCells:easternPath.cells.length,easternMappedPathM2:easternPath.cells.length*.25,easternMappedPathSources:easternPath.sources,easternMappedPathComponents:easternPath.components,easternMappedPathConnected:easternPath.connectedToPaving,easternMappedPathBlocked:easternPath.blocked,easternMappedPathSteep:easternPath.steep,easternMappedPathIsolated:easternPath.isolated,approachAddedCells:plan.approachAddedCells,approachAddedM2:plan.approachAddedCells*CELL*CELL,approachFinishCells:plan.approachFinishCells,approachFinishM2:plan.approachFinishCells*CELL*CELL,approachSteep:plan.approachSteep,approachBlocked:plan.approachBlocked,approachUnconnected:plan.approachUnconnected,approachLengthM:plan.approachLengthM,gateSurfaceAddedCells:plan.gateSurfaceAddedCells,gateSurfaceAddedM2:plan.gateSurfaceAddedCells*CELL*CELL,gateSurfaceSteep:plan.gateSurfaceSteep,gateSurfaceBlocked:plan.gateSurfaceBlocked,gateSurfaceUnconnected:plan.gateSurfaceUnconnected,venueBladeSigns:bladeSigns.length,pavingCells:plan.cells.length,pavingM2:plan.cells.length*CELL*CELL,squareSources:plan.squareSources,gatePassageCells:plan.gatePassageCells,gatePassageM2:plan.gatePassageCells*CELL*CELL,sanDonatoGravelCells:plan.cells.filter(q=>q.finish==='san-donato-gravel').length,venuePlaques:plaques.length,streetExtensionCells:plan.streetExtensionCells,streetExtensionM2:plan.streetExtensionCells*CELL*CELL,streetExtensionSources:plan.streetExtensionSources,localLaneCells:plan.localLaneCells,localLaneM2:plan.localLaneCells*CELL*CELL,localLaneSources:plan.localLaneSources,rejectedPavingCells:plan.rejected},plan,easternPath,plaques,bladeSigns};
 }
