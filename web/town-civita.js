@@ -16,7 +16,7 @@ import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-f
 import {bridgeEdges} from './civita-details.js?v=mayor364-regional-walls';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
-import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor362-west-south';
+import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor365-garden-surface';
 import {buildCivitaBuildings,overlapsSite} from './civita-buildings.js?v=mayor350-ordinary-roof';
 import {buildCivitaDetails} from './civita-details.js?v=mayor364-regional-walls';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor197-approach';
