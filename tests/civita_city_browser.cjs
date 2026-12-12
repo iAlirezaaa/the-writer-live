@@ -110,6 +110,7 @@ async function sourceCensus(){
  if(!smoke&&device==='desktop'&&shard==='east'){
   // Fixture failures are regressions; network/source failures are optional evidence, not a runtime dependency.
   report.referenceFixtureCheck=require('./civita_mindearth_window.cjs').selfTest();
+  report.referenceHoldoutFixtureCheck=require('./civita_reference_holdout.cjs').selfTest();
  }
  async function captureReferences(){
   // Optional source evidence is not a city runtime dependency.
