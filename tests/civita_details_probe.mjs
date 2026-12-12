@@ -425,7 +425,7 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  const colors=g.attributes.color;assert.equal(colors.count,p.count);assert.ok(colors.array.every(v=>Number.isFinite(v)&&v>=.5&&v<=1));
  assert.ok(Math.max(...colors.array)-Math.min(...colors.array)>.15,'foliage has internal colour variation');
  for(const name of ['civita-tree-crowns','civita-tree-side-crowns'])for(const m of d.layer.getObjectByName(name).children)assert.equal(m.material.vertexColors,true);
- for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){const group=d.layer.getObjectByName(name);assert.equal(group.userData.instanceCount,d.counts.trees);assert.equal(group.children.reduce((s,m)=>s+m.count,0),d.counts.trees);for(const m of group.children){assert.equal(m.geometry.attributes.position.count,p.count*(m.userData.cellBand==='near'?4:1));assert.equal(m.material.flatShading,false);assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));}}
+ for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){const group=d.layer.getObjectByName(name);assert.equal(group.userData.instanceCount,d.counts.trees);assert.equal(group.children.reduce((s,m)=>s+m.count,0),d.counts.trees);for(const m of group.children){assert.equal(m.geometry.attributes.position.count,p.count*(m.userData.cellBand==='near'?16:1));assert.equal(m.material.flatShading,false);assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));}}
  // MAYOR-235: weld positions for a closed single-shell topology check.
  const points=new Map(),edges=new Map(),adj=new Map();
  const id=i=>{const v=new THREE.Vector3().fromBufferAttribute(p,i),k=v.toArray().map(x=>Math.round(x*100000)).join(',');if(!points.has(k))points.set(k,points.size);return points.get(k);};
@@ -583,7 +583,7 @@ await import('./civita_spatial_instances_probe.mjs');
  const {treeCanopyGeometry}=await import('../web/civita-details.js');
  const base=treeCanopyGeometry(THREE),fine=refineCrownGeometry(THREE,base);
  const bp=base.attributes.position,fp=fine.attributes.position;
- assert.equal(fp.count,bp.count*4);
+ assert.equal(fp.count,bp.count*16);assert.equal(fine.userData.nearCrownReliefLevels,2);assert.equal(fine.userData.actualReliefNormals,true);
  assert.deepEqual(crownEdgePoint([.8,0,0],[0,.8,0]),crownEdgePoint([0,.8,0],[.8,0,0]));
  const key=(a,i)=>[a.getX(i),a.getY(i),a.getZ(i)].map(x=>x.toFixed(6)).join(',');
  const old=new Set(Array.from({length:bp.count},(_,i)=>key(bp,i)));
@@ -594,7 +594,9 @@ await import('./civita_spatial_instances_probe.mjs');
  }
  assert.ok([...old].every(k=>points.has(k)),'retain original crown vertices');
  assert.ok([...edges.values()].every(n=>n===2),'subdivision is closed at shared edges');
- for(let i=0;i<fp.count;i++){const v=new THREE.Vector3().fromBufferAttribute(fp,i);assert.ok(v.length()<=1.001);assert.ok(Number.isFinite(v.length()));}
+ const shared=new Map();let minDot=1;
+ for(let i=0;i<fp.count;i++){const v=new THREE.Vector3().fromBufferAttribute(fp,i),n=new THREE.Vector3().fromBufferAttribute(fine.attributes.normal,i);assert.ok(v.length()<=1.001);assert.ok(Number.isFinite(v.length()));assert.ok(Math.abs(n.length()-1)<1e-5);const dot=n.dot(v.clone().normalize());assert.ok(dot>0,'outward relief normal');minDot=Math.min(minDot,dot);const k=key(fp,i),old=shared.get(k);if(old)assert.ok(old.distanceTo(n)<1e-5,'shared normals must match');else shared.set(k,n);}
+ assert.ok(minDot<.99,'actual relief should have nonradial normals');
  let near=0,far=0;
  for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){
   const g=d.layer.getObjectByName(name);
