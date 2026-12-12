@@ -92,3 +92,43 @@ export function sampleRenderedContact(relief,x,z){
  const sample=typeof relief?.surfaceHeightAtLocal==='function'?relief.surfaceHeightAtLocal:relief?.heightAtLocal;
  return typeof sample==='function'?sample(x,z):NaN;
 }
+
+// MAYOR-373: use surveyed outer scarp points to split exterior DEM triangles.
+// Preserve the existing fine-grid seam, all its vertices, every existing
+// source height and protected routes/walls/trees/buildings. No extrapolation
+// of the line or reconstruction of vertical faces from a height field.
+export function refineOuterScarpPlan(outer,plan,data,walks,buildPlan){
+ if(!plan||typeof buildPlan!=='function')return plan;
+ const {cols,rows,step,extent}=outer,h=plan.hole;
+ const pad=step,reach=250;
+ const bounds=[Math.max(extent[0],h[0]-reach),Math.max(extent[1],h[1]-reach),Math.min(extent[2],h[2]+reach),Math.min(extent[3],h[3]+reach)];
+ const allowed=k=>{
+  const x=extent[0]+(k%cols)*step,z=extent[1]+Math.floor(k/cols)*step;
+  return !plan.special.has(k)&&(x+step<=h[0]-pad||x>=h[2]+pad||z+step<=h[1]-pad||z>=h[3]+pad);
+ };
+ // The stitched coarse mesh has the existing -5cm rendering offset.
+ const grid={...outer,heights:Float32Array.from(outer.heights,(_,i)=>plan.positions[3*i+1])};
+ const refinement=buildPlan(grid,data,walks,{bounds,cellAllowed:allowed});
+ const selected=(refinement?.selected||[]).filter(q=>allowed(Math.floor(q.key/2)));
+ const stats={controls:refinement?.controls.length||0,selected:selected.length,projectedTriangleAreaM2:selected.length*step*step/2,rejected:refinement?.rejected||{},bySector:{},measured:true};
+ const lookup=new Map(selected.map(q=>[q.key,q]));
+ if(!selected.length)return {...plan,outerScarp:stats};
+ const positions=Array.from(plan.positions),indices=[],special=new Map(plan.special);
+ for(let j=0;j<rows-1;j++)for(let i=0;i<cols-1;i++){
+  const x=extent[0]+i*step,z=extent[1]+j*step,k=j*cols+i;
+  if(x>=h[0]&&x+step<=h[2]&&z>=h[1]&&z+step<=h[3])continue;
+  if(plan.special.has(k)){indices.push(...plan.special.get(k));continue;}
+  const original=[[k,k+cols,k+1],[k+1,k+cols,k+cols+1]],cell=[];
+  let changed=false;
+  for(let side=0;side<2;side++){
+   const tri=original[side],q=lookup.get(2*k+side);
+   if(!q){cell.push(...tri);continue;}
+   const id=positions.length/3,[px,pz,py]=q.p;positions.push(px,py,pz);
+   cell.push(tri[0],tri[1],id,tri[1],tri[2],id,tri[2],tri[0],id);changed=true;
+   const sector=(pz<(h[1]+h[3])/2?'north':'south')+'-'+(px<(h[0]+h[2])/2?'west':'east');
+   stats.bySector[sector]=(stats.bySector[sector]||0)+1;
+  }
+  if(changed)special.set(k,cell);indices.push(...cell);
+ }
+ return {...plan,positions:new Float32Array(positions),indices,special,outerScarp:stats,outerScarpControls:selected.map(q=>({key:q.key,p:q.p,before:q.before,sourceLine:q.li,sourcePoint:q.pi}))};
+}
