@@ -1,8 +1,8 @@
 import {buildOuterSeamPlan,sampleOuterSeam,stitchedOuterGeometry,blendStitchedBoundaryNormals,extendOuterScarpPlan} from './civita-dem-seam.mjs?v=mayor375';
 import {geoToCivita} from './civita-geo.mjs';
 import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor343-cover-finish';
-import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor373';
-import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor374';
+import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor377-index';
+import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor377-index';
 import {attachSlopeWoodland,slopeLobeNormals} from './civita-slope-woodland.mjs?v=mayor349-canopy-form';
 import {attachOuterWoodland} from './civita-outer-woodland.mjs?v=mayor341-residual-cover';
 /* MAYOR-082 — terrain from the Regione Lazio DBGT 2014 survey (CC BY 4.0).
