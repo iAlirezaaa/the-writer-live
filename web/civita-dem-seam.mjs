@@ -97,14 +97,15 @@ export function sampleRenderedContact(relief,x,z){
 // Preserve the existing fine-grid seam, all its vertices, every existing
 // source height and protected routes/walls/trees/buildings. No extrapolation
 // of the line or reconstruction of vertical faces from a height field.
-export function refineOuterScarpPlan(outer,plan,data,walks,buildPlan,buildSegmentPlan=null){
+export function refineOuterScarpPlan(outer,plan,data,walks,buildPlan,buildSegmentPlan=null,{reach=250,outsideReach=null}={}){
  if(!plan||typeof buildPlan!=='function')return plan;
  const {cols,rows,step,extent}=outer,h=plan.hole;
- const pad=step,reach=250;
+ const pad=step;
  const bounds=[Math.max(extent[0],h[0]-reach),Math.max(extent[1],h[1]-reach),Math.min(extent[2],h[2]+reach),Math.min(extent[3],h[3]+reach)];
  const allowed=k=>{
   const x=extent[0]+(k%cols)*step,z=extent[1]+Math.floor(k/cols)*step;
-  return !plan.special.has(k)&&(x+step<=h[0]-pad||x>=h[2]+pad||z+step<=h[1]-pad||z>=h[3]+pad);
+  const outside=outsideReach===null||x+step<=h[0]-outsideReach||x>=h[2]+outsideReach||z+step<=h[1]-outsideReach||z>=h[3]+outsideReach;
+  return outside&&!plan.special.has(k)&&(x+step<=h[0]-pad||x>=h[2]+pad||z+step<=h[1]-pad||z>=h[3]+pad);
  };
  // The stitched coarse mesh has the existing -5cm rendering offset.
  const grid={...outer,heights:Float32Array.from(outer.heights,(_,i)=>plan.positions[3*i+1])};
@@ -136,4 +137,18 @@ export function refineOuterScarpPlan(outer,plan,data,walks,buildPlan,buildSegmen
   if(changed)special.set(k,cell);indices.push(...cell);
  }
  return {...plan,positions:new Float32Array(positions),indices,special,outerScarp:stats,outerScarpControls:selected.map(q=>({key:q.key,p:q.p,before:q.before,sourceKind:q.sourceKind||'measured',sourceLine:q.sourceLine??q.li,sourcePoint:q.sourceKind==='segment-interpolated'?null:q.pi,sourceSegment:q.sourceSegment??null,sourceT:q.sourceT??null}))};
+}
+
+
+// MAYOR-375: regional valley relief. A second disjoint cell band preserves the
+// complete published near-town mesh, with no invented elevations or extrapolation.
+export function extendOuterScarpPlan(outer,plan,data,walks,buildPlan,buildSegmentPlan){
+ const near=refineOuterScarpPlan(outer,plan,data,walks,buildPlan,buildSegmentPlan);
+ if(!near?.outerScarp)return near;
+ const far=refineOuterScarpPlan(outer,near,data,walks,buildPlan,buildSegmentPlan,{reach:500,outsideReach:250});
+ const a=near.outerScarp,b=far.outerScarp;
+ const sumMap=(x,y)=>Object.fromEntries([...new Set([...Object.keys(x||{}),...Object.keys(y||{})])].map(k=>[k,(x?.[k]||0)+(y?.[k]||0)]));
+ const nearControls=near.outerScarpControls||[],farControls=b.selected?(far.outerScarpControls||[]):[];
+ const stats={...a,controls:a.controls+b.controls,selected:a.selected+b.selected,projectedTriangleAreaM2:a.projectedTriangleAreaM2+b.projectedTriangleAreaM2,selectedMeasured:a.selectedMeasured+b.selectedMeasured,selectedDerived:a.selectedDerived+b.selectedDerived,derivedSourceSpanM:a.derivedSourceSpanM+b.derivedSourceSpanM,derivedProjectedAreaM2:a.derivedProjectedAreaM2+b.derivedProjectedAreaM2,bySector:sumMap(a.bySector,b.bySector),rejected:sumMap(a.rejected,b.rejected),valleyBand:{reachM:500,priorReachM:250,...b}};
+ return {...far,outerScarp:stats,outerScarpControls:[...nearControls,...farControls]};
 }

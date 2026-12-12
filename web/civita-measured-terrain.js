@@ -1,4 +1,4 @@
-import {buildOuterSeamPlan,sampleOuterSeam,stitchedOuterGeometry,blendStitchedBoundaryNormals,refineOuterScarpPlan} from './civita-dem-seam.mjs?v=mayor374';
+import {buildOuterSeamPlan,sampleOuterSeam,stitchedOuterGeometry,blendStitchedBoundaryNormals,extendOuterScarpPlan} from './civita-dem-seam.mjs?v=mayor375';
 import {geoToCivita} from './civita-geo.mjs';
 import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor343-cover-finish';
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor373';
@@ -638,7 +638,7 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  const heightAt=createHeightSampler(inner,outer);
  const walkData=await walksReady;
  const scarpPlan=createSegmentScarpPlan(inner,data,walkData,createScarpPlan);
- const seamPlan=refineOuterScarpPlan(outer,buildOuterSeamPlan(inner,outer),data,walkData,createScarpPlan,createSegmentScarpPlan);
+ const seamPlan=extendOuterScarpPlan(outer,buildOuterSeamPlan(inner,outer),data,walkData,createScarpPlan,createSegmentScarpPlan);
  const surfaceHeightAt=createTerrainSurfaceSampler(inner,outer,scarpPlan,seamPlan);
  const loader=new THREE.TextureLoader();
  const layer=new THREE.Group();layer.name='civita-measured-terrain';

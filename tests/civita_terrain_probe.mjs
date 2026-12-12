@@ -812,3 +812,33 @@ await import('./civita_scarp_continuity_probe.mjs');
  assert.equal(next.indices.length-measured.indices.length,6*additions.length);
  console.log('CIVITA-OUTER-SCARP-BREAKLINES-OK',JSON.stringify(next.outerScarp));
 }
+
+// MAYOR-375: disjoint valley band, real source provenance and immutable near mesh.
+{
+ const {buildOuterSeamPlan,refineOuterScarpPlan,extendOuterScarpPlan,sampleOuterSeam}=await import('../web/civita-dem-seam.mjs');
+ const {createScarpPlan}=await import('../web/civita-scarp-refinement.mjs');
+ const {createSegmentScarpPlan}=await import('../web/civita-scarp-segments.mjs');
+ const {decodeDem}=await import('../web/civita-measured-terrain.js');
+ const data=JSON.parse(readFileSync(new URL('../web/data/civita-dbt.json',import.meta.url),'utf8'));
+ const walks=JSON.parse(readFileSync(new URL('../web/data/civita-walks.json',import.meta.url),'utf8'));
+ const load=k=>{const g=data.dem[k],b=readFileSync(new URL('../web/data/'+g.file,import.meta.url));return decodeDem(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),g,data.dem.encoding);};
+ const inner=load('inner'),outer=load('outer'),base=buildOuterSeamPlan(inner,outer);
+ const prior=refineOuterScarpPlan(outer,base,data,walks,createScarpPlan,createSegmentScarpPlan);
+ const p=extendOuterScarpPlan(outer,base,data,walks,createScarpPlan,createSegmentScarpPlan);
+ const band=p.outerScarp.valleyBand,extra=p.outerScarpControls.slice(prior.outerScarpControls.length);
+ assert.ok(band.selected>0,'actual additional source-supported valley relief required');
+ assert.deepEqual(p.outerScarpControls.slice(0,prior.outerScarpControls.length),prior.outerScarpControls);
+ assert.deepEqual(p.positions.slice(0,prior.positions.length),prior.positions);
+ for(const [k,tri] of prior.special)assert.deepEqual(p.special.get(k),tri);
+ assert.equal(extra.length,band.selected);
+ assert.equal(p.indices.length-prior.indices.length,6*extra.length);
+ assert.equal(new Set(p.outerScarpControls.map(q=>q.key)).size,p.outerScarpControls.length);
+ for(const q of extra){
+  const k=Math.floor(q.key/2),x=outer.extent[0]+k%outer.cols*outer.step,z=outer.extent[1]+Math.floor(k/outer.cols)*outer.step,h=base.hole;
+  assert.ok(x+outer.step<=h[0]-250||x>=h[2]+250||z+outer.step<=h[1]-250||z>=h[3]+250);
+  if(q.sourceKind==='measured')assert.deepEqual(q.p,data.scarps[q.sourceLine][q.sourcePoint]);
+  else{const a=data.scarps[q.sourceLine][q.sourceSegment],b=data.scarps[q.sourceLine][q.sourceSegment+1];assert.ok(q.sourceT>0&&q.sourceT<1);for(let j=0;j<3;j++)assert.ok(Math.abs(q.p[j]-(a[j]+(b[j]-a[j])*q.sourceT))<1e-6);}
+  assert.ok(Math.abs(sampleOuterSeam(outer,p,q.p[0],q.p[1])-q.p[2])<.002);
+ }
+ console.log('CIVITA-OUTER-VALLEY-BAND-OK',JSON.stringify(p.outerScarp));
+}
