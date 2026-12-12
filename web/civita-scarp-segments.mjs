@@ -24,16 +24,17 @@ export function deriveScarpSegmentControls(grid,data,{allowMeasuredCells=false,b
  // Competing source segments in one cell are not disambiguated by an invented average.
  return [...occupied.values()].filter(q=>q.length===1).map(q=>q[0]);
 }
-export function createSegmentScarpPlan(grid,data,walks,basePlan,{bounds=SCARP_CONTROL_BOUNDS}={}){
+export function createSegmentScarpPlan(grid,data,walks,basePlan,{bounds=SCARP_CONTROL_BOUNDS,cellAllowed=null}={}){
  if(!Array.isArray(walks?.routes)||!walks.routes.length||!Array.isArray(data?.scarps)||!data.scarps.length)return null;
  // Keep all previously accepted geometry; revisit only triangles whose source
  // endpoint controls were insufficient to create a safe interior split.
- const original=deriveScarpSegmentControls(grid,data,{bounds}),n=data.scarps.length;
- const baseline=basePlan(grid,{...data,scarps:[...data.scarps,...original.map(q=>[q.p])]},walks,{bounds});if(!baseline)return null;
+ const permitted=q=>!cellAllowed||cellAllowed(Math.floor(q.key/2));
+ const original=deriveScarpSegmentControls(grid,data,{bounds}).filter(permitted),n=data.scarps.length;
+ const baseline=basePlan(grid,{...data,scarps:[...data.scarps,...original.map(q=>[q.p])]},walks,{bounds,cellAllowed});if(!baseline)return null;
  const priorKeys=new Set(original.map(q=>q.key)),acceptedKeys=new Set(baseline.selected.map(q=>q.key));
- const extras=deriveScarpSegmentControls(grid,data,{allowMeasuredCells:true,bounds}).filter(q=>!priorKeys.has(q.key)&&!acceptedKeys.has(q.key));
+ const extras=deriveScarpSegmentControls(grid,data,{allowMeasuredCells:true,bounds}).filter(q=>permitted(q)&&!priorKeys.has(q.key)&&!acceptedKeys.has(q.key));
  const derived=[...original,...extras];
- const expanded=extras.length?basePlan(grid,{...data,scarps:[...data.scarps,...derived.map(q=>[q.p])]},walks,{bounds}):baseline;
+ const expanded=extras.length?basePlan(grid,{...data,scarps:[...data.scarps,...derived.map(q=>[q.p])]},walks,{bounds,cellAllowed}):baseline;
  // Base plan tests all measured controls and protects routes, walls, trees and buildings.
  // Existing splits are never replaced, and no boundary vertex or datum is moved.
  const extraKeys=new Set(extras.map(q=>q.key));

@@ -1,8 +1,8 @@
-import {buildOuterSeamPlan,sampleOuterSeam,stitchedOuterGeometry,blendStitchedBoundaryNormals,refineOuterScarpPlan} from './civita-dem-seam.mjs?v=mayor373';
+import {buildOuterSeamPlan,sampleOuterSeam,stitchedOuterGeometry,blendStitchedBoundaryNormals,refineOuterScarpPlan} from './civita-dem-seam.mjs?v=mayor374';
 import {geoToCivita} from './civita-geo.mjs';
 import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor343-cover-finish';
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor373';
-import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor362';
+import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor374';
 import {attachSlopeWoodland,slopeLobeNormals} from './civita-slope-woodland.mjs?v=mayor349-canopy-form';
 import {attachOuterWoodland} from './civita-outer-woodland.mjs?v=mayor341-residual-cover';
 /* MAYOR-082 — terrain from the Regione Lazio DBGT 2014 survey (CC BY 4.0).
@@ -638,7 +638,7 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  const heightAt=createHeightSampler(inner,outer);
  const walkData=await walksReady;
  const scarpPlan=createSegmentScarpPlan(inner,data,walkData,createScarpPlan);
- const seamPlan=refineOuterScarpPlan(outer,buildOuterSeamPlan(inner,outer),data,walkData,createScarpPlan);
+ const seamPlan=refineOuterScarpPlan(outer,buildOuterSeamPlan(inner,outer),data,walkData,createScarpPlan,createSegmentScarpPlan);
  const surfaceHeightAt=createTerrainSurfaceSampler(inner,outer,scarpPlan,seamPlan);
  const loader=new THREE.TextureLoader();
  const layer=new THREE.Group();layer.name='civita-measured-terrain';
