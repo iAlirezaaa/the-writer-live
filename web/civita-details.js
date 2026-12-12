@@ -1,4 +1,4 @@
-import {planRegionalRetainingWalls} from './civita-regional-walls.mjs?v=mayor363';
+import {planRegionalRetainingWalls,REGIONAL_WALL_ENVELOPE} from './civita-regional-walls.mjs?v=mayor364';
 import {buildCrownClearance} from './civita-tree-clearance.mjs?v=mayor268-regional-clearance';
 import {applyNearCrownDetail} from './civita-crown-relief.js?v=mayor249';
 import {finishCitySurface} from './civita-surface-finish.js?v=mayor248';
@@ -897,7 +897,7 @@ export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages
  addWalls(strip,data.retaining_walls,heightAt,'retaining',.45,bounds,surfaceHeightAt,wallSupport);
  const regional=planRegionalRetainingWalls(data,heightAt,surfaceHeightAt,walks,bounds);
  const priorSpans=wallSupport.spans,priorLength=wallSupport.sideLengthM;
- addWalls(strip,regional.lines,heightAt,'retaining',.45,[-700,-500,530,500],surfaceHeightAt,wallSupport);
+ addWalls(strip,regional.lines,heightAt,'retaining',.45,REGIONAL_WALL_ENVELOPE,surfaceHeightAt,wallSupport);
  wallSupport.regionalRetaining={...regional.stats,sourceIndices:regional.indices,renderedSpans:wallSupport.spans-priorSpans,renderedLengthM:wallSupport.sideLengthM-priorLength,interpretiveThickness:true};
  addWalls(strip,data.boundary_walls,heightAt,'boundary',.35,bounds,surfaceHeightAt,wallSupport);
  const walls=new THREE.Mesh(strip.geometry(THREE),new THREE.MeshStandardMaterial({color:wallMap?0xe6dccb:0x927c5c,map:wallMap,roughness:.97,side:THREE.DoubleSide}));
