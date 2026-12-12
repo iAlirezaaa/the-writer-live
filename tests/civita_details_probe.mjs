@@ -886,3 +886,26 @@ await import('./civita_tree_clearance_probe.mjs');
   assert.ok(p.sideHeight>0 && p.sideY+p.sideHeight>=p.mainY-p.mainHeight);
  }
 }
+
+// MAYOR-363: new source-backed runs are admitted only outside legacy coverage, with supported ground and no protected overlap.
+{
+ const {planRegionalRetainingWalls}=await import('../web/civita-regional-walls.mjs');
+ const f={"retaining_walls":[[[-600,0,2],[-590,0,2]],[[-100,0,2],[-90,0,2]],[[-600,1,20],[-590,1,20]],[[-600,2,-1],[-590,2,-1]]],"volumes":[],"bridge_edges":[],"paths":[]};
+ const w={"routes":[{"points":[[0,0],[1,0]]}]};
+ const q=planRegionalRetainingWalls(f,()=>0,()=>0,w);
+ assert.deepEqual(q.indices,[0]);assert.equal(q.stats.lengthM,10);assert.equal(q.stats.ground,1);assert.equal(q.stats.buried,1);
+ assert.equal(planRegionalRetainingWalls(f,()=>0,()=>0,{routes:[]}).stats.accepted,0);
+ assert.equal(planRegionalRetainingWalls(f,()=>0,()=>NaN,w).stats.accepted,0);
+ assert.equal(planRegionalRetainingWalls({...f,volumes:[{ring:[[-601,-1],[-589,-1],[-589,1],[-601,1]]}]},()=>0,()=>0,w).stats.accepted,0);
+ assert.equal(planRegionalRetainingWalls({...f,paths:[{points:[[-600,0],[-590,0]]}]},()=>0,()=>0,w).stats.accepted,0);
+ const {readFileSync}=await import('node:fs');
+ const {decodeDem,createHeightSampler,createTerrainSurfaceSampler}=await import('../web/civita-measured-terrain.js');
+ const source=JSON.parse(readFileSync(new URL('../web/data/civita-dbt.json',import.meta.url),'utf8'));
+ const walks=JSON.parse(readFileSync(new URL('../web/data/civita-walks.json',import.meta.url),'utf8'));
+ const grids=['inner','outer'].map(k=>{const buf=readFileSync(new URL('../web/data/'+source.dem[k].file,import.meta.url));return decodeDem(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength),source.dem[k],source.dem.encoding);});
+ const sourceHeight=createHeightSampler(...grids),surfaceHeight=createTerrainSurfaceSampler(...grids);
+ const r=planRegionalRetainingWalls(source,sourceHeight,surfaceHeight,walks);
+ assert.ok(r.stats.accepted>=5&&r.stats.lengthM>=50);assert.equal(r.lines.length,r.indices.length);assert.equal(r.stats.considered,r.stats.accepted+r.stats.invalid+r.stats.ground+r.stats.protected+r.stats.buried);
+ r.indices.forEach((i,j)=>assert.equal(r.lines[j],source.retaining_walls[i]));
+ console.log('CIVITA-REGIONAL-RETAINING-WALLS',JSON.stringify({stats:r.stats,indices:r.indices}));
+}
