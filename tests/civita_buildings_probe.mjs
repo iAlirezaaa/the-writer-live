@@ -258,8 +258,13 @@ console.log('CIVITA-STREET-CORNICE-STUDY-OK',{corniceVolumes,corniceEdges});
  for(const v of selected){
   const roof=resolveRoof(v),[cx,cz,dx,dz]=roof.ridge;
   assert.ok(!streetRowEligible(v)&&!roof.hip&&roof.slope>0);
-  const origin=streetRoofUV(v,roof,cx,cz),across=streetRoofUV(v,roof,cx-dz*1.6,cz+dx*1.6);
-  assert.ok(Math.abs(across[1]-origin[1]-Math.hypot(1,roof.slope))<1e-7);
+  // DBGT-export ridge directions are rounded to four decimals. Use a unit
+  // test displacement, then verify the actual rounded-axis projection and
+  // the physical metric within the source direction's numerical tolerance.
+  const axis=Math.hypot(dx,dz);assert.ok(Math.abs(axis-1)<1e-4);
+  const origin=streetRoofUV(v,roof,cx,cz),across=streetRoofUV(v,roof,cx-dz*1.6/axis,cz+dx*1.6/axis);
+  assert.ok(Math.abs(across[1]-origin[1]-axis*Math.hypot(1,roof.slope))<1e-7);
+  assert.ok(Math.abs(across[1]-origin[1]-Math.hypot(1,roof.slope))<1e-4);
   assert.ok(v.ring.every(([x,z])=>streetRoofUV(v,roof,x,z).every(Number.isFinite)));
  }
  for(const v of data.volumes.filter(v=>/0000036750-253$|0000036770-28[45]$|0000036776-30[01]$|0000040709-|0000034072-003$|0000036755-260$/.test(v.id)))assert.equal(ordinaryGableSurfaceStudy(v,resolveRoof(v)),false);
