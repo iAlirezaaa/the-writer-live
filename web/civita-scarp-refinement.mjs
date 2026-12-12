@@ -2,7 +2,7 @@
 // Source: existing DBGT 2014 scarp coordinates, DEM and registered walks. No invented points.
 // MAYOR-362: include surveyed western/southern inner DEM controls, preserving the one-cell seam guard.
 export const SCARP_CONTROL_BOUNDS=Object.freeze([-438,-108,176,166]);
-export function scarpRefinement(grid,data,walks,{bounds=SCARP_CONTROL_BOUNDS}={}){
+export function scarpRefinement(grid,data,walks,{bounds=SCARP_CONTROL_BOUNDS,cellAllowed=null}={}){
  const {cols,rows,step,extent:e,heights:h}=grid;
  const groups=new Map(),cells=new Map(),rejected={},controls=[];
  const reject=k=>rejected[k]=(rejected[k]||0)+1;
@@ -16,7 +16,7 @@ export function scarpRefinement(grid,data,walks,{bounds=SCARP_CONTROL_BOUNDS}={}
  const routes=(walks?.routes||[]).map(x=>x.points),walls=[...(data.retaining_walls||[]),...(data.boundary_walls||[])],bridge=data.bridge_edges||[];
  for(const [li,line] of (data.scarps||[]).entries())for(const [pi,p] of line.entries()){
   if(!Array.isArray(p)||p.length<3||!p.slice(0,3).every(Number.isFinite)||p[0]<bounds[0]||p[0]>bounds[2]||p[1]<bounds[1]||p[1]>bounds[3])continue;
-  const ix=index(...p);if(!ix)continue;const tri=ix.ids.map(point),weights=bary(p,...tri);if(!weights)continue;
+  const ix=index(...p);if(!ix||(cellAllowed&&!cellAllowed(Math.floor(ix.key/2))))continue;const tri=ix.ids.map(point),weights=bary(p,...tri);if(!weights)continue;
   const q={p:p.slice(0,3),li,pi,ix,weights,base:blend(weights,tri)};q.error=q.base-p[2];controls.push(q);
   const k=p[0]+","+p[1];if(!groups.has(k))groups.set(k,[]);groups.get(k).push(q);
   if(!cells.has(ix.key))cells.set(ix.key,[]);cells.get(ix.key).push(q);

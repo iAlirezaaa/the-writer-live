@@ -751,3 +751,32 @@ await import('./civita_scarp_continuity_probe.mjs');
  }
  console.log('CIVITA-GARDEN-SOURCE-GREEN-SUPPORT-OK');
 }
+
+// MAYOR-373: actual source exterior triangles, seam and sampler must agree.
+{
+ const {buildOuterSeamPlan,refineOuterScarpPlan,sampleOuterSeam,stitchedOuterGeometry}=await import('../web/civita-dem-seam.mjs');
+ const {createScarpPlan}=await import('../web/civita-scarp-refinement.mjs');
+ const {decodeDem}=await import('../web/civita-measured-terrain.js');
+ const data=JSON.parse(readFileSync(new URL('../web/data/civita-dbt.json',import.meta.url),'utf8'));
+ const walks=JSON.parse(readFileSync(new URL('../web/data/civita-walks.json',import.meta.url),'utf8'));
+ const load=k=>{const g=data.dem[k],b=readFileSync(new URL('../web/data/'+g.file,import.meta.url));return decodeDem(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength),g,data.dem.encoding);};
+ const inner=load('inner'),outer=load('outer'),base=buildOuterSeamPlan(inner,outer);
+ const p=refineOuterScarpPlan(outer,base,data,walks,createScarpPlan),s=p.outerScarp;
+ assert.ok(s.controls>0,'actual mapped scarp controls in the outer study area');
+ assert.ok(s.selected>0,'actual exterior relief change required');
+ assert.equal(p.positions.length-base.positions.length,3*s.selected);
+ assert.equal(p.indices.length-base.indices.length,6*s.selected);
+ assert.deepEqual(p.positions.slice(0,base.positions.length),base.positions,'existing elevations and seam immutable');
+ for(const [k,tri] of base.special)assert.deepEqual(p.special.get(k),tri,'transition triangulation unchanged');
+ const g=stitchedOuterGeometry(THREE,outer,p);
+ assert.equal(g.index.count,p.indices.length);
+ for(const q of p.outerScarpControls){
+  const [x,z,y]=q.p,old=sampleOuterSeam(outer,base,x,z),now=sampleOuterSeam(outer,p,x,z);
+  assert.deepEqual(data.scarps[q.sourceLine][q.sourcePoint],q.p);
+  assert.ok(Math.abs(now-y)<.002,'rendered sampler reaches actual source point');
+  assert.ok(Math.abs(old-y)>.70,'nontrivial improvement over old surface');
+ }
+ assert.equal(refineOuterScarpPlan(outer,base,data,null,createScarpPlan).outerScarp.selected,0);
+ console.log('CIVITA-OUTER-SCARP-SOURCE-OK',JSON.stringify(s));
+ g.dispose();
+}

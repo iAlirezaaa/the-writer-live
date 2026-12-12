@@ -1,7 +1,7 @@
-import {buildOuterSeamPlan,sampleOuterSeam,stitchedOuterGeometry,blendStitchedBoundaryNormals} from './civita-dem-seam.mjs?v=mayor353';
+import {buildOuterSeamPlan,sampleOuterSeam,stitchedOuterGeometry,blendStitchedBoundaryNormals,refineOuterScarpPlan} from './civita-dem-seam.mjs?v=mayor373';
 import {geoToCivita} from './civita-geo.mjs';
 import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor343-cover-finish';
-import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor362';
+import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor373';
 import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor362';
 import {attachSlopeWoodland,slopeLobeNormals} from './civita-slope-woodland.mjs?v=mayor349-canopy-form';
 import {attachOuterWoodland} from './civita-outer-woodland.mjs?v=mayor341-residual-cover';
@@ -638,7 +638,7 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  const heightAt=createHeightSampler(inner,outer);
  const walkData=await walksReady;
  const scarpPlan=createSegmentScarpPlan(inner,data,walkData,createScarpPlan);
- const seamPlan=buildOuterSeamPlan(inner,outer);
+ const seamPlan=refineOuterScarpPlan(outer,buildOuterSeamPlan(inner,outer),data,walkData,createScarpPlan);
  const surfaceHeightAt=createTerrainSurfaceSampler(inner,outer,scarpPlan,seamPlan);
  const loader=new THREE.TextureLoader();
  const layer=new THREE.Group();layer.name='civita-measured-terrain';
@@ -647,7 +647,7 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  let finishInnerCover;const innerCoverReady=new Promise(resolve=>{finishInnerCover=resolve;});
  const innerCoverTimeout=setTimeout(()=>finishInnerCover(false),60000);
  const finishInner=value=>{clearTimeout(innerCoverTimeout);finishInnerCover(value);};
- layer.userData.demSeam=seamPlan?{status:'stitched',...seamPlan.stats}:{status:'legacy-fallback'};
+ layer.userData.demSeam=seamPlan?{status:'stitched',...seamPlan.stats,outerScarp:seamPlan.outerScarp}:{status:'legacy-fallback'};
  const hole=terrainInnerHole(inner);
  for(const [grid,cut,name] of [[outer,hole,'outer'],[inner,null,'inner']]){
   const material=terrainMaterial(THREE,streetY);
