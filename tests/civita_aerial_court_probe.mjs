@@ -166,3 +166,26 @@ import {REGIONAL_SLOPE_CELLS,regionalSlopeScreen,extendRegionalSlopePlan,regiona
  assert.equal(partial.slopeSupport.regional.accepted,17);
  console.log('AERIAL-REGIONAL-SLOPE-OK',JSON.stringify({fixture:added.slopeSupport.regional,blockedGarden:1}));
 }
+
+
+import {refineAerialCourtSurface} from '../web/civita-aerial-court.mjs';
+{
+ const plane=[0,.045,0,0,.045,1,1,.045,0,1,.045,0,0,.045,1,1,.045,1];
+ const rgba=[.2,.3,.4,0,.2,.3,.4,0,.2,.3,.4,1,.2,.3,.4,1,.2,.3,.4,0,.2,.3,.4,1];
+ const flat=refineAerialCourtSurface(plane,rgba,()=>0);
+ assert.deepEqual(flat.vertices,plane);assert.equal(flat.stats.correctedEdges,0);
+ const terrain=(x,z)=>.1*Math.sin(Math.PI*x)*Math.sin(Math.PI*z);
+ const refined=refineAerialCourtSurface(plane,rgba,terrain);
+ assert.equal(refined.stats.inputTriangles,2);assert.equal(refined.stats.outputTriangles,8);
+ assert.equal(refined.stats.correctedEdges,1);assert.ok(Math.abs(refined.stats.maxCorrectionM-.1)<1e-9);
+ const midpoint=[];for(let i=0;i<refined.vertices.length;i+=3){
+  const [x,y,z]=refined.vertices.slice(i,i+3);
+  assert.ok(Math.abs(y-terrain(x,z)-.045)<1e-9);
+  if(x===.5&&z===.5)midpoint.push([y,refined.rgba[i/3*4+3]]);
+ }
+ assert.ok(midpoint.length>1&&midpoint.every(([y,a])=>Math.abs(y-.145)<1e-9&&a===.5));
+ assert.deepEqual(refineAerialCourtSurface(plane,rgba,()=>NaN).vertices,plane);
+ assert.deepEqual(refineAerialCourtSurface(plane,rgba,(x,z)=>.5*Math.sin(Math.PI*x)*Math.sin(Math.PI*z)).vertices,plane);
+ assert.throws(()=>refineAerialCourtSurface(plane,[],()=>0),RangeError);
+ console.log('AERIAL-COURT-SURFACE-REFINEMENT-OK',JSON.stringify(refined.stats));
+}
