@@ -1,7 +1,8 @@
+import {SCARP_CONTROL_BOUNDS} from './civita-scarp-refinement.mjs?v=mayor362';
 // MAYOR-258: preserve surveyed control cells; interpolate only along existing DBGT scarp segments.
 // Interpolated positions are NOT independent measurements and may not describe vertical surfaces.
-export function deriveScarpSegmentControls(grid,data,{allowMeasuredCells=false}={}){
- const {step,cols,rows,extent}=grid,bounds=[-150,-105,155,115],lines=data.scarps||[];
+export function deriveScarpSegmentControls(grid,data,{allowMeasuredCells=false,bounds=SCARP_CONTROL_BOUNDS}={}){
+ const {step,cols,rows,extent}=grid,lines=data.scarps||[];
  const keyAt=(x,z)=>{const u=(x-extent[0])/step,v=(z-extent[1])/step,i=Math.floor(u),j=Math.floor(v);return i>=1&&j>=1&&i<cols-2&&j<rows-2?2*(j*cols+i)+((u-i)+(v-j)<=1?0:1):null;};
  const measured=new Set(),coincident=new Map(),occupied=new Map();
  for(const line of lines)for(const p of line){if(!p?.slice(0,3).every(Number.isFinite))continue;const k=keyAt(p[0],p[1]);if(k!==null)measured.add(k);const id=p[0]+','+p[1],range=coincident.get(id)||[p[2],p[2],p[0],p[1]];range[0]=Math.min(range[0],p[2]);range[1]=Math.max(range[1],p[2]);coincident.set(id,range);}
@@ -23,16 +24,16 @@ export function deriveScarpSegmentControls(grid,data,{allowMeasuredCells=false}=
  // Competing source segments in one cell are not disambiguated by an invented average.
  return [...occupied.values()].filter(q=>q.length===1).map(q=>q[0]);
 }
-export function createSegmentScarpPlan(grid,data,walks,basePlan){
+export function createSegmentScarpPlan(grid,data,walks,basePlan,{bounds=SCARP_CONTROL_BOUNDS}={}){
  if(!Array.isArray(walks?.routes)||!walks.routes.length||!Array.isArray(data?.scarps)||!data.scarps.length)return null;
  // Keep all previously accepted geometry; revisit only triangles whose source
  // endpoint controls were insufficient to create a safe interior split.
- const original=deriveScarpSegmentControls(grid,data),n=data.scarps.length;
- const baseline=basePlan(grid,{...data,scarps:[...data.scarps,...original.map(q=>[q.p])]},walks);if(!baseline)return null;
+ const original=deriveScarpSegmentControls(grid,data,{bounds}),n=data.scarps.length;
+ const baseline=basePlan(grid,{...data,scarps:[...data.scarps,...original.map(q=>[q.p])]},walks,{bounds});if(!baseline)return null;
  const priorKeys=new Set(original.map(q=>q.key)),acceptedKeys=new Set(baseline.selected.map(q=>q.key));
- const extras=deriveScarpSegmentControls(grid,data,{allowMeasuredCells:true}).filter(q=>!priorKeys.has(q.key)&&!acceptedKeys.has(q.key));
+ const extras=deriveScarpSegmentControls(grid,data,{allowMeasuredCells:true,bounds}).filter(q=>!priorKeys.has(q.key)&&!acceptedKeys.has(q.key));
  const derived=[...original,...extras];
- const expanded=extras.length?basePlan(grid,{...data,scarps:[...data.scarps,...derived.map(q=>[q.p])]},walks):baseline;
+ const expanded=extras.length?basePlan(grid,{...data,scarps:[...data.scarps,...derived.map(q=>[q.p])]},walks,{bounds}):baseline;
  // Base plan tests all measured controls and protects routes, walls, trees and buildings.
  // Existing splits are never replaced, and no boundary vertex or datum is moved.
  const extraKeys=new Set(extras.map(q=>q.key));
