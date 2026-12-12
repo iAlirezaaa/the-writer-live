@@ -267,16 +267,18 @@ export function gardenCrownGeometry(THREE){
  const positions=[],normals=[],colours=[];
  const lobes=[[0,.02,0,.58,.70,.58],[-.40,-.10,.05,.50,.51,.46],[.40,-.03,-.09,.50,.60,.48],[.03,.39,.05,.46,.55,.44],[-.05,-.16,.43,.48,.47,.48],[.10,.04,-.42,.47,.50,.48]];
  for(let i=0;i<lobes.length;i++){
-  const [x,y,z,rx,ry,rz]=lobes[i],g=new THREE.IcosahedronGeometry(1,0);
+  const [x,y,z,rx,ry,rz]=lobes[i],g=new THREE.IcosahedronGeometry(1,1);
   // Break the identical spherical lobes into irregular compact leaf clusters.
   // The original horizontal and vertical support envelopes stay unchanged.
-  const unit=g.attributes.position;
+  const unit=g.attributes.position,smooth=g.attributes.normal;
   for(let j=0;j<unit.count;j++){
    const a=unit.getX(j),b=unit.getY(j),c=unit.getZ(j);
    const k=.88+.07*Math.sin(7*a+3*c+i)*Math.cos(5*b-2*c)+.04*Math.cos(6*c+2*a+i);
    unit.setXYZ(j,a*k,b*k,c*k);
+   // Shared radial normals for the connected lobe surface; folded leaves keep their own normals.
+   const len=Math.hypot(a,b,c)||1;smooth.setXYZ(j,a/len,b/len,c/len);
   }
-  g.computeVertexNormals();g.scale(rx,ry,rz);g.translate(x,y,z);
+  g.scale(rx,ry,rz);g.translate(x,y,z);
   const p=g.attributes.position,n=g.attributes.normal;
   for(let j=0;j<p.count;j++){
    positions.push(p.getX(j),p.getY(j),p.getZ(j));normals.push(n.getX(j),n.getY(j),n.getZ(j));
@@ -384,6 +386,18 @@ export function gardenCrownPlacement(it){
  const stemExtra=lift/.69;
  return {lift,crownY:it.y+it.h*.45+lift,stemY:it.y+it.h*.48+stemExtra*.5,stemScale:it.h+.035+stemExtra};
 }
+// MAYOR-378: extend the existing woody support only below its original base.
+// Sample the actual foot radius; keep the crown, central stem tip and x/z unchanged.
+export function gardenStemPlacement(it,heightAt){
+ const at=gardenCrownPlacement(it),oldBase=at.stemY-.5*at.stemScale;
+ if(typeof heightAt!=='function'||!Number.isFinite(it.r)||it.r<=0)return at;
+ const radius=it.r*.055,ys=[heightAt(it.x,it.z)];
+ for(let i=0;i<8;i++){const a=i*Math.PI/4;ys.push(heightAt(it.x+radius*Math.cos(a),it.z+radius*Math.sin(a)));}
+ if(!ys.every(Number.isFinite))return at;
+ const bottom=Math.min(oldBase,Math.min(...ys)-.012),tip=at.stemY+.19*at.stemScale;
+ const stemScale=(tip-bottom)/.69;
+ return {...at,stemY:bottom+.5*stemScale,stemScale};
+}
 // Each of the three existing herb blades has its own root, not the same
 // centre-sampled ground level. Keep the previous horizontal envelope.
 export function gardenBladePlacement(it,heightAt){
@@ -416,10 +430,10 @@ export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
  // Resolve each flower against the same crown mesh before batch can dispose it.
  const blooms=plan.plants.filter(it=>it.flower).flatMap(it=>[-1,0,1].flatMap(side=>{const localX=side*.35,top=crownSurfaceHeight(crownGeometry,localX,0);return top===null?[]:[{...it,side,top}];}));
  batch('civita-garden-low-plants',crownGeometry,shrubMaterial,plan.plants,it=>{p.set(it.x,gardenCrownPlacement(it).crownY,it.z);q.setFromAxisAngle(new THREE.Vector3(0,1,0),it.yaw);s.set(it.r,it.h*.48,it.r*.83);c.setRGB(.15+it.tone*.1,.25+it.tone*.13,.09+it.tone*.06);});
- batch('civita-garden-stems',gardenWoodyGeometry(THREE),stemMaterial,plan.plants,it=>{const at=gardenCrownPlacement(it);p.set(it.x,at.stemY,it.z);q.setFromAxisAngle(new THREE.Vector3(0,1,0),it.yaw);s.set(it.r,at.stemScale,it.r*.83);});
+ batch('civita-garden-stems',gardenWoodyGeometry(THREE),stemMaterial,plan.plants,it=>{const at=gardenStemPlacement(it,heightAt);p.set(it.x,at.stemY,it.z);q.setFromAxisAngle(new THREE.Vector3(0,1,0),it.yaw);s.set(it.r,at.stemScale,it.r*.83);});
  // Additional low, individually supported crowns; original foliage remains unchanged.
  batch('civita-garden-infill-crowns',gardenCrownGeometry(THREE),shrubMaterial,plan.infill,it=>{p.set(it.x,gardenCrownPlacement(it).crownY,it.z);q.setFromAxisAngle(new THREE.Vector3(0,1,0),it.yaw);s.set(it.r,it.h*.48,it.r*.83);c.setRGB(.12+it.tone*.08,.23+it.tone*.12,.07+it.tone*.04);});
- batch('civita-garden-infill-stems',gardenWoodyGeometry(THREE),stemMaterial,plan.infill,it=>{const at=gardenCrownPlacement(it);p.set(it.x,at.stemY,it.z);q.setFromAxisAngle(new THREE.Vector3(0,1,0),it.yaw);s.set(it.r,at.stemScale,it.r*.83);});
+ batch('civita-garden-infill-stems',gardenWoodyGeometry(THREE),stemMaterial,plan.infill,it=>{const at=gardenStemPlacement(it,heightAt);p.set(it.x,at.stemY,it.z);q.setFromAxisAngle(new THREE.Vector3(0,1,0),it.yaw);s.set(it.r,at.stemScale,it.r*.83);});
  batch('civita-garden-flowers',gardenFlowerGeometry(THREE),flowerMaterial,blooms,it=>{p.set(it.x+Math.cos(it.yaw)*it.side*it.r*.35,gardenCrownPlacement(it).crownY+it.top*it.h*.48+.015,it.z-Math.sin(it.yaw)*it.side*it.r*.35);q.identity();s.set(1,.6,1);c.setHex(it.tone<.35?0xcfc4dc:it.tone<.7?0xe5d8b0:0xc68796);});
  const blades=plan.tufts.flatMap(it=>[-1,0,1].flatMap(side=>{const blade={...it,side},at=gardenBladePlacement(blade,heightAt);return at?[{...blade,at}]:[];}));
  batch('civita-garden-rooted-groundcover',gardenHerbGeometry(THREE),foliage,blades,it=>{
