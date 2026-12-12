@@ -256,3 +256,19 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
  assert.ok(result.plan.cells.filter(q=>!q.localLaneSourceId&&!q.gateSurfaceCoverage&&!q.approachAdded).every(q=>!blocked(q.x,q.z)));
  console.log('CIVITA-RAISED-RETAINING-PAVING-OK');
 }
+
+// MAYOR-368: actual source-mapped east path surface, independent of navigation/paving.
+{
+ const {planEasternGardenPath,realmPavingFootprintIndex}=await import('../web/civita-public-realm.js');
+ const p=result.easternPath,m=result.layer.getObjectByName('civita-east-mapped-path-study');
+ assert.ok(p.cells.length>0&&p.cells.length<300);assert.equal(p.cells.length,result.counts.easternMappedPathCells);
+ assert.equal(m.geometry.attributes.position.count,p.cells.length*24);assert.ok(m.geometry.attributes.normal.getY(0)>0);
+ assert.equal(m.userData.accessVerified,false);assert.equal(m.userData.physicalCollider,false);
+ const old=new Set(result.plan.cells.map(q=>q.x+','+q.z)),cross=realmPavingFootprintIndex(data.volumes);
+ for(const q of p.cells){assert.ok(!old.has(q.x+','+q.z)&&!cross(q.x,q.z));assert.ok(['way/343173741','way/343173745'].includes(q.sourceId));let i=0;for(const u of [0,.25,.5])for(const v of [0,.25,.5]){assert.ok(!solid(q.x+u,q.z+v));assert.ok(Math.abs(q.heights[i++]-surface(q.x+u,q.z+v)-.028)<1e-7);}}
+ assert.deepEqual(planEasternGardenPath(data,walks,surface,result.plan.cells),p);
+ assert.equal(planEasternGardenPath(data,{...walks,osm_offset:null},surface,result.plan.cells).cells.length,0);
+ assert.equal(planEasternGardenPath({...data,paths:[]},walks,surface,result.plan.cells).cells.length,0);
+ assert.equal(planEasternGardenPath(data,walks,()=>NaN,result.plan.cells).cells.length,0);
+ console.log('CIVITA-EAST-MAPPED-PATH-STUDY-OK',JSON.stringify({...p,cells:p.cells.length}));
+}
