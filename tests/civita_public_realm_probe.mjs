@@ -287,3 +287,39 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
  assert.equal(planEasternServicePath(data,walks,()=>NaN,base).cells.length,0);
  console.log('CIVITA-EAST-SERVICE-SURFACE-OK',JSON.stringify({...p,cells:p.cells.length}));
 }
+
+
+// MAYOR-381: four independent, source-ID-bounded district service surface studies.
+{
+ const {planDistrictServiceSurfaces,DISTRICT_SERVICE_STUDIES,realmPavingFootprintIndex}=await import('../web/civita-public-realm.js');
+ const base=[...result.plan.cells,...result.easternPath.cells,...result.easternService.cells],p=result.districtService,m=result.layer.getObjectByName('civita-district-service-surface-study');
+ assert.ok(p.cells.length>0&&p.cells.length<1200,'Actual mapped district study must add bounded area');
+ assert.equal(p.districts.length,4);assert.equal(p.districts.reduce((n,d)=>n+d.cells,0),p.cells.length);
+ assert.equal(result.counts.districtServiceM2,p.cells.length*.25);
+ assert.equal(m.geometry.attributes.position.count,p.cells.length*24);
+ assert.equal(m.userData.accessVerified,false);assert.equal(m.userData.physicalCollider,false);
+ const used=new Set(base.map(q=>q.x+','+q.z)),cross=realmPavingFootprintIndex(data.volumes);
+ const distance=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);};
+ const [dx,dz]=walks.osm_offset;
+ const rootPoints=[...data.trees_measured,...data.trees_scattered];
+ const allBarriers=[...data.retaining_walls,...data.boundary_walls,...data.scarps].flatMap(l=>l.slice(1).map((b,i)=>[l[i],b]));
+ for(const q of p.cells){
+  const id=q.x+','+q.z,def=DISTRICT_SERVICE_STUDIES.find(d=>d.id===q.district);
+  assert.ok(def&&def.ids.includes(q.sourceId)&&!used.has(id)&&!cross(q.x,q.z));used.add(id);
+  const source=data.paths.find(s=>s.id===q.sourceId&&s.kind==='service');
+  assert.ok(source&&source.points.slice(1).some((b,i)=>distance(q.x+.25,q.z+.25,[source.points[i][0]+dx,source.points[i][1]+dz],[b[0]+dx,b[1]+dz])<=.8+1e-9));
+  assert.ok(rootPoints.every(t=>Math.hypot(t[0]-q.x-.25,t[1]-q.z-.25)>=1.35-1e-9));
+  assert.ok(allBarriers.every(([a,b])=>distance(q.x+.25,q.z+.25,a,b)>=.85-1e-9));
+  assert.ok(Math.max(...q.heights)-Math.min(...q.heights)<=.45+1e-9);
+  assert.equal(typeof q.joinsPaving,'boolean');assert.ok(Number.isInteger(q.component)&&q.component>0);
+  let i=0;for(const u of [0,.25,.5])for(const v of [0,.25,.5]){
+   assert.ok(!solid(q.x+u,q.z+v));
+   assert.ok(Math.abs(q.heights[i++]-surface(q.x+u,q.z+v)-.028)<1e-7);
+  }
+ }
+ assert.deepEqual(planDistrictServiceSurfaces(data,walks,surface,base),p);
+ assert.equal(planDistrictServiceSurfaces({...data,paths:[]},walks,surface,base).cells.length,0);
+ assert.equal(planDistrictServiceSurfaces(data,{...walks,osm_offset:null},surface,base).cells.length,0);
+ assert.equal(planDistrictServiceSurfaces(data,walks,()=>NaN,base).cells.length,0);
+ console.log('CIVITA-DISTRICT-SERVICE-SURFACES-OK',JSON.stringify({...p,cells:p.cells.length}));
+}
