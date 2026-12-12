@@ -244,6 +244,16 @@ export function streetRoofUV(v,roof,x,z){
  const phase=((v.seed>>>0)%31)/31;
  return [u+phase,Math.abs(d)*Math.hypot(1,roof.slope)/1.6+phase];
 }
+// MAYOR-372: keep the existing metric roof tile projection on small ordinary
+// gables as well as tall street-row buildings. No source elevation, roof form,
+// material identity or protected landmark is changed.
+export function ordinaryGableSurfaceStudy(v,roof){
+ return !streetRowEligible(v)&&!roof.hip&&Number.isFinite(roof.slope)&&roof.slope>0&&
+  v.height_m>=2.2&&v.height_m<5.2&&v.area_m2>=20&&
+  v.ring.some(([x,z])=>x>=-126&&x<=180&&z>=-112&&z<=85)&&
+  !/0000036750-253$|0000036770-28[45]$|0000036776-30[01]$|0000040709-|0000034072-003$|0000036755-260$/.test(v.id)&&
+  v.id!==ALEMANNI_FACADE_REFERENCE.volumeId&&v.id!==PRIEST_FRONT_STUDY.volumeId;
+}
 // Conservative envelope includes the entire cap, not just chimney centre.
 export function streetChimneySupported(ring,x,z,w){
  if(!Number.isFinite(w)||w<=0||!insideRing(x,z,ring))return false;
@@ -258,7 +268,7 @@ function addRoof(THREE,batch,v,roof){
   const contour=half.map(([x,z])=>new THREE.Vector2(x,z));
   for(const [a,b,c] of THREE.ShapeUtils.triangulateShape(contour,[])){
    const P=[a,b,c].map(i=>{const [x,z]=half[i];return [x,roofHeightAt(roof,v.eave_y,x,z)+.04,z];});
-   const U=P.map(([x,,z])=>{if(streetRowEligible(v))return streetRoofUV(v,roof,x,z);const along=(x-cx)*dx+(z-cz)*dz,across=(x-cx)*nx+(z-cz)*nz;return [along/1.6,across/1.6];});
+   const U=P.map(([x,,z])=>{if(streetRowEligible(v)||ordinaryGableSurfaceStudy(v,roof))return streetRoofUV(v,roof,x,z);const along=(x-cx)*dx+(z-cz)*dz,across=(x-cx)*nx+(z-cz)*nz;return [along/1.6,across/1.6];});
    const ux=P[1][0]-P[0][0],uz=P[1][2]-P[0][2],vx=P[2][0]-P[0][0],vz=P[2][2]-P[0][2];
    if(ux*vz-uz*vx>0)batch.tri(P[0],P[2],P[1],U[0],U[2],U[1]);else batch.tri(P[0],P[1],P[2],U[0],U[1],U[2]);
   }
@@ -968,7 +978,7 @@ function addRoofDetail(roofs,trim,v,roof,extras,construction=null){
    for(const {p,q,hp,hq,u0,u1} of segments){
     const A=[p[0],hp+.05,p[1]],B=[q[0],hq+.05,q[1]],C=[q[0]+ox*o,hq-drop,q[1]+oz*o],D=[p[0]+ox*o,hp-drop,p[1]+oz*o];
     const uv=P=>streetRoofUV(v,roof,P[0],P[2]);
-    if(streetRowEligible(v))roofs.quad(A,B,C,D,uv(A),uv(B),uv(C),uv(D));
+    if(streetRowEligible(v)||ordinaryGableSurfaceStudy(v,roof))roofs.quad(A,B,C,D,uv(A),uv(B),uv(C),uv(D));
     else roofs.quad(A,B,C,D,[u0,0],[u1,0],[u1,.26],[u0,.26]);
    }
    if(construction)addStreetEaveConstruction(construction.batch,planStreetEave(v,roof,i),construction.records,v.id,i);
