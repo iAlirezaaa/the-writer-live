@@ -864,6 +864,16 @@ export function doorPlanterSupport(heightAt,x,z,r=.24){
  if(hi-lo>.4)return null; // do not invent a tall pedestal on steep terrain
  return {bottom:lo-.04,top:hi+.012};
 }
+// MAYOR-379: original street planter study; existing radius, base and placements are preserved.
+// Lathe profile leaves an actual hollow mouth, with soil and woody support below the crown.
+export function streetPlanterGeometry(THREE){
+ const profile=[[0,-.21],[.17,-.21],[.184,-.185],[.226,.135],[.24,.17],[.24,.21],[.216,.21],[.211,.17],[.165,-.145],[0,-.145]];
+ const g=new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),16);
+ g.computeBoundingBox();g.computeBoundingSphere();return g;
+}
+export function streetPlanterCrown(THREE){
+ const g=treeCanopyGeometry(THREE);g.scale(.42,.42,.42);return g;
+}
 function buildStreetLife(THREE,layer,data,heightAt,doors,planterClear){
  // Iron lanterns on brackets beside doors, as in the photographs; no free-standing lamp posts in the lanes.
  const random=rng(1309),lamps=[];
@@ -900,9 +910,11 @@ function buildStreetLife(THREE,layer,data,heightAt,doors,planterClear){
  const church=data.volumes.find(b=>b.id.endsWith('-484')&&b.edifice.endsWith('040709'));
  const front=church?facing(church,[-.95,.25]):null,fx=front?(front.a[0]+front.b[0])/2:0,fz=front?(front.a[1]+front.b[1])/2:0;
  const chosen=(doors||[]).filter(d=>random()<.22&&(!front||Math.hypot(d.x-fx,d.z-fz)>13));
- const pots=new THREE.InstancedMesh(new THREE.CylinderGeometry(.24,.17,.42,10),new THREE.MeshStandardMaterial({color:0x9a5a3c,roughness:.9}),Math.max(1,chosen.length));
- const bush=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.42,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),Math.max(1,chosen.length));
+ const pots=new THREE.InstancedMesh(streetPlanterGeometry(THREE),new THREE.MeshStandardMaterial({color:0x9a5a3c,roughness:.9}),Math.max(1,chosen.length));
+ const bush=new THREE.InstancedMesh(streetPlanterCrown(THREE),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,vertexColors:true}),Math.max(1,chosen.length));
  const plinths=new THREE.InstancedMesh(new THREE.CylinderGeometry(.24,.24,1,16),new THREE.MeshStandardMaterial({color:0x918273,roughness:1}),Math.max(1,chosen.length));
+ const soil=new THREE.InstancedMesh(new THREE.CylinderGeometry(.216,.212,.035,16),new THREE.MeshStandardMaterial({color:0x483629,roughness:1}),Math.max(1,chosen.length));
+ const stalk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.022,.032,.39,7),new THREE.MeshStandardMaterial({color:0x5e5034,roughness:1}),Math.max(1,chosen.length));
  const c=new THREE.Color(),planterObstacles=[];let installed=0;
  chosen.forEach(d=>{
   const side=random()<.5?-1:1,x=d.x+Math.sin(d.yaw)*.55+Math.cos(d.yaw)*side*1.1,z=d.z+Math.cos(d.yaw)*.55-Math.sin(d.yaw)*side*1.1;
@@ -914,10 +926,12 @@ function buildStreetLife(THREE,layer,data,heightAt,doors,planterClear){
   const i=installed++,y=support.top;
   p.set(x,(support.top+support.bottom)/2,z);s.set(1,support.top-support.bottom,1);m.compose(p,q,s);plinths.setMatrixAt(i,m);
   p.set(x,y+.208,z);s.set(1,1,1);m.compose(p,q,s);pots.setMatrixAt(i,m);
+  p.set(x,y+.348,z);m.compose(p,q,s);soil.setMatrixAt(i,m);
+  p.set(x,y+.535,z);m.compose(p,q,s);stalk.setMatrixAt(i,m);
   p.set(x,y+.72,z);s.setScalar(scale);m.compose(p,q,s);bush.setMatrixAt(i,m);bush.setColorAt(i,c);
  });
- pots.count=bush.count=plinths.count=installed;pots.instanceMatrix.needsUpdate=bush.instanceMatrix.needsUpdate=plinths.instanceMatrix.needsUpdate=true;if(bush.instanceColor)bush.instanceColor.needsUpdate=true;
- pots.frustumCulled=bush.frustumCulled=plinths.frustumCulled=false;pots.castShadow=bush.castShadow=plinths.castShadow=true;plinths.receiveShadow=true;pots.name='civita-door-planters';bush.name='civita-door-plants';plinths.name='civita-door-planter-plinths';layer.add(pots,bush,plinths);
+ soil.count=stalk.count=pots.count=bush.count=plinths.count=installed;soil.instanceMatrix.needsUpdate=stalk.instanceMatrix.needsUpdate=true;soil.frustumCulled=stalk.frustumCulled=false;soil.receiveShadow=true;stalk.castShadow=true;soil.name='civita-door-planter-soil';stalk.name='civita-door-planter-stems';pots.instanceMatrix.needsUpdate=bush.instanceMatrix.needsUpdate=plinths.instanceMatrix.needsUpdate=true;if(bush.instanceColor)bush.instanceColor.needsUpdate=true;
+ pots.frustumCulled=bush.frustumCulled=plinths.frustumCulled=false;pots.castShadow=bush.castShadow=plinths.castShadow=true;plinths.receiveShadow=true;pots.name='civita-door-planters';bush.name='civita-door-plants';plinths.name='civita-door-planter-plinths';layer.add(pots,bush,plinths,soil,stalk);
  return {lamps:lamps.length,planters:installed,plantersOmitted:chosen.length-installed,planterObstacles,bulbMaterial};
 }
 

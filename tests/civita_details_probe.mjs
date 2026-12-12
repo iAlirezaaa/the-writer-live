@@ -965,3 +965,26 @@ await import('./civita_tree_clearance_probe.mjs');
  assert.equal(result.stats.considered,result.stats.accepted+result.stats.invalid+result.stats.ground+result.stats.protected+result.stats.buried);
  console.log('CIVITA-REGIONAL-BOUNDARY-WALLS',JSON.stringify({stats:result.stats,indices:result.indices}));
 }
+
+// MAYOR-379: actual street planting instances; retain existing reserved envelopes and soil contact.
+{
+ const {streetPlanterGeometry,streetPlanterCrown}=await import('../web/civita-details.js');
+ const pot=streetPlanterGeometry(THREE),crown=streetPlanterCrown(THREE);
+ assert.ok(Math.abs(pot.boundingBox.max.y-.21)<1e-6&&Math.abs(pot.boundingBox.min.y+.21)<1e-6);
+ const pp=pot.attributes.position;for(let i=0;i<pp.count;i++)assert.ok(Math.hypot(pp.getX(i),pp.getZ(i))<=.240001);
+ const opening=new THREE.Mesh(pot,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));opening.updateMatrixWorld(true);
+ const ray=new THREE.Raycaster(new THREE.Vector3(.03,.5,.02),new THREE.Vector3(0,-1,0));
+ const hits=ray.intersectObject(opening);assert.ok(hits.length&&hits[0].point.y<-.13,'open mouth, not a solid cap');
+ const cp=crown.attributes.position;for(let i=0;i<cp.count;i++)assert.ok(Math.hypot(cp.getX(i),cp.getY(i),cp.getZ(i))<=.420001);
+ const names=['civita-door-planters','civita-door-plants','civita-door-planter-soil','civita-door-planter-stems','civita-door-planter-plinths'];
+ const meshes=names.map(n=>d.layer.getObjectByName(n));assert.ok(meshes.every(m=>m&&m.count===meshes[0].count));
+ const mat=new THREE.Matrix4(),pos=new THREE.Vector3();
+ for(let i=0;i<meshes[0].count;i++){
+  const pts=meshes.map(m=>{m.getMatrixAt(i,mat);return pos.setFromMatrixPosition(mat).clone();});
+  assert.ok(pts.every(v=>Math.abs(v.x-pts[0].x)<1e-5&&Math.abs(v.z-pts[0].z)<1e-5));
+  assert.ok(Math.abs(pts[2].y-pts[0].y-.14)<1e-5);
+  assert.ok(pts[3].y-.195<=pts[2].y+.0175&&pts[3].y+.195>=pts[1].y-.00001);
+ }
+ console.log('CIVITA-STREET-PLANTER-VOLUME-OK',JSON.stringify({pots:meshes[0].count,crownTriangles:cp.count/3,soilAndStem:meshes[0].count*2}));
+ pot.dispose();crown.dispose();opening.material.dispose();
+}
