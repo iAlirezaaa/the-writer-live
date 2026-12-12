@@ -19,7 +19,7 @@ import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor365-garden-surface';
 import {buildCivitaBuildings,overlapsSite} from './civita-buildings.js?v=mayor350-ordinary-roof';
 import {buildCivitaDetails} from './civita-details.js?v=mayor367-regional-boundaries';
-import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor368-east-path';
+import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor369-east-service';
 import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor361-source-screen';
 
 // MAYOR-157/282: source envelopes; roof-point-supported interpretive profiles only.

@@ -272,3 +272,18 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
  assert.equal(planEasternGardenPath(data,walks,()=>NaN,result.plan.cells).cells.length,0);
  console.log('CIVITA-EAST-MAPPED-PATH-STUDY-OK',JSON.stringify({...p,cells:p.cells.length}));
 }
+
+// MAYOR-369: distinct east service/path studies; no access or collider inference.
+{
+ const {planEasternServicePath,realmPavingFootprintIndex}=await import('../web/civita-public-realm.js');
+ const p=result.easternService,m=result.layer.getObjectByName('civita-east-service-surface-study');
+ assert.ok(p.cells.length>0,'No source-supported east service surface');
+ assert.equal(m.geometry.attributes.position.count,p.cells.length*24);assert.equal(m.userData.accessVerified,false);assert.equal(m.userData.physicalCollider,false);
+ const base=[...result.plan.cells,...result.easternPath.cells],used=new Set(base.map(q=>q.x+','+q.z)),cross=realmPavingFootprintIndex(data.volumes);
+ const sourceIds=['way/93093021','way/993655126'];
+ for(const q of p.cells){assert.ok(!used.has(q.x+','+q.z)&&!cross(q.x,q.z));assert.ok(sourceIds.includes(q.sourceId));let i=0;for(const u of [0,.25,.5])for(const v of [0,.25,.5]){assert.ok(!solid(q.x+u,q.z+v));assert.ok(Math.abs(q.heights[i++]-surface(q.x+u,q.z+v)-.028)<1e-7);}}
+ assert.deepEqual(planEasternServicePath(data,walks,surface,base),p);
+ assert.equal(planEasternServicePath({...data,paths:[]},walks,surface,base).cells.length,0);
+ assert.equal(planEasternServicePath(data,walks,()=>NaN,base).cells.length,0);
+ console.log('CIVITA-EAST-SERVICE-SURFACE-OK',JSON.stringify({...p,cells:p.cells.length}));
+}
