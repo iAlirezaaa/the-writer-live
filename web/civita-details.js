@@ -1,4 +1,4 @@
-import {planRegionalRetainingWalls,REGIONAL_WALL_ENVELOPE} from './civita-regional-walls.mjs?v=mayor364';
+import {planRegionalRetainingWalls,planRegionalBoundaryWalls,REGIONAL_WALL_ENVELOPE} from './civita-regional-walls.mjs?v=mayor367';
 import {buildCrownClearance} from './civita-tree-clearance.mjs?v=mayor268-regional-clearance';
 import {applyNearCrownDetail} from './civita-crown-relief.js?v=mayor249';
 import {finishCitySurface} from './civita-surface-finish.js?v=mayor248';
@@ -900,6 +900,10 @@ export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages
  addWalls(strip,regional.lines,heightAt,'retaining',.45,REGIONAL_WALL_ENVELOPE,surfaceHeightAt,wallSupport);
  wallSupport.regionalRetaining={...regional.stats,sourceIndices:regional.indices,renderedSpans:wallSupport.spans-priorSpans,renderedLengthM:wallSupport.sideLengthM-priorLength,interpretiveThickness:true};
  addWalls(strip,data.boundary_walls,heightAt,'boundary',.35,bounds,surfaceHeightAt,wallSupport);
+ const boundary=planRegionalBoundaryWalls(data,heightAt,surfaceHeightAt,walks,bounds);
+ const boundarySpans=wallSupport.spans,boundaryLength=wallSupport.sideLengthM;
+ addWalls(strip,boundary.lines,heightAt,'boundary',.35,REGIONAL_WALL_ENVELOPE,surfaceHeightAt,wallSupport);
+ wallSupport.regionalBoundary={...boundary.stats,sourceIndices:boundary.indices,renderedSpans:wallSupport.spans-boundarySpans,renderedLengthM:wallSupport.sideLengthM-boundaryLength,interpretiveHeight:true,interpretiveThickness:true};
  const walls=new THREE.Mesh(strip.geometry(THREE),new THREE.MeshStandardMaterial({color:wallMap?0xe6dccb:0x927c5c,map:wallMap,roughness:.97,side:THREE.DoubleSide}));
  walls.userData.support=wallSupport;
  walls.name='civita-survey-walls';walls.castShadow=true;walls.receiveShadow=true;layer.add(walls);
@@ -909,5 +913,5 @@ export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages
  const street=buildStreetLife(THREE,layer,data,surfaceHeightAt,doors,planterClear);
  layer.userData={...layer.userData,source:data.source.attribution,measuredWalls:true,landmarksInterpretive:true,physicalCollider:false};
  parent.add(layer);
- return {layer,street,counts:{trees,columns,regionalRetaining:wallSupport.regionalRetaining,lamps:street.lamps,planters:street.planters,plantersOmitted:street.plantersOmitted,...landmarks}};
+ return {layer,street,counts:{trees,columns,regionalRetaining:wallSupport.regionalRetaining,regionalBoundary:wallSupport.regionalBoundary,lamps:street.lamps,planters:street.planters,plantersOmitted:street.plantersOmitted,...landmarks}};
 }

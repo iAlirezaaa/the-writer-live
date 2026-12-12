@@ -911,3 +911,32 @@ await import('./civita_tree_clearance_probe.mjs');
  r.indices.forEach((i,j)=>assert.equal(r.lines[j],source.retaining_walls[i]));
  console.log('CIVITA-REGIONAL-RETAINING-WALLS',JSON.stringify({stats:r.stats,indices:r.indices}));
 }
+
+// MAYOR-367: actual measured boundary line positions, not measured wall height.
+{
+ const {planRegionalBoundaryWalls}=await import('../web/civita-regional-walls.mjs');
+ const f={boundary_walls:[[[-600,0,0],[-590,0,0]],[[-100,0,0],[-90,0,0]]],retaining_walls:[],trees_measured:[],volumes:[],bridge_edges:[],paths:[]};
+ const w={routes:[{points:[[0,0],[1,0]]}]};
+ const plan=(data=f,source=()=>0,surface=()=>0,walks=w)=>planRegionalBoundaryWalls(data,source,surface,walks);
+ assert.deepEqual(plan().indices,[0]);
+ assert.equal(plan().stats.lengthM,10);
+ assert.equal(plan(f,()=>0,()=>2).stats.accepted,0);
+ assert.equal(plan(f,()=>0,()=>-3).stats.accepted,0);
+ assert.equal(plan(f,()=>0,()=>NaN).stats.accepted,0);
+ assert.equal(plan({...f,trees_measured:[[-595,0,0]]}).stats.accepted,0);
+ assert.equal(plan({...f,retaining_walls:[[[-595,-2,0],[-595,2,0]]]}).stats.accepted,0);
+ assert.equal(plan({...f,paths:[{points:[[-595,-2],[-595,2]]}]}).stats.accepted,0);
+ assert.equal(plan(f,()=>0,()=>0,{routes:[]}).stats.accepted,0);
+ const {readFileSync}=await import('node:fs');
+ const {decodeDem,createHeightSampler,createTerrainSurfaceSampler}=await import('../web/civita-measured-terrain.js');
+ const source=JSON.parse(readFileSync(new URL('../web/data/civita-dbt.json',import.meta.url),'utf8'));
+ const walks=JSON.parse(readFileSync(new URL('../web/data/civita-walks.json',import.meta.url),'utf8'));
+ const grids=['inner','outer'].map(k=>{const buf=readFileSync(new URL('../web/data/'+source.dem[k].file,import.meta.url));return decodeDem(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength),source.dem[k],source.dem.encoding);});
+ const result=planRegionalBoundaryWalls(source,createHeightSampler(...grids),createTerrainSurfaceSampler(...grids),walks);
+ assert.deepEqual(result.indices,[25,59,107,118,122]);
+ assert.ok(Math.abs(result.stats.lengthM-98.92365652245003)<.01);
+ result.indices.forEach((i,j)=>assert.equal(result.lines[j],source.boundary_walls[i]));
+ assert.equal(result.stats.considered,14);
+ assert.equal(result.stats.considered,result.stats.accepted+result.stats.invalid+result.stats.ground+result.stats.protected+result.stats.buried);
+ console.log('CIVITA-REGIONAL-BOUNDARY-WALLS',JSON.stringify({stats:result.stats,indices:result.indices}));
+}
