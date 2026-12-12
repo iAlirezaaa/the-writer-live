@@ -583,7 +583,7 @@ await import('./civita_spatial_instances_probe.mjs');
  const {treeCanopyGeometry}=await import('../web/civita-details.js');
  const base=treeCanopyGeometry(THREE),fine=refineCrownGeometry(THREE,base);
  const bp=base.attributes.position,fp=fine.attributes.position;
- assert.equal(fp.count,bp.count*4);
+ assert.equal(fp.count,bp.count*16);assert.equal(fine.userData.nearCrownReliefLevels,2);assert.equal(fine.userData.actualReliefNormals,true);
  assert.deepEqual(crownEdgePoint([.8,0,0],[0,.8,0]),crownEdgePoint([0,.8,0],[.8,0,0]));
  const key=(a,i)=>[a.getX(i),a.getY(i),a.getZ(i)].map(x=>x.toFixed(6)).join(',');
  const old=new Set(Array.from({length:bp.count},(_,i)=>key(bp,i)));
@@ -594,7 +594,9 @@ await import('./civita_spatial_instances_probe.mjs');
  }
  assert.ok([...old].every(k=>points.has(k)),'retain original crown vertices');
  assert.ok([...edges.values()].every(n=>n===2),'subdivision is closed at shared edges');
- for(let i=0;i<fp.count;i++){const v=new THREE.Vector3().fromBufferAttribute(fp,i);assert.ok(v.length()<=1.001);assert.ok(Number.isFinite(v.length()));}
+ const shared=new Map();let minDot=1;
+ for(let i=0;i<fp.count;i++){const v=new THREE.Vector3().fromBufferAttribute(fp,i),n=new THREE.Vector3().fromBufferAttribute(fine.attributes.normal,i);assert.ok(v.length()<=1.001);assert.ok(Number.isFinite(v.length()));assert.ok(Math.abs(n.length()-1)<1e-5);const dot=n.dot(v.clone().normalize());assert.ok(dot>0,'outward relief normal');minDot=Math.min(minDot,dot);const k=key(fp,i),old=shared.get(k);if(old)assert.ok(old.distanceTo(n)<1e-5,'shared normals must match');else shared.set(k,n);}
+ assert.ok(minDot<.99,'actual relief should have nonradial normals');
  let near=0,far=0;
  for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){
   const g=d.layer.getObjectByName(name);
