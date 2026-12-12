@@ -274,7 +274,22 @@ export function planPublicPaving(data,walks,heightAt){
 }
 
 // MAYOR-368: bounded eastern OSM path surface study. Width/finish interpretive; not an access claim.
-export function planEasternGardenPath(data,walks,heightAt,baseCells,study=null){
+// MAYOR-382: exact source-band broad phase; retain the full-grid test oracle.
+function* sourceBandGrid(bounds,segments,radius,fullGridOracle=false){
+ const [minX,minZ,maxX,maxZ]=bounds,nx=Math.ceil((maxX-minX)*2),nz=Math.ceil((maxZ-minZ)*2);
+ if(fullGridOracle){for(let ix=0;ix<nx;ix++)for(let iz=0;iz<nz;iz++)yield [minX+ix*.5,minZ+iz*.5];return;}
+ const cells=new Set();
+ for(const {a,b} of segments){
+  const x0=Math.max(0,Math.floor((Math.min(a[0],b[0])-radius-.25-minX)*2));
+  const x1=Math.min(nx-1,Math.ceil((Math.max(a[0],b[0])+radius-.25-minX)*2));
+  const z0=Math.max(0,Math.floor((Math.min(a[1],b[1])-radius-.25-minZ)*2));
+  const z1=Math.min(nz-1,Math.ceil((Math.max(a[1],b[1])+radius-.25-minZ)*2));
+  for(let ix=x0;ix<=x1;ix++)for(let iz=z0;iz<=z1;iz++)cells.add(ix*nz+iz);
+ }
+ // Preserve the original x-major,z-minor order, including source tie resolution.
+ for(const k of [...cells].sort((a,b)=>a-b))yield [minX+Math.floor(k/nz)*.5,minZ+(k%nz)*.5];
+}
+export function planEasternGardenPath(data,walks,heightAt,baseCells,study=null,fullGridOracle=false){
  const ids=new Set(study?.ids||['way/343173741','way/343173745']),offset=walks?.osm_offset;
  const bounds=study?.bounds||[141,-88,166,-44], [minX,minZ,maxX,maxZ]=bounds;
  const kinds=study?.kinds||['path'], radius=study?.radius??.55;
@@ -286,7 +301,7 @@ export function planEasternGardenPath(data,walks,heightAt,baseCells,study=null){
  for(const l of [...(data.retaining_walls||[]),...(data.boundary_walls||[]),...(data.scarps||[])])for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i];if([a?.[0],a?.[1],b?.[0],b?.[1]].every(Number.isFinite)&&Math.max(a[0],b[0])>=(study?minX-2:140)&&Math.min(a[0],b[0])<=(study?maxX+2:170)&&Math.max(a[1],b[1])>=(study?minZ-2:-90)&&Math.min(a[1],b[1])<=(study?maxZ+2:-40))barriers.push([a,b]);}
  const solid=realmSolidIndex(data.volumes),crosses=realmPavingFootprintIndex(data.volumes),key=(x,z)=>`${x},${z}`,occupied=new Set(baseCells.map(q=>key(q.x,q.z))),eligible=new Map();
  let blocked=0,steep=0,isolated=0,components=0,connectedToPaving=0;
- for(let x=minX;x<maxX;x+=.5)for(let z=minZ;z<maxZ;z+=.5){
+ for(const [x,z] of sourceBandGrid(bounds,segments,radius,fullGridOracle)){
   const k=key(x,z);if(occupied.has(k))continue;
   const cx=x+.25,cz=z+.25,src=segments.find(s=>dist(cx,cz,s.a,s.b)<=radius);
   if(!src)continue;
@@ -310,8 +325,8 @@ export function planEasternGardenPath(data,walks,heightAt,baseCells,study=null){
 
 // MAYOR-369: additional mapped east approach; only a narrow visual surface study.
 // OSM does not establish width, finish, public access, or actual usable grade.
-export function planEasternServicePath(data,walks,heightAt,baseCells){
- return planEasternGardenPath(data,walks,heightAt,baseCells,{ids:['way/93093021','way/993655126'],kinds:['service','path'],bounds:[105,-78,151,-20],radius:.8,strict:true});
+export function planEasternServicePath(data,walks,heightAt,baseCells,fullGridOracle=false){
+ return planEasternGardenPath(data,walks,heightAt,baseCells,{ids:['way/93093021','way/993655126'],kinds:['service','path'],bounds:[105,-78,151,-20],radius:.8,strict:true},fullGridOracle);
 }
 
 // MAYOR-381: mapped local service surfaces in four independent districts.
@@ -324,12 +339,12 @@ export function planEasternServicePath(data,walks,heightAt,baseCells){
   {id:'centre',ids:['way/219535964','way/1091970530','way/1091970529','way/464102245'],bounds:[-7,-10,57,36]},
   {id:'northeast',ids:['way/464102250','way/464102251','way/219535972','way/1092128027'],bounds:[50,-66,115,-24]}
  ].map(o=>Object.freeze({...o,ids:Object.freeze(o.ids),bounds:Object.freeze(o.bounds)})));
- export function planDistrictServiceSurfaces(data,walks,heightAt,baseCells){
+ export function planDistrictServiceSurfaces(data,walks,heightAt,baseCells,fullGridOracle=false){
   const out={cells:[],sources:[],districts:[],components:0,connectedToPaving:0,blocked:0,steep:0,isolated:0};
   if(!Array.isArray(baseCells))return out;
   const used=baseCells.slice();
   for(const district of DISTRICT_SERVICE_STUDIES){
-   const plan=planEasternGardenPath(data,walks,heightAt,used,{...district,radius:.8,kinds:['service'],strict:true,tagComponents:true});
+   const plan=planEasternGardenPath(data,walks,heightAt,used,{...district,radius:.8,kinds:['service'],strict:true,tagComponents:true},fullGridOracle);
    const cells=plan.cells.map(q=>({...q,district:district.id}));
    out.cells.push(...cells);used.push(...cells);
    out.districts.push({id:district.id,cells:cells.length,areaM2:cells.length*.25,sources:plan.sources,components:plan.components,connectedToPaving:plan.connectedToPaving,blocked:plan.blocked,steep:plan.steep,isolated:plan.isolated});
