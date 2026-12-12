@@ -936,6 +936,16 @@ export function planStreetEave(v,roof,edge){
   return {...s,ox,oz,length,tiles:flat&&length>=.6?Math.floor(length/.19):0};
  });
 }
+// MAYOR-376: close existing low ordinary roof edges; not a measured roof detail.
+export function planOrdinaryEave(v,roof,edge){
+ if(streetRowEligible(v)||!(v.height_m>=2.2&&v.height_m<5.2&&v.area_m2>=12)||
+ !v.ring.some(([x,z])=>x>=-126&&x<=180&&z>=-112&&z<=85)||
+ /0000036750-253$|0000036770-28[45]$|0000036776-30[01]$|0000040709-|0000034072-003$|0000036755-260$/.test(v.id)||
+ v.id===ALEMANNI_FACADE_REFERENCE.volumeId||v.id===PRIEST_FRONT_STUDY.volumeId)return [];
+ const a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length],[ox,oz,cover]=v.walls[edge];
+ if(cover!=null||![...a,...b,ox,oz].every(Number.isFinite)||Math.hypot(b[0]-a[0],b[1]-a[1])<.4)return [];
+ return roofEdgeSegments(roof,v.eave_y,a,b).map(s=>({...s,ox,oz,length:Math.hypot(s.q[0]-s.p[0],s.q[1]-s.p[1]),tiles:0})).filter(s=>s.length>1e-6&&[s.hp,s.hq].every(Number.isFinite));
+}
 function addStreetEaveConstruction(batch,plan,records,id,edge){
  const uv=[0,0],u1=[1,0],u2=[1,1],u3=[0,1];
  for(const s of plan){
@@ -966,7 +976,7 @@ export function planVentedChimney(x,y,z,yaw,w){
  }
  return {posts,cap:{x,y:y+.275,z,yaw,scale:[w+.26,.12,w*1.2+.26]}};
 }
-function addRoofDetail(roofs,trim,v,roof,extras,construction=null){
+function addRoofDetail(roofs,trim,v,roof,extras,construction=null,allowOrdinary=false){
  if(planBellRoof(v))return;
  if(v.height_m<2.2)return;
  const r=rng(v.seed^0x77a1),[cx,cz,dx,dz]=roof.ridge,nx=-dz,nz=dx,ring=v.ring,big=v.height_m>=8&&v.area_m2>=110;
@@ -982,6 +992,7 @@ function addRoofDetail(roofs,trim,v,roof,extras,construction=null){
     else roofs.quad(A,B,C,D,[u0,0],[u1,0],[u1,.26],[u0,.26]);
    }
    if(construction)addStreetEaveConstruction(construction.batch,planStreetEave(v,roof,i),construction.records,v.id,i);
+   if(construction&&allowOrdinary)addStreetEaveConstruction(construction.ordinaryBatch,planOrdinaryEave(v,roof,i),construction.ordinaryRecords,v.id,i);
    const heights=segments.flatMap(({hp,hq})=>[hp,hq]);
    const palaceFront=v.id===ALEMANNI_FACADE_REFERENCE.volumeId&&i===ALEMANNI_FACADE_REFERENCE.edge;
    if(Math.max(...heights)-Math.min(...heights)<.05&&len>2&&!palaceFront){
@@ -1161,7 +1172,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const volumes=data.volumes.filter(v=>home?v.id!==home.volumeId:!overlapsSite(v,site));
  const homeVolume=home?data.volumes.find(v=>v.id===home.volumeId):null;
  const walls=new Batch(),roofs=new Batch(),trim=new Batch(),reveals=new Batch(),batter=new Batch(),batterRecords=[],openings=[],extras={chimneys:[],caps:[],pipes:[]};
- const climbers=[],masonryRecords=[],construction={batch:new Batch(),records:[],ventRecords:[]};extras.ventPosts=[];
+ const climbers=[],masonryRecords=[],construction={batch:new Batch(),records:[],ventRecords:[],ordinaryBatch:new Batch(),ordinaryRecords:[]};extras.ventPosts=[];
  const northArticulation=[],centralArticulation=[];
  const westernFrontage=[],centralNorthFrontage=[];
  const facadeCounts={volumes:0,windows:0,doors:0},streetRows={volumes:0,aligned:0,added:0,interpretive:true};
@@ -1180,8 +1191,8 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  for(const v of volumes){
   const roof=resolveRoof(v,{detachedHipStudy});
   // Every wall goes down to the ground, however far the slope falls away from its surveyed base.
-  tintFor(walls,roofs,v);addRoofDetail(roofs,trim,v,roof,extras,construction);
   const passage=passages.find(p=>p.volumes.some(c=>c.volume===v.id));
+  tintFor(walls,roofs,v);addRoofDetail(roofs,trim,v,roof,extras,construction,!passage);
   if(passage){
    const levels=passage.axis.map(([x,z])=>heightAt(x,z)).filter(Number.isFinite),top=Math.max(...levels)+passage.arch_top_above_ground_m;
    addWalls(walls,v,roof,top);
@@ -1231,6 +1242,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const roofMesh=new THREE.Mesh(roofs.geometry(THREE),finishCitySurface(roofMat.clone(),'roof'));roofMesh.name='civita-building-roofs';roofMesh.castShadow=true;roofMesh.receiveShadow=true;
  layer.add(wallMesh,roofMesh);
  if(construction.records.length){const edgeMesh=new THREE.Mesh(construction.batch.geometry(THREE),new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.91,side:THREE.DoubleSide}));edgeMesh.name='civita-roof-construction';edgeMesh.castShadow=edgeMesh.receiveShadow=true;edgeMesh.userData={interpretive:true,records:construction.records,sourceUrl:'https://www.civitainstitute.org/496/lo-studio.html'};layer.add(edgeMesh);}
+ if(construction.ordinaryRecords.length){const m=new THREE.Mesh(construction.ordinaryBatch.geometry(THREE),new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.91,side:THREE.DoubleSide}));m.name='civita-ordinary-roof-closure';m.castShadow=m.receiveShadow=true;m.userData={interpretive:true,records:construction.ordinaryRecords,existingOverhangM:.42};layer.add(m);}
  if(batterRecords.length){const mesh=new THREE.Mesh(batter.geometry(THREE),streetWallMat);mesh.name='civita-priest-battered-base';mesh.castShadow=mesh.receiveShadow=true;layer.add(mesh);}
  if(westernFrontage.length){const m=instanced(THREE,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.96}),westernFrontage,'civita-western-frontage');m.castShadow=true;m.receiveShadow=true;m.userData={interpretive:true,identityVerified:false,sourceUrl:'https://commons.wikimedia.org/wiki/Category:Civita_di_Bagnoregio',records:westernFrontage};layer.add(m);}
  if(centralNorthFrontage.length){const m=instanced(THREE,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.96}),centralNorthFrontage,'civita-central-north-frontage');m.castShadow=true;m.receiveShadow=true;m.userData={interpretive:true,identityVerified:false,sourceUrl:'https://dati.lazio.it/dataset/2014-carta-tecnica-regionale-numerica-scala-1-5-000-provincia-di-viterbo',records:centralNorthFrontage};layer.add(m);}
@@ -1375,7 +1387,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   for(const m of homeShells)m.castShadow=!active;
  };
  layer.userData={source:data.source.attribution,buildingCount:volumes.length,windows:windows.length,doors:doors.length,
-  heightsMeasured:true,roofsAndOpeningsInterpretive:true,roofConstructionStudy:{interpretive:true,edges:construction.records,vents:construction.ventRecords,volumeCount:new Set(construction.records.map(r=>r.volumeId)).size},masonryStudy:{interpretive:true,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',records:masonryRecords,volumeCount:new Set(masonryRecords.map(r=>r.volumeId)).size},streetRowStudy:streetRows,streetMaterialStudy:{interpretive:true,stoneTexture:'procedural street tufa',timberColors:'stable position hash',protectedHomeUnchanged:true},facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support,
+  heightsMeasured:true,roofsAndOpeningsInterpretive:true,roofConstructionStudy:{interpretive:true,edges:construction.records,vents:construction.ventRecords,volumeCount:new Set(construction.records.map(r=>r.volumeId)).size},ordinaryRoofClosureStudy:{interpretive:true,edges:construction.ordinaryRecords,volumeCount:new Set(construction.ordinaryRecords.map(r=>r.volumeId)).size,linearM:construction.ordinaryRecords.reduce((n,r)=>n+r.lengthM,0)},masonryStudy:{interpretive:true,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',records:masonryRecords,volumeCount:new Set(masonryRecords.map(r=>r.volumeId)).size},streetRowStudy:streetRows,streetMaterialStudy:{interpretive:true,stoneTexture:'procedural street tufa',timberColors:'stable position hash',protectedHomeUnchanged:true},facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support,
   priestBatterStudy:{sourceUrl:PRIEST_FRONT_STUDY.sourceUrl,identityVerified:false,interpretive:true,segments:batterRecords,linearM:batterRecords.reduce((n,s)=>n+s.end-s.start,0)},priestFrontStudy:{...PRIEST_FRONT_STUDY,installed:windows.filter(o=>o.facadeStudy==='priest-house-candidate').length},landmarkFacades:palace?[{...ALEMANNI_FACADE_REFERENCE,windows:palace.openings.filter(o=>o.kind==='window').length,doors:2}]:[]};
  parent.add(layer);
  return {layer,homeLayer,litGlass,doors,windows,cutHome,wallMap:wallMat.map,counts:{volumes:volumes.length+(homeVolume?1:0),windows:windows.length+homeCounts.windows.length,doors:doors.length+homeCounts.doors.length,recessedFacades:facadeCounts.volumes,recessedWindows:facadeCounts.windows,recessedDoors:facadeCounts.doors}};
