@@ -497,7 +497,7 @@ assert.ok(!shader.fragmentShader.includes('mix(normal,geometricViewNormal'));
  assert.ok(f.includes('float civitaPoetContext(vec2 p)'));
  assert.ok(f.includes('civitaPoetContext(vCivitaPos.xz)'));
  assert.ok(f.includes('diffuseColor.rgb=mix(base,rock,mineralBlend)'));
- assert.ok(f.includes('rock=mix(rock,poetMineral,poetContext*.68)'));
+ assert.ok(f.includes('rock=mix(rock,poetMineral,poetContext*.68*(1.0-poetGreenSupport))'));
  console.log('CIVITA-POET-GARDEN-MINERAL-CONTEXT-OK');
 }
 
@@ -519,7 +519,7 @@ await import('./civita_slope_woodland_probe.mjs');
  for(const p of r)assert.ok(poetGardenSlopeFinish(...p,0)<1e-9);
  const material=terrainMaterial(THREE,-3),s={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>'};material.onBeforeCompile(s);
  assert.ok(s.fragmentShader.includes('float poetFinish=civitaPoetContext(vCivitaPos.xz)*.85*smoothstep(.08,.38,1.0-abs(normalize(vCivitaNormal).y))'));
- assert.ok(s.fragmentShader.includes('diffuseColor.rgb=mix(diffuseColor.rgb,poetContinuousSoil,poetFinish)'));material.dispose();
+ assert.ok(s.fragmentShader.includes('diffuseColor.rgb=mix(diffuseColor.rgb,poetContinuousSoil,poetFinish*(1.0-poetGreenSupport))'));material.dispose();
  console.log('CIVITA-GARDEN-CONTINUOUS-FINISH-OK');
 }
 
@@ -735,6 +735,19 @@ await import('./civita_scarp_continuity_probe.mjs');
   const a=poetGardenGreenSupport(u,.8,.7);
   assert.ok(a>=0&&a<=.7);
   if(j)assert.ok(a>=poetGardenGreenSupport((j-1)/100,.8,.7)-1e-10);
+ }
+ // Check generated shader contract too, not just the CPU mirror.
+ const f=shader.fragmentShader;
+ assert.ok(f.includes('float poetGreenSupport=0.0;'));
+ assert.ok(/#ifdef USE_MAP\s+poetGreenSupport=poetDrapeGreen\*smoothstep\(\.52,\.70,smoothUp\)\*smoothstep\(\.52,\.70,faceUp\);\s+#endif/.test(f));
+ assert.ok(f.includes('rock=mix(rock,poetMineral,poetContext*.68*(1.0-poetGreenSupport))'));
+ assert.ok(f.includes('diffuseColor.rgb=mix(diffuseColor.rgb,poetContinuousSoil,poetFinish*(1.0-poetGreenSupport))'));
+ assert.ok(f.includes('diffuseColor.rgb=mix(base,rock,mineralBlend)'));
+ for(const up of [0,.52,.61,.7,1]) for(const green of [0,.25,1]){
+  const support=poetGardenGreenSupport(up,up,green);
+  assert.ok(support>=0&&support<=green);
+  assert.equal(poetGardenGreenSupport(up,up,green,false),0);
+  assert.equal(poetGardenGreenSupport(up,.52,green),0);
  }
  console.log('CIVITA-GARDEN-SOURCE-GREEN-SUPPORT-OK');
 }
