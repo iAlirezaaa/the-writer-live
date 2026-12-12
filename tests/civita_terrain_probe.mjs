@@ -842,3 +842,33 @@ await import('./civita_scarp_continuity_probe.mjs');
  }
  console.log('CIVITA-OUTER-VALLEY-BAND-OK',JSON.stringify(p.outerScarp));
 }
+
+
+// MAYOR-377: exact exhaustive/indexed parity on real source terrain, including negative coordinates.
+{
+ const {scarpSpatialLookup,scarpRefinement}=await import('../web/civita-scarp-refinement.mjs');
+ const {deriveScarpSegmentControls}=await import('../web/civita-scarp-segments.mjs');
+ const {decodeDem}=await import('../web/civita-measured-terrain.js');
+ const data=JSON.parse(readFileSync(new URL('../web/data/civita-dbt.json',import.meta.url),'utf8'));
+ const walks=JSON.parse(readFileSync(new URL('../web/data/civita-walks.json',import.meta.url),'utf8'));
+ const fixture=[[-16,-16,-16,-16],[-32,-32,0,0],[16,16,16,16],[10000,10000,10001,10001],[-10000,-10000,10000,10000]];
+ const query=scarpSpatialLookup(fixture,v=>v);
+ assert.ok(query(-16,-16,0).includes(fixture[0]));
+ assert.ok(query(0,0,0).includes(fixture[1]));
+ assert.ok(query(0,0,0).includes(fixture[4]));
+ assert.ok(!query(0,0,0).includes(fixture[3]));
+ assert.ok(query(15,15,1).includes(fixture[2]));
+ let n=0;
+ for(const key of ['inner','outer']){
+  const g=data.dem[key],buf=readFileSync(new URL('../web/data/'+g.file,import.meta.url)),grid=decodeDem(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength),g,data.dem.encoding);
+  const bounds=key==='inner'?[-438,-108,176,166]:[-650,-350,400,400];
+  const a=scarpRefinement(grid,data,walks,{bounds,spatialIndex:false});
+  const b=scarpRefinement(grid,data,walks,{bounds});
+  assert.deepEqual(b,a,'protected features and actual selected triangles must be identical');
+  const s=deriveScarpSegmentControls(grid,data,{bounds,allowMeasuredCells:true,spatialIndex:false});
+  const t=deriveScarpSegmentControls(grid,data,{bounds,allowMeasuredCells:true});
+  assert.deepEqual(t,s,'ambiguous source segment exclusion must be identical');
+  n+=b.selected.length; console.log('CIVITA-SCARP-INDEX-PARITY',JSON.stringify({grid:key,controls:b.controls.length,selected:b.selected.length,derived:t.length,rejected:b.rejected}));
+ }
+ assert.ok(n>0);
+}
