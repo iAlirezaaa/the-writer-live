@@ -224,3 +224,28 @@ console.log('CIVITA-GARDENS-OK',JSON.stringify({...built.counts,supportRaycasts,
   assert.equal(clearScarp(7.9,2.6,.11),true);
   console.log('CIVITA-GARDEN-SCARP-CLEARANCE-OK');
  }
+
+
+// MAYOR-361: mapped land-cover proxy suppresses only unsupported interpretive
+// roots. Missing or ambiguous pixels never remove plants; no outline/height changes.
+{
+ const {gardenMineralPixel,gardenMineralFootprint,gardenDrapeSampler}=await import('../web/civita-gardens.js');
+ assert.equal(gardenMineralPixel(176,170,156),true);
+ assert.equal(gardenMineralPixel(128,122,112),true);
+ assert.equal(gardenMineralPixel(104,112,66),false);
+ assert.equal(gardenMineralPixel(58,74,44),false);
+ assert.equal(gardenMineralPixel(128,122,112,0),false);
+ assert.equal(gardenMineralFootprint(x=>x>0,0,0,.5),false);
+ const sample=gardenDrapeSampler(Uint8Array.from([128,122,112,255,58,74,44,255]),2,1,[0,0,2,1]);
+ assert.equal(sample(.2,.5),true);assert.equal(sample(1.2,.5),false);assert.equal(sample(2,.5),null);
+ assert.equal(gardenDrapeSampler([],2,1,[0,0,2,1]),null);
+ const candidate=planCivitaGardens(source,data,walks,heightAt,(x,z)=>x>166);
+ assert.deepEqual(candidate.ring,plan.ring);assert.equal(candidate.areaM2,plan.areaM2);
+ for(const [key,count] of [['plants','excludedPlants'],['infill','excludedInfill'],['tufts','excludedTufts']]){
+  assert.equal(candidate[key].length+candidate.coverScreen[count],plan[key].length);
+  assert.ok(candidate[key].every(t=>plan[key].some(u=>u.x===t.x&&u.z===t.z)));
+ }
+ assert.ok(candidate.coverScreen.excludedPlants+candidate.coverScreen.excludedInfill+candidate.coverScreen.excludedTufts>0);
+ assert.deepEqual(planCivitaGardens(source,data,walks,heightAt,null),plan);
+ console.log('CIVITA-GARDEN-PROXY-SCREEN-FIXTURE',JSON.stringify(candidate.coverScreen));
+}
