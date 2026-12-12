@@ -872,3 +872,5 @@ await import('./civita_scarp_continuity_probe.mjs');
  }
  assert.ok(n>0);
 }
+
+await import('./civita_terrain_diagonals_probe.mjs');
