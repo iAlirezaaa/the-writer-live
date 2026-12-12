@@ -13,12 +13,12 @@ import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor104';
 import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor208-vegetation';
 import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-furnishing.js?v=mayor186-support';
-import {bridgeEdges} from './civita-details.js?v=mayor277-woodland-geometry';
+import {bridgeEdges} from './civita-details.js?v=mayor363-regional-walls';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor362-west-south';
 import {buildCivitaBuildings,overlapsSite} from './civita-buildings.js?v=mayor350-ordinary-roof';
-import {buildCivitaDetails} from './civita-details.js?v=mayor277-woodland-geometry';
+import {buildCivitaDetails} from './civita-details.js?v=mayor363-regional-walls';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor197-approach';
 import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor361-source-screen';
 
@@ -199,7 +199,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      const clear=routeClearanceIndex(furnishingWalks?.network),reserved=furnishing?.obstacles||[];
      const planterClear=(x,z,r)=>clear(x,z,r+.55)&&reserved.every(o=>Math.hypot(x-o.x,z-o.z)>=r+o.r+.08);
      const previous=detailModel;
-     detailModel=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaDetails(THREE,staging,measuredWorld.data,measuredWorld.heightAt,{doors:buildingModel.doors,passages:walks?.passages||[],wallMap:buildingModel.wallMap,surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt,planterClear}),n=>n.counts.trees>0);
+     detailModel=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaDetails(THREE,staging,measuredWorld.data,measuredWorld.heightAt,{doors:buildingModel.doors,passages:walks?.passages||[],wallMap:buildingModel.wallMap,surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt,planterClear,walks}),n=>n.counts.trees>0);
      if(previous){measuredLayer.remove(previous.layer);releaseGeometry(previous.layer);}
      bridgeLayer.visible=false;
      group.userData.cityBuild.detailCounts=detailModel.counts;
@@ -229,7 +229,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    if(!fallbackMassing?.children.length)return;
    const {data,heightAt}=measuredWorld,surfaceHeightAt=measuredWorld.surfaceHeightAt||heightAt;
    if(!detailModel)try{
-     detailModel=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaDetails(THREE,staging,data,heightAt,{passages:walks?.passages||[],surfaceHeightAt,planterClear:()=>false}),n=>n.counts.trees>0&&n.counts.columns>0);
+     detailModel=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaDetails(THREE,staging,data,heightAt,{passages:walks?.passages||[],surfaceHeightAt,planterClear:()=>false,walks}),n=>n.counts.trees>0&&n.counts.columns>0);
      bridgeLayer.visible=false;
      group.userData.cityBuild.detailCounts=detailModel.counts;
      group.userData.cityBuild.detailStatus='degraded: source details retained';

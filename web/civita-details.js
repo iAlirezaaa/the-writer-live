@@ -1,3 +1,4 @@
+import {planRegionalRetainingWalls} from './civita-regional-walls.mjs?v=mayor363';
 import {buildCrownClearance} from './civita-tree-clearance.mjs?v=mayor268-regional-clearance';
 import {applyNearCrownDetail} from './civita-crown-relief.js?v=mayor249';
 import {finishCitySurface} from './civita-surface-finish.js?v=mayor248';
@@ -890,10 +891,14 @@ function buildStreetLife(THREE,layer,data,heightAt,doors,planterClear){
  return {lamps:lamps.length,planters:installed,plantersOmitted:chosen.length-installed,planterObstacles,bulbMaterial};
 }
 
-export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages=[],wallMap=null,surfaceHeightAt=heightAt,planterClear=()=>true}={}){
+export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages=[],wallMap=null,surfaceHeightAt=heightAt,planterClear=()=>true,walks=null}={}){
  const layer=new THREE.Group();layer.name='civita-measured-details';
  const strip=new Strip(),bounds=[-520,-300,330,330],wallSupport={nodes:0,spans:0,lowered:0,missing:0,sideLengthM:0,boundaryAdjustedOverHalf:0,boundaryPreviouslyBuried:0,boundaryMaxAdjustmentM:0,boundaryAppliedAdjustments:0,boundaryHeightMode:'legacy-crest-diagnostic-only'};
  addWalls(strip,data.retaining_walls,heightAt,'retaining',.45,bounds,surfaceHeightAt,wallSupport);
+ const regional=planRegionalRetainingWalls(data,heightAt,surfaceHeightAt,walks,bounds);
+ const priorSpans=wallSupport.spans,priorLength=wallSupport.sideLengthM;
+ addWalls(strip,regional.lines,heightAt,'retaining',.45,[-700,-500,530,500],surfaceHeightAt,wallSupport);
+ wallSupport.regionalRetaining={...regional.stats,sourceIndices:regional.indices,renderedSpans:wallSupport.spans-priorSpans,renderedLengthM:wallSupport.sideLengthM-priorLength,interpretiveThickness:true};
  addWalls(strip,data.boundary_walls,heightAt,'boundary',.35,bounds,surfaceHeightAt,wallSupport);
  const walls=new THREE.Mesh(strip.geometry(THREE),new THREE.MeshStandardMaterial({color:wallMap?0xe6dccb:0x927c5c,map:wallMap,roughness:.97,side:THREE.DoubleSide}));
  walls.userData.support=wallSupport;
@@ -904,5 +909,5 @@ export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages
  const street=buildStreetLife(THREE,layer,data,surfaceHeightAt,doors,planterClear);
  layer.userData={...layer.userData,source:data.source.attribution,measuredWalls:true,landmarksInterpretive:true,physicalCollider:false};
  parent.add(layer);
- return {layer,street,counts:{trees,columns,lamps:street.lamps,planters:street.planters,plantersOmitted:street.plantersOmitted,...landmarks}};
+ return {layer,street,counts:{trees,columns,regionalRetaining:wallSupport.regionalRetaining,lamps:street.lamps,planters:street.planters,plantersOmitted:street.plantersOmitted,...landmarks}};
 }
