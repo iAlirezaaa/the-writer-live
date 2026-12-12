@@ -718,3 +718,23 @@ await import('./civita_scarp_continuity_probe.mjs');
   assert.ok(Number.isNaN(sampleRenderedContact({heightAtLocal:()=>8,surfaceHeightAtLocal:()=>NaN},1,2)));
   console.log('CIVITA-SEAM-NORMAL-CONTACT-OK',{boundary:900,oldMax});
  }
+
+// MAYOR-365: garden material source gate; no source geometry or vegetation changes.
+{
+ const {poetGardenGreenSupport}=await import('../web/civita-measured-terrain.js');
+ assert.equal(poetGardenGreenSupport(.8,.8,1),1);
+ assert.equal(poetGardenGreenSupport(.8,.52,1),0);
+ assert.equal(poetGardenGreenSupport(.52,.8,1),0);
+ assert.equal(poetGardenGreenSupport(.8,.8,0),0);
+ assert.equal(poetGardenGreenSupport(.8,.8,1,false),0);
+ assert.equal(poetGardenGreenSupport(.8,NaN,1),0);
+ assert.ok(Math.abs(poetGardenGreenSupport(.61,.61,1)-.25)<1e-9);
+ assert.ok(Math.abs(poetGardenGreenSupport(.8,.8,.35)-.35)<1e-9);
+ for(let j=0;j<=100;j++){
+  const u=j/100;
+  const a=poetGardenGreenSupport(u,.8,.7);
+  assert.ok(a>=0&&a<=.7);
+  if(j)assert.ok(a>=poetGardenGreenSupport((j-1)/100,.8,.7)-1e-10);
+ }
+ console.log('CIVITA-GARDEN-SOURCE-GREEN-SUPPORT-OK');
+}
