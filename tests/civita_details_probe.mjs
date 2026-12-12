@@ -982,7 +982,7 @@ await import('./civita_tree_clearance_probe.mjs');
  for(let i=0;i<meshes[0].count;i++){
   const pts=meshes.map(m=>{m.getMatrixAt(i,mat);return pos.setFromMatrixPosition(mat).clone();});
   assert.ok(pts.every(v=>Math.abs(v.x-pts[0].x)<1e-5&&Math.abs(v.z-pts[0].z)<1e-5));
-  assert.ok(Math.abs(pts[2].y-pts[0].y-.14)<1e-5);
+  assert.ok(Math.abs(pts[2].y-pts[0].y-.14)<1e-4,'inset soil offset in Float32 instance transforms');
   assert.ok(pts[3].y-.195<=pts[2].y+.0175&&pts[3].y+.195>=pts[1].y-.00001);
  }
  console.log('CIVITA-STREET-PLANTER-VOLUME-OK',JSON.stringify({pots:meshes[0].count,crownTriangles:cp.count/3,soilAndStem:meshes[0].count*2}));
