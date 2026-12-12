@@ -199,6 +199,14 @@ export function poetGardenReliefWeight(x,z,smoothUp,faceUp){
  // Blend only moderate faces: steep exposed scarps retain original relief.
  return poetGardenMineralContext(x,z)*t*t*(3-2*t);
 }
+// MAYOR-365: preserve existing source-green ground only on supported moderate
+// faces. The DBGT drape is a land-cover proxy, not an orthophoto or plant map.
+// Do not alter global mineralBlend, terrain vertices or steep cliff treatment.
+export function poetGardenGreenSupport(smoothUp,faceUp,greenEvidence,hasMap=true){
+ if(!hasMap||![smoothUp,faceUp,greenEvidence].every(Number.isFinite))return 0;
+ const smooth=(x)=>{const t=Math.max(0,Math.min(1,(Math.abs(x)-.52)/.18));return t*t*(3-2*t);};
+ return Math.max(0,Math.min(1,greenEvidence))*smooth(smoothUp)*smooth(faceUp);
+}
 export function terrainMaterial(THREE,streetY){
  const material=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,metalness:0});
  material.userData.woodlandCoverTint=true; // cover clone opt-in; raw source classification unchanged
@@ -329,8 +337,14 @@ float civitaRockPlanes(vec3 p,vec3 n){
  // Soil-toned mineral finish only inside the mapped garden. Preserve all
  // actual-face, projected-cover and paving gates; no additional green.
  float poetContext=civitaPoetContext(vCivitaPos.xz);
+ // Do not overwrite moderate green source ground with a second garden soil pass.
+ // Both actual and continuous normals must support it; no map means zero protection.
+ float poetGreenSupport=0.0;
+ #ifdef USE_MAP
+ poetGreenSupport=poetDrapeGreen*smoothstep(.52,.70,smoothUp)*smoothstep(.52,.70,faceUp);
+ #endif
  vec3 poetMineral=mix(vec3(.16,.135,.09),vec3(.28,.235,.16),clumps);
- rock=mix(rock,poetMineral,poetContext*.68);
+ rock=mix(rock,poetMineral,poetContext*.68*(1.0-poetGreenSupport));
  diffuseColor.rgb=mix(base,rock,mineralBlend);
  // Continuous canopy-like material between sparse interpretive tree meshes.
  // Only the colour layer changes; surveyed DEM and every tree position remain intact.
@@ -415,7 +429,7 @@ float civitaRockPlanes(vec3 p,vec3 n){
  // Smooth edge and chromatic transition; source-green pixels are untouched.
  poetFinish=max(poetFinish,poetContext*smoothstep(0.0,1.0,1.0-poetDrapeGreen));
  #endif
- diffuseColor.rgb=mix(diffuseColor.rgb,poetContinuousSoil,poetFinish);
+ diffuseColor.rgb=mix(diffuseColor.rgb,poetContinuousSoil,poetFinish*(1.0-poetGreenSupport));
 }`)
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
 {
