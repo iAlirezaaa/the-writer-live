@@ -399,6 +399,16 @@ async function sourceCensus(){
     assert.equal(initial.lighting.pointLights,0,'Outdoor town must not retain room point lights');assert.equal(initial.lighting.roomLightsFollowHome,true,'Room lights follow the placed writer home');
     assert.equal(initial.gardenStatus,'ready');assert.equal(initial.gardens.gardenSources,1);const gardenScreen=initial.gardens.coverScreen;assert.ok(['proxy-screened','unavailable'].includes(gardenScreen?.status));assert.ok(['excludedPlants','excludedInfill','excludedTufts','excludedMedium'].every(k=>Number.isSafeInteger(gardenScreen[k])&&gardenScreen[k]>=0));assert.ok(gardenScreen.excludedMedium<=gardenScreen.excludedPlants);assert.ok(initial.gardens.mediumHeightPlants+gardenScreen.excludedMedium>=8&&initial.gardens.mediumHeightPlants+gardenScreen.excludedMedium<=16,'Mapped garden preserves baseline candidates; source screen may only suppress interpretive roots');console.log('CIVITA-GARDEN-COVER-SCREEN',JSON.stringify(gardenScreen));assert.ok(initial.facadeRecesses.volumes>0,'Source-volume facade recesses are installed');
     assert.ok(initial.buildings>0);assert.ok(initial.paving.pavingM2>1000);assert.ok(initial.paving.venuePlaques>0);assert.equal(initial.previewHour,12);
+    // MAYOR-382: real runtime census of the released mapped bands, not a fidelity or access claim.
+    const districts=initial.paving.districtServiceDistricts;
+    assert.ok(Array.isArray(districts)&&districts.length===4,'Four mapped district surfaces must load');
+    assert.deepEqual(districts.map(d=>d.id),['southwest','northwest','centre','northeast']);
+    assert.ok(districts.every(d=>Number.isInteger(d.cells)&&d.cells>0&&d.areaM2===d.cells*.25&&d.sources.length>0&&d.connectedToPaving<=d.components));
+    assert.equal(districts.reduce((n,d)=>n+d.cells,0),initial.paving.districtServiceCells);
+    assert.equal(initial.paving.districtServiceM2,initial.paving.districtServiceCells*.25);
+    assert.equal(districts.reduce((n,d)=>n+d.components,0),initial.paving.districtServiceComponents);
+    assert.equal(districts.reduce((n,d)=>n+d.connectedToPaving,0),initial.paving.districtServiceAdjacentToExisting);
+    console.log('CIVITA-DISTRICT-RUNTIME-CENSUS',JSON.stringify({device:name,cells:initial.paving.districtServiceCells,areaM2:initial.paving.districtServiceM2,districts}));
     if(surveyOutageTarget){
      assert.equal(surveyOutage.injected,1,'One real intercepted mandatory source failure');
      assert.ok(surveyOutage.attempts>=2,'The failed asset was subsequently requested');
