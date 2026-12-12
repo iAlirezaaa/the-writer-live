@@ -323,3 +323,20 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
  assert.equal(planDistrictServiceSurfaces(data,walks,()=>NaN,base).cells.length,0);
  console.log('CIVITA-DISTRICT-SERVICE-SURFACES-OK',JSON.stringify({...p,cells:p.cells.length}));
 }
+
+// MAYOR-382: actual-source parity with the previous exhaustive scan across all six studies.
+{
+ const {planEasternGardenPath,planEasternServicePath,planDistrictServiceSurfaces}=await import('../web/civita-public-realm.js');
+ const base=result.plan.cells;
+ const start=performance.now();
+ const east=planEasternGardenPath(data,walks,surface,base,null,true);
+ const service=planEasternServicePath(data,walks,surface,[...base,...east.cells],true);
+ const district=planDistrictServiceSurfaces(data,walks,surface,[...base,...east.cells,...service.cells],true);
+ const oracleMs=performance.now()-start;
+ const begin=performance.now();
+ const e=planEasternGardenPath(data,walks,surface,base),s=planEasternServicePath(data,walks,surface,[...base,...e.cells]),d=planDistrictServiceSurfaces(data,walks,surface,[...base,...e.cells,...s.cells]);
+ const boundedMs=performance.now()-begin;
+ assert.deepEqual(e,east);assert.deepEqual(s,service);assert.deepEqual(d,district);
+ assert.deepEqual(d,result.districtService);
+ console.log('CIVITA-SOURCE-BAND-PARITY-OK',JSON.stringify({eastCells:e.cells.length,eastServiceCells:s.cells.length,districtCells:d.cells.length,oracleMs,boundedMs}));
+}
