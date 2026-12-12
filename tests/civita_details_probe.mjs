@@ -466,21 +466,41 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
 
 // MAYOR-205: every rendered trunk is rooted on the actual surface at its existing horizontal position.
 {
- const {treeRenderBase}=await import('../web/civita-details.js');
+ const {treeRenderBase,treeRootSupport}=await import('../web/civita-details.js');
+ assert.equal(treeRootSupport(0,0,0,.25,()=>0).depth,.08);
+ assert.ok(Math.abs(treeRootSupport(0,0,0,.25,x=>2*x).depth-.54)<1e-9);
+ assert.equal(treeRootSupport(0,0,0,.25,x=>20*x).status,'capped');
+ assert.equal(treeRootSupport(0,0,0,.25,x=>x<0?NaN:0).status,'unavailable');
  assert.equal(treeRenderBase(1,2,3,()=>4),4);
  assert.equal(treeRenderBase(1,2,3,()=>NaN),3);
  const group=d.layer.getObjectByName('civita-tree-trunks'),positions=new Map();
- for(const [x,z,y] of [...data.trees_measured,...data.trees_scattered])positions.set(x.toFixed(3)+','+z.toFixed(3),y);
- const matrix=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();let roots=0;
+ for(const [x,z,y] of [...data.trees_measured,...data.trees_scattered])positions.set(x.toFixed(2)+','+z.toFixed(2),[x,z,y]);
+ const matrix=new THREE.Matrix4(),p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3();let roots=0,extended=0,capped=0,unavailable=0,baseline=0;
  group.traverse(o=>{if(!o.isInstancedMesh)return;for(let i=0;i<o.count;i++){
   o.getMatrixAt(i,matrix);matrix.decompose(p,q,s);
-  const key=p.x.toFixed(3)+','+p.z.toFixed(3);
-  // Float32 transforms can cross rounding boundaries: compare actual sampled surface directly.
-  const ground=surfaceHeightAt(p.x,p.z);
-  if(Number.isFinite(ground)){assert.ok(Math.abs(p.y-s.y/2-ground+.08)<.035,'trunk root matches rendered terrain');roots++;}
+  const key=p.x.toFixed(2)+','+p.z.toFixed(2),row=positions.get(key);
+  assert.ok(row,'trunk retains source root XZ');
+  const ground=treeRenderBase(...row,surfaceHeightAt);
+  const support=treeRootSupport(row[0],row[1],ground,.2*s.x,surfaceHeightAt);
+  const bottom=p.y-s.y/2;
+  assert.ok(Math.abs(bottom-ground+support.depth)<.035,'trunk root matches sampled footprint');
+  if(support.status==='unavailable')unavailable++;
+  else if(support.status==='capped')capped++;
+  else if(support.status==='extended')extended++;
+  else baseline++;
+  if(support.requiredDepth!==null&&support.status!=='capped'){
+   assert.ok(bottom<=ground-support.requiredDepth+.035,'sampled downhill ground support');
+   roots++;
+  }
  }});
  assert.ok(roots>1000,'actual rendered source trees checked');
+ const stats=d.counts.treeRootSupport;
+ assert.equal(stats.baseline+stats.extended+stats.capped+stats.unavailable,d.counts.trees);
+ assert.ok(stats.extended>1000&&stats.measuredExtended>0&&stats.nearExtended>0);
+ assert.ok(stats.over25cm>0&&stats.maxDepthM<=1.5);
+ assert.ok(Math.abs(stats.extended-extended)<=2&&stats.capped===capped&&stats.unavailable===unavailable);
  console.log('CIVITA-TREE-ROOTS-OK',roots);
+ console.log('CIVITA-SLOPE-ROOT-SUPPORT-OK',JSON.stringify(stats));
 }
 
 // MAYOR-208: source points and instance budget stay fixed; woodland crown profile is interpretive.
@@ -502,7 +522,10 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
   assert.ok(hit,name);return hit;
  };
  const trunk=findInstance('civita-tree-trunks'),crown=findInstance('civita-tree-crowns');
- const h=(trunk.s.y-.08)/.41,base=trunk.p.y-trunk.s.y/2+.08;
+ const {treeRootSupport,treeRenderBase}=await import('../web/civita-details.js');
+ const base=treeRenderBase(...sample,surfaceHeightAt),support=treeRootSupport(sample[0],sample[1],base,.2*trunk.s.x,surfaceHeightAt);
+ const h=(trunk.s.y-support.depth)/.41;
+ assert.ok(Math.abs(trunk.p.y+trunk.s.y/2-base-h*.41)<.035);
  assert.ok(Math.abs(crown.p.y-base-h*.52)<.035);
  assert.ok(Math.abs(crown.s.y-h*.48)<.01);
  assert.ok(Math.abs(crown.s.x/crown.s.z-1.18/1.06)<.002,'rendered broad woodland aspect');

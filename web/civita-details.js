@@ -238,8 +238,21 @@ function buildSurveyedTreeBranches(THREE,layer,segments){
 }
 // MAYOR-292: compact generic form for legacy unverified spires. This is not a species or measured height.
 export function neutralNarrowTreeHeight(legacyHeight){return 4.8+(legacyHeight-8)*.6;}
+// MAYOR-371: sample actual rendered terrain across the existing trunk base disk.
+ // No root XZ, crown, species or height measurement is inferred. The 4cm
+ // margin and 1.5m depth cap are model safety choices; unresolved cases remain reported.
+export function treeRootSupport(x,z,ground,radius,heightAt){
+ const base=.08,limit=1.5;
+ if(![x,z,ground,radius].every(Number.isFinite)||radius<=0||typeof heightAt!=='function')return {depth:base,requiredDepth:null,status:'unavailable',samples:0};
+ const points=[heightAt(x,z)];
+ for(const f of [.5,1])for(let i=0;i<16;i++){const angle=i*Math.PI/8;points.push(heightAt(x+Math.cos(angle)*radius*f,z+Math.sin(angle)*radius*f));}
+ if(!points.every(Number.isFinite))return {depth:base,requiredDepth:null,status:'unavailable',samples:points.filter(Number.isFinite).length};
+ const requiredDepth=Math.max(base,ground-Math.min(...points)+.04),depth=Math.min(limit,requiredDepth);
+ return {depth,requiredDepth,status:requiredDepth>limit?'capped':depth>base+1e-8?'extended':'baseline',samples:points.length};
+}
 function buildTrees(THREE,layer,data,surfaceHeightAt){
  const branchSegments=[];
+ const rootSupport={baseline:0,extended:0,capped:0,unavailable:0,measuredExtended:0,nearExtended:0,over25cm:0,over50cm:0,maxDepthM:0,maxRequiredDepthM:0,sampleCount:0,interpretive:true};
  const all=[...data.trees_measured.map(t=>[...t,1]),...data.trees_scattered.map(t=>[...t,0])];
  const clearance=buildCrownClearance(data.volumes),clearanceResults=[];
  const random=rng(82),excluded=treeBuildingExclusions(data),omittedIndices=new Set(excluded.map(e=>e.index+data.trees_measured.length)),count=all.length-excluded.length;
@@ -262,8 +275,24 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
   if(cap.status!=='clear')clearanceResults.push({sourceIndex:sourceIndex,measured,x,z,...cap});
   e.set(0,random()*6.28,0);q.setFromEuler(e);
   if(measured&&!cypress&&!omitted)branchSegments.push(...treeBranchSegments(x,z,y,h,r*horizontalScale,e.y));
-  const trunkTop=h*(cypress?.4:.41),rootDepth=.08;
-  p.set(x,y+(trunkTop-rootDepth)/2,z);s.set(cypress?.7:1+r*.12,trunkTop+rootDepth,cypress?.7:1+r*.12);m.compose(p,q,s);if(!omitted)trunk.setMatrixAt(i,m);
+  const trunkTop=h*(cypress?.4:.41),trunkWidth=cypress?.7:1+r*.12;
+  const support=omitted?{depth:.08}:treeRootSupport(x,z,y,.2*trunkWidth,surfaceHeightAt);
+  const rootDepth=support.depth;
+  if(!omitted){
+   rootSupport[support.status]++;
+   if(support.depth>.08+1e-8){
+    if(measured)rootSupport.measuredExtended++;
+    if(x>=-160&&x<210&&z>=-140&&z<110)rootSupport.nearExtended++;
+   }
+   if(support.depth>.25)rootSupport.over25cm++;
+   if(support.depth>.50)rootSupport.over50cm++;
+   rootSupport.maxDepthM=Math.max(rootSupport.maxDepthM,support.depth);
+   rootSupport.maxRequiredDepthM=Math.max(rootSupport.maxRequiredDepthM,support.requiredDepth??0);
+   rootSupport.sampleCount+=support.samples;
+  }
+  // Keep the original crown/trunk junction at y+trunkTop; extend only the
+  // existing instance's lower bound, with no extra geometry or draw calls.
+  p.set(x,y+(trunkTop-rootDepth)/2,z);s.set(trunkWidth,trunkTop+rootDepth,trunkWidth);m.compose(p,q,s);if(!omitted)trunk.setMatrixAt(i,m);
   const profile=treeCanopyProfile({measured,village,cypress,h,r});
   p.set(x,y+profile.mainY,z);s.set(profile.mainWidth*horizontalScale,profile.mainHeight,profile.mainDepth*horizontalScale);m.compose(p,q,s);if(!omitted)crown.setMatrixAt(i,m);
   if(cypress)c.setRGB(.09+random()*.05,.16+random()*.08,.06+random()*.03);else c.setRGB(.1+random()*.08,.17+random()*.1,.06+random()*.04);if(!omitted)crown.setColorAt(i,c);
@@ -286,6 +315,7 @@ function buildTrees(THREE,layer,data,surfaceHeightAt){
  }
  buildSurveyedTreeBranches(THREE,layer,branchSegments);
  layer.userData.treeCrownClearance={interpretive:true,results:clearanceResults};
+ layer.userData.treeRootSupport=rootSupport;
  return installed;
 }
 
@@ -913,5 +943,5 @@ export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages
  const street=buildStreetLife(THREE,layer,data,surfaceHeightAt,doors,planterClear);
  layer.userData={...layer.userData,source:data.source.attribution,measuredWalls:true,landmarksInterpretive:true,physicalCollider:false};
  parent.add(layer);
- return {layer,street,counts:{trees,columns,regionalRetaining:wallSupport.regionalRetaining,regionalBoundary:wallSupport.regionalBoundary,lamps:street.lamps,planters:street.planters,plantersOmitted:street.plantersOmitted,...landmarks}};
+ return {layer,street,counts:{trees,treeRootSupport:layer.userData.treeRootSupport,columns,regionalRetaining:wallSupport.regionalRetaining,regionalBoundary:wallSupport.regionalBoundary,lamps:street.lamps,planters:street.planters,plantersOmitted:street.plantersOmitted,...landmarks}};
 }
