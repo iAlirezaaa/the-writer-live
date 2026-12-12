@@ -4,6 +4,57 @@
  */
 import {geoToCivita} from './civita-geo.mjs?v=mayor139';
 const PLANT_SPACING=.95,GROUND_COVER_SPACING=.32,MAX_SUPPORT_RELIEF=1.5;
+
+// MAYOR-361: suppress only interpretive planting on consistently mineral
+// pixels of the existing locally rendered DBGT land-cover proxy. This is NOT
+// an orthophoto, field survey, species map, or a correction to the garden outline.
+const DRAPE_EXTENT=[-440,-110,180,170],COVER_EXTENT=[155,-104,177,-81];
+const COVER_KEY=Symbol('garden-cover-screen');
+export function gardenMineralPixel(r,g,b,a=255){
+ if(![r,g,b,a].every(Number.isFinite)||Math.min(r,g,b)<0||Math.max(r,g,b)>255||a!==255)return false;
+ const hi=Math.max(r,g,b),lo=Math.min(r,g,b);
+ return hi>=30&&g<=r+2&&(hi-lo)/hi<=.22;
+}
+export function gardenMineralFootprint(sample,x,z,r){
+ if(typeof sample!=='function'||![x,z,r].every(Number.isFinite)||r<0)return false;
+ return [[0,0],[r,0],[-r,0],[0,r],[0,-r]].every(([dx,dz])=>sample(x+dx,z+dz)===true);
+}
+export function gardenDrapeSampler(pixels,width,height,extent){
+ if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||
+ !pixels||pixels.length!==width*height*4||!Array.isArray(extent)||extent.length!==4||
+ !extent.every(Number.isFinite)||extent[2]<=extent[0]||extent[3]<=extent[1])return null;
+ return (x,z)=>{
+  const u=(x-extent[0])/(extent[2]-extent[0]),v=(z-extent[1])/(extent[3]-extent[1]);
+  if(![u,v].every(Number.isFinite)||u<0||v<0||u>=1||v>=1)return null;
+  const k=4*(Math.floor(v*height)*width+Math.floor(u*width));
+  return gardenMineralPixel(pixels[k],pixels[k+1],pixels[k+2],pixels[k+3]);
+ };
+}
+async function loadGardenDrape(){
+ if(typeof Image==='undefined'||typeof document==='undefined')return null;
+ try{
+  const image=new Image();
+  const ok=await new Promise(resolve=>{
+   let done=false;const finish=v=>{if(done)return;done=true;clearTimeout(timer);image.onload=image.onerror=null;resolve(v);};
+   const timer=setTimeout(()=>finish(false),4000);
+   image.onload=()=>finish(true);image.onerror=()=>finish(false);
+   image.src=new URL('./data/civita-ground-inner.jpg',import.meta.url).href;
+  });
+  if(!ok||image.naturalWidth!==2480||image.naturalHeight!==1120)return null;
+  const [x,z,X,Z]=COVER_EXTENT,scale=4,w=(X-x)*scale,h=(Z-z)*scale;
+  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)return null;
+  ctx.drawImage(image,(x-DRAPE_EXTENT[0])*scale,(z-DRAPE_EXTENT[1])*scale,w,h,0,0,w,h);
+  return gardenDrapeSampler(ctx.getImageData(0,0,w,h).data,w,h,COVER_EXTENT);
+ }catch{return null;}
+}
+function gardenSourceCover(source,data){
+ const inner=data?.dem?.inner;
+ return data?.source?.license==='CC-BY-4.0'&&inner?.texture==='civita-ground-inner.jpg'&&
+ Array.isArray(inner.extent)&&inner.extent.length===4&&inner.extent.every((v,i)=>v===DRAPE_EXTENT[i])
+ ?source?.[COVER_KEY]??null:null;
+}
+
 const inside=(x,z,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;};
 const distance=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t);};
 const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
@@ -47,6 +98,7 @@ export async function loadCivitaGardens(fetcher=globalThis.fetch,onStatus=()=>{}
   }
   try{validateCivitaGardens(source);}
   catch{onStatus({attempt,reason:'invalid source',retrying:false});return null;}
+  const cover=await loadGardenDrape();if(cover)Object.defineProperty(source,COVER_KEY,{value:cover});
   onStatus({attempt,reason:'ready',retrying:false});return source;
  }
  return null;
@@ -157,7 +209,7 @@ export function planGardenInfill(ring,bounds,data,primary,heightAt,clear){
  }
  return out;
 }
-export function planCivitaGardens(source,data,walks,heightAt){
+export function planCivitaGardens(source,data,walks,heightAt,cover=gardenSourceCover(source,data)){
  if(!source)return null;validateCivitaGardens(source);
  const [dx,dz]=walks?.osm_offset||[0,0],ring=source.feature.coordinates.map(([lon,lat])=>{const p=geoToCivita(lat,lon);return [p.x+dx,p.z+dz];});
  const bounds=[Math.min(...ring.map(p=>p[0])),Math.min(...ring.map(p=>p[1])),Math.max(...ring.map(p=>p[0])),Math.max(...ring.map(p=>p[1]))],clear=gardenClearance(data,walks),plants=[],tufts=[];
@@ -202,7 +254,13 @@ export function planCivitaGardens(source,data,walks,heightAt){
  // Infill was admitted after the original grass pass; remove intersecting
  // grass roots instead of allowing both meshes to occupy the same envelope.
  const clearTufts=tufts.filter(t=>infill.every(p=>Math.hypot(t.x-p.x,t.z-p.z)>=p.r+.13));
- return {ring,bounds,plants,tufts:clearTufts,infill,rejectedPlants,areaM2:area(ring),center:{x:center[0],z:center[1],y:heightAt(...center)},sourceId:'way/'+source.feature.source_id,sourceVersion:source.feature.version,interpretivePlanting:true};
+ const retainedPlants=plants.filter(p=>!gardenMineralFootprint(cover,p.x,p.z,p.r));
+ const retainedInfill=infill.filter(p=>!gardenMineralFootprint(cover,p.x,p.z,p.r));
+ const retainedTufts=clearTufts.filter(p=>!gardenMineralFootprint(cover,p.x,p.z,.11));
+ const coverScreen={status:typeof cover==='function'?'proxy-screened':'unavailable',
+  excludedPlants:plants.length-retainedPlants.length,excludedInfill:infill.length-retainedInfill.length,
+  excludedTufts:clearTufts.length-retainedTufts.length,excludedMedium:accents.length-retainedPlants.filter(p=>p.accent).length};
+ return {ring,bounds,plants:retainedPlants,tufts:retainedTufts,infill:retainedInfill,rejectedPlants,areaM2:area(ring),center:{x:center[0],z:center[1],y:heightAt(...center)},sourceId:'way/'+source.feature.source_id,sourceVersion:source.feature.version,interpretivePlanting:true,coverScreen};
 }
 // Multi-lobed interpretive foliage in the original support envelope; no species claim.
 export function gardenCrownGeometry(THREE){
@@ -371,6 +429,6 @@ export function buildCivitaGardens(THREE,parent,source,data,walks,heightAt){
   c.setRGB(.10+it.tone*.08,.19+it.tone*.12,.045+it.tone*.04);
  });
  parent.add(layer);
- const counts={gardenSources:1,gardenAreaM2:plan.areaM2,groundcoverM2:0,groundcoverPolicy:'retain-source-terrain',lowPlants:plan.plants.length,infillPlants:plan.infill.length,infillCrownFootprintM2:plan.infill.reduce((sum,p)=>sum+Math.PI*p.r*p.r*.83,0),mediumHeightPlants:plan.plants.filter(p=>p.accent).length,flowerHeads:blooms.length,rootedTufts:plan.tufts.length,groundcoverBlades:blades.length,herbLeaves:blades.length*12,rejectedPlants:plan.rejectedPlants,crownLobes:6,groundcoverSpacingM:GROUND_COVER_SPACING,raisedCrowns:[...plan.plants,...plan.infill].filter(it=>gardenCrownPlacement(it).lift>0).length,maxCrownLiftM:Math.max(0,...[...plan.plants,...plan.infill].map(it=>gardenCrownPlacement(it).lift)),independentHerbSupports:blades.length};
+ const counts={gardenSources:1,gardenAreaM2:plan.areaM2,groundcoverM2:0,groundcoverPolicy:'retain-source-terrain',lowPlants:plan.plants.length,infillPlants:plan.infill.length,infillCrownFootprintM2:plan.infill.reduce((sum,p)=>sum+Math.PI*p.r*p.r*.83,0),mediumHeightPlants:plan.plants.filter(p=>p.accent).length,flowerHeads:blooms.length,rootedTufts:plan.tufts.length,groundcoverBlades:blades.length,herbLeaves:blades.length*12,rejectedPlants:plan.rejectedPlants,crownLobes:6,groundcoverSpacingM:GROUND_COVER_SPACING,raisedCrowns:[...plan.plants,...plan.infill].filter(it=>gardenCrownPlacement(it).lift>0).length,maxCrownLiftM:Math.max(0,...[...plan.plants,...plan.infill].map(it=>gardenCrownPlacement(it).lift)),independentHerbSupports:blades.length,coverScreen:plan.coverScreen};
  return {layer,counts,plan,dispose(){parent.remove(layer);const geometries=new Set(),materials=new Set();layer.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)geometries.add(o.geometry);for(const m of Array.isArray(o.material)?o.material:[o.material])if(m)materials.add(m);});for(const g of geometries)g.dispose();for(const m of materials)m.dispose();}};
 }
