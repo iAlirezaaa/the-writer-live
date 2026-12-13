@@ -14,4 +14,10 @@ jobs:
       - name: Fixture tests
         run: python3 tests/civita_hrdtm_native_window.py
       - name: Actual publisher native window
-        run: python3 tests/civita_hrdtm_native_window.py --remote
+        run: python3 tests/civita_hrdtm_native_window.py --remote --output civita-native-elevation.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: civita-native-elevation-5m
+          path: civita-native-elevation.json
+          if-no-files-found: error
+          retention-days: 14
