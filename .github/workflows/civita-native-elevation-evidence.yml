@@ -1,0 +1,17 @@
+name: Civita native elevation evidence
+on:
+  push:
+    branches: ["city/mayor-386-native-elevation"]
+    paths: ["tests/civita_hrdtm_native_window.py", ".github/workflows/civita-native-elevation-evidence.yml"]
+permissions:
+  contents: read
+jobs:
+  bounded-window:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fixture tests
+        run: python3 tests/civita_hrdtm_native_window.py
+      - name: Actual publisher native window
+        run: python3 tests/civita_hrdtm_native_window.py --remote
