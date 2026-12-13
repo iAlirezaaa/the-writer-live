@@ -95,6 +95,42 @@ export function selectValleyCrownCells(group,policy=VALLEY_CROWN_POLICY){
  for(const {cell} of candidates){if(count+cell.count>policy.maxInstances)continue;selected.push(cell);count+=cell.count;}
  return selected;
 }
+// MAYOR-399: deduplicate only identical Float32 attribute bit patterns.
+ // Keep winding, triangle order, normal/colour seams, bounds and instance matrices.
+ // This is an upload/vertex-cache optimisation, never a lower-detail mesh.
+export function indexCrownGeometry(THREE,g){
+ if(g.index||g.groups.length||Object.keys(g.morphAttributes).length||g.drawRange.start!==0||g.drawRange.count!==Infinity)return g;
+ const names=Object.keys(g.attributes).sort(),count=g.attributes.position?.count;
+ if(!count||count%3||!names.includes('normal')||names.some(k=>!['position','normal','color'].includes(k)))return g;
+ const attrs=names.map(k=>g.attributes[k]);
+ if(attrs.some(a=>a.isInterleavedBufferAttribute||a.normalized||a.itemSize!==3||a.count!==count||!(a.array instanceof Float32Array)||!a.array.every(Number.isFinite)))return g;
+ const bits=attrs.map(a=>new Uint32Array(a.array.buffer,a.array.byteOffset,a.array.length));
+ const seen=new Map(),first=[],indices=[];
+ for(let i=0;i<count;i++){
+  const j=i*3,key=bits.map(a=>a[j]+','+a[j+1]+','+a[j+2]).join(';');
+  let n=seen.get(key);
+  if(n===undefined){n=first.length;seen.set(key,n);first.push(i);}
+  indices.push(n);
+ }
+ const Index=first.length<=65536?Uint16Array:Uint32Array;
+ const oldBytes=count*attrs.length*12,newBytes=first.length*attrs.length*12+count*Index.BYTES_PER_ELEMENT;
+ if(newBytes>=oldBytes)return g;
+ const out=new THREE.BufferGeometry();
+ for(let k=0;k<names.length;k++){
+  const a=new Float32Array(first.length*3),v=new Uint32Array(a.buffer);
+  for(let i=0;i<first.length;i++)v.set(bits[k].subarray(first[i]*3,first[i]*3+3),i*3);
+  out.setAttribute(names[k],new THREE.BufferAttribute(a,3));
+ }
+ out.setIndex(new THREE.BufferAttribute(new Index(indices),1));
+ out.userData={...g.userData,crownExactIndex:{corners:count,vertices:first.length,oldBytes,newBytes}};
+ out.computeBoundingBox();out.computeBoundingSphere();
+ return out;
+}
+function installIndexedCrown(THREE,g){
+ const indexed=indexCrownGeometry(THREE,g);
+ if(indexed!==g)g.dispose();
+ return indexed;
+}
 export function applyNearCrownDetail(THREE,group){
  let detail=null,valley=null,near=0,middle=0,added=0;
  const middleCells=new Set(selectValleyCrownCells(group));
@@ -103,8 +139,8 @@ export function applyNearCrownDetail(THREE,group){
   cell.userData.crownReliefLevel=isNear?2:isMiddle?1:0;
   if(!isNear&&!isMiddle)continue;
   const baseTriangles=cell.geometry.attributes.position.count/3;
-  if(isNear){detail??=refineCrownGeometry(THREE,cell.geometry);cell.geometry=detail;near+=cell.count;}
-  else{valley??=refineValleyCrownGeometry(THREE,cell.geometry);cell.geometry=valley;middle+=cell.count;added+=(valley.attributes.position.count/3-baseTriangles)*cell.count;}
+  if(isNear){detail??=installIndexedCrown(THREE,refineCrownGeometry(THREE,cell.geometry));cell.geometry=detail;near+=cell.count;}
+  else{valley??=installIndexedCrown(THREE,refineValleyCrownGeometry(THREE,cell.geometry));cell.geometry=valley;middle+=cell.count;added+=((valley.index?.count??valley.attributes.position.count)/3-baseTriangles)*cell.count;}
   cell.computeBoundingBox();cell.computeBoundingSphere();
  }
  group.userData.nearDetailedInstances=near;
