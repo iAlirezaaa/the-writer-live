@@ -235,16 +235,23 @@ export function planCourtRootCover(extent,weightAt,heightAt,data,walks,existing=
  }
  return {cells,areaM2:cells.length,rootIndices:[...rootIndices],diagnostics:{considered,rejected,byRoot,eligibleRoots:roots.map(r=>r.index)},reason:cells.length?'ready':'empty'};
 }
+// MAYOR-388: join existing admitted cells; taper only exposed edges.
 export function courtRootCoverVertices(cells){
- const out=[];
- for(const c of cells){const p=c.points.map((q,i)=>[q[0],q[1]+(i===8?.16:.025),q[2]]);for(let i=0;i<8;i++)out.push(...p[8],...p[i],...p[(i+1)%8]);}
+ const admitted=new Set(cells.map(c=>key(c.x,c.z))),has=(x,z)=>admitted.has(key(x,z)),out=[];
+ for(const c of cells){
+  const {x,z}=c,l=has(x-1,z),r=has(x+1,z),u=has(x,z-1),d=has(x,z+1);
+  const inside=[l&&u&&has(x-1,z-1),l,l&&d&&has(x-1,z+1),d,r&&d&&has(x+1,z+1),r,r&&u&&has(x+1,z-1),u,true];
+  const p=c.points.map((q,i)=>[q[0],q[1]+(inside[i]? .065+.095*woodlandCoverNoise(q[0]*.73+19,q[2]*.73-7):.025),q[2]]);
+  for(let i=0;i<8;i++)out.push(...p[8],...p[i],...p[(i+1)%8]);
+ }
  return out;
 }
 function attachCourtRootCover(THREE,layer,extent,sample,heightAt,data,walks,existing){
  const plan=planCourtRootCover(extent,sample,heightAt,data,walks,existing);
  layer.userData.courtRootCoverDiagnostics={areaM2:plan.areaM2,cells:plan.cells.length,rootIndices:plan.rootIndices,reason:plan.reason,admission:plan.diagnostics??null,interpretive:true};
  if(!plan.cells.length)return;
- const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(courtRootCoverVertices(plan.cells),3));geo.computeVertexNormals();geo.computeBoundingSphere();
- const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x526238,roughness:1,flatShading:true}));mesh.name='civita-north-west-root-groundcover-study';mesh.receiveShadow=true;
+ const positions=courtRootCoverVertices(plan.cells),normals=woodlandCoverNormals(new Map([['court',{positions}]]));
+ const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('normal',new THREE.BufferAttribute(normals.get('court'),3));geo.computeBoundingSphere();
+ const mesh=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0x526238,roughness:1,flatShading:false}));mesh.name='civita-north-west-root-groundcover-study';mesh.receiveShadow=true;
  mesh.userData={interpretive:true,physicalCollider:false,source:'Regione Lazio DBGT 2014 ALBERO and derived colour drape',areaM2:plan.areaM2,rootIndices:plan.rootIndices};layer.add(mesh);
 }
