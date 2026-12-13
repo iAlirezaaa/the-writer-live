@@ -1,3 +1,4 @@
+import {routeAroundMeasuredRoot} from './civita-tree-route-detour.mjs?v=mayor399';
 import {auditGardenSurface,auditGardenSourceLines} from './civita-garden-evidence.mjs?v=mayor394';
 import {sampleRenderedContact} from './civita-dem-seam.mjs?v=mayor353';
 import {attachAerialCourts,eastCoverOccupancy} from './civita-aerial-court.mjs?v=mayor393-mixed-court-seam';
@@ -189,7 +190,10 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      // OSM sits a few metres off the survey; named places and lanes are moved onto it before anything is placed by them.
      const [odx,odz]=walks?.osm_offset||[0,0],source=measuredWorld.data;
      const aligned={...source,places:source.places.map(p=>({...p,x:p.x+odx,z:p.z+odz})),paths:source.paths.map(p=>({...p,points:p.points.map(q=>[q[0]+odx,q[1]+odz,...q.slice(2)])}))};
-     const nextWalks=walks?(writerHome?routeAroundWriterStair(walks,writerHome,source.volumes,WRITER_STAIR_ENVELOPE):{network:walks,modifiedRoutes:0,shiftedRoutes:0}):null;
+     const rootDetour=routeAroundMeasuredRoot(walks,source,measuredWorld.surfaceHeightAt||measuredWorld.heightAt);
+     const {network:routeNetwork,...rootDetourEvidence}=rootDetour;
+     group.userData.cityBuild.treeRouteDetour=rootDetourEvidence;
+     const nextWalks=walks?(writerHome?routeAroundWriterStair(routeNetwork,writerHome,source.volumes,WRITER_STAIR_ENVELOPE):{network:routeNetwork,modifiedRoutes:0,shiftedRoutes:0}):null;
      furnishing=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaStreetFurnishing(THREE,staging,aligned,measuredWorld.heightAt,{doors:buildingModel.doors,windows:buildingModel.windows,passages:walks?.passages||[],walkNetwork:nextWalks?.network,surfaceHeightAt:measuredWorld.surfaceHeightAt||measuredWorld.heightAt}),n=>Array.isArray(n.obstacles)&&Array.isArray(n.seats),n=>n.setHomeCut?.(homeCut,writerHome));
      furnishingWalks=nextWalks;
      if(previous){measuredLayer.remove(previous.layer);releaseGeometry(previous.layer);}

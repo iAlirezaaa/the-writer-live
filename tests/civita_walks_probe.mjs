@@ -31,6 +31,26 @@ assert.ok(net.route(far,head)?.deck,'bridge deck route');assert.ok(net.route(hea
 const through=net.route(porta,square);assert.ok(through.points.some(([x,z])=>inPassage(x,z)),'gate route uses the passage');
 const home=anchorWriterHome(data,heightAt),env=WRITER_STAIR_ENVELOPE,cs=Math.cos(home.yawRadians),sn=Math.sin(home.yawRadians);
 const stairDistance=(x,z)=>{const lx=(x-home.x)*cs-(z-home.z)*sn,lz=(x-home.x)*sn+(z-home.z)*cs;return Math.hypot(Math.max(env.x0-lx,0,lx-env.x1),Math.max(env.z0-lz,0,lz-env.z1));};
+const {routeAroundMeasuredRoot}=await import('../web/civita-tree-route-detour.mjs');
+const rootDetour=routeAroundMeasuredRoot(walks,data,surfaceHeightAt);
+assert.equal(rootDetour.status,'derived-detour');
+assert.equal(rootDetour.changedRoutes,8);
+assert.deepEqual(rootDetour.changedIndices,[11,37,86,172,258,261,262,271]);
+assert.ok(rootDetour.minRoot>=.9&&rootDetour.minSource>=.55&&rootDetour.maxGrade<=.9);
+assert.equal(rootDetour.network.hubs,walks.hubs);
+assert.equal(routeAroundMeasuredRoot(walks,data,()=>NaN).network,walks);
+for(const [i,r] of walks.routes.entries()){
+ const next=rootDetour.network.routes[i];
+ if(!rootDetour.changedIndices.includes(i)){assert.equal(next,r);continue;}
+ assert.deepEqual(next.points[0].slice(0,2),r.points[0].slice(0,2));assert.deepEqual(next.points.at(-1).slice(0,2),r.points.at(-1).slice(0,2));
+ const route=prepareNetwork(rootDetour.network).route(r.a,r.b);
+ for(let d=0;d<route.total;d+=.08){
+  const q=sampleRoute(route,d),distance=Math.hypot(q.x+28.53,q.z-7.61);
+  if(distance<2.5)assert.ok(distance-Math.max(0,q.clear-.8)>=.75-1e-7,'swept lateral clearance around modeled trunk');
+ }
+}
+const {network:detourNetwork,...detourEvidence}=rootDetour;
+console.log('CIVITA-MEASURED-ROOT-DETOUR-OK',JSON.stringify(detourEvidence));
 const adjusted=routeAroundWriterStair(walks,home,data.volumes,env);
 assert.ok(adjusted.shiftedRoutes>0,'baseline walking network needs stair correction');
 assert.equal(adjusted.network.hubs,walks.hubs,'surveyed hub identities retained');
