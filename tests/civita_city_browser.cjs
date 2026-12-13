@@ -353,7 +353,16 @@ async function sourceCensus(){
     await page.waitForFunction(()=>['ready','empty','error','texture-error','no-image','no-sampler','missing-routes','budget','missing-source'].includes(window.__civitaQA?.().woodlandCover?.status),{},{timeout:90000});
     await page.waitForFunction(()=>!!window.__civitaQA?.().courtRootCover?.diagnostics,{},{timeout:90000});
     await page.waitForFunction(()=>['ready','blocked'].includes(window.__civitaQA?.().aerialCourt?.eastGroundState),{},{timeout:90000});
+    await page.waitForFunction(()=>['ready','empty','error','texture-error','no-sampler'].includes(window.__civitaQA?.().woodlandLedge?.status),{},{timeout:90000});
     const initial=await state();
+    const ledge=initial.woodlandLedge;
+    console.log('CIVITA-WOODLAND-LEDGE-MESH-ACTUAL',JSON.stringify({device:name,...ledge}));
+    assert.equal(ledge.status,'ready');
+    assert.ok(Number.isSafeInteger(ledge.installed)&&ledge.installed>0&&ledge.installed<=96,'No-op or unsupported new woodland candidate must not release');
+    assert.ok(ledge.basePatches>=39,'Keep previously installed woodland meshes');
+    assert.equal(ledge.triangles,ledge.installed*160,'Count actual separate fine mesh geometry');
+    assert.equal(ledge.visibleTriangles,ledge.triangles,'New meshes must be visible');
+
     // MAYOR-400: gate the final installed network, not just the detour planner's output.
     const rootRoute=await page.evaluate(()=>window.__civitaQAControl.measuredRootRouteClearance());
     console.log('CIVITA-INSTALLED-ROOT-ROUTE',JSON.stringify({device:name,...rootRoute}));
