@@ -3062,6 +3062,45 @@ Object.defineProperty(window,"__civitaQA",{value:()=>{
    return {aerialCourt,courtRootCover,woodlandCover,slopeWoodland,outerWoodland,woodlandUnderstory,ready:b.buildingStatus==="ready"&&b.publicRealmStatus==="ready"&&writerPlacementReady,writerPlacementReady,buildingStatus:b.buildingStatus??null,fallbackMassingCount:b.fallbackMassingCount||0,publicRealmStatus:b.publicRealmStatus??null,detailStatus:b.detailStatus??null,populationStatus:b.populationStatus??null,buildings:b.measuredBuildingCount||0,paving:b.publicRealmCounts??null,details:b.detailCounts??null,furnishing:b.furnishingCounts??null,walkers:b.ambientPedestrianCount||0,facadeRecesses:b.facadeRecesses??null,gardens:b.gardenCounts??null,gardenStatus:b.gardenStatus??null,view:sceneSpace,moving:camMoving,previewHour,frame:renderer.info.render.frame,triangles:renderer.info.render.triangles,drawCalls:renderer.info.render.calls,camera:camera.position.toArray(),target:controls.target.toArray(),cameraProjection:{fovDeg:camera.fov,effectiveFovDeg:camera.getEffectiveFOV(),aspect:camera.aspect,zoom:camera.zoom,near:camera.near,far:camera.far,filmGauge:camera.filmGauge,filmOffset:camera.filmOffset,quaternion:camera.quaternion.toArray(),matrix:camera.projectionMatrix.toArray()},paused:qaPaused,lighting,renderCountersIncludeShadows:false,frames:{...frameTiming},tour:{active:Boolean(cityTour),id:cityTour?.tour.spec.id??null,progress:cityTour?cityTour.distance/cityTour.tour.total:null,distance:cityTour?.distance??null,pose:cityTour?cityTour.tour.pose(cityTour.distance):null,streetY:STREET_Y}};
 }});
 Object.defineProperty(window,"__civitaQAControl",{value:Object.freeze({
+  // MAYOR-400: examine the installed post-stair network and the actual trunk geometry.
+  // The 0.35 m swept walker radius is a model proxy, not a field measurement.
+  measuredRootRouteClearance(){
+    const root=[-28.53,7.61],walkerRadius=.35,network=town.tourNetwork();
+    const group=town.group.getObjectByName('civita-tree-trunks');
+    if(!network?.routes||!group)return {status:'unavailable'};
+    let matches=0,radius=0;
+    const matrix=new THREE.Matrix4(),v=new THREE.Vector3();
+    group.traverse(mesh=>{
+      if(!mesh.isInstancedMesh)return;
+      const p=mesh.geometry.attributes.position;
+      for(let i=0;i<mesh.count;i++){
+        mesh.getMatrixAt(i,matrix);
+        if(Math.hypot(matrix.elements[12]-root[0],matrix.elements[14]-root[1])>1e-4)continue;
+        matches++;
+        for(let j=0;j<p.count;j++){v.fromBufferAttribute(p,j).applyMatrix4(matrix);radius=Math.max(radius,Math.hypot(v.x-root[0],v.z-root[1]));}
+      }
+    });
+    if(matches!==1||!(radius>0))return {status:'trunk-unresolved',matches,radius};
+    let segments=0,minCentre=Infinity,minSwept=Infinity,invalid=0;
+    const routes=[];
+    for(const [ri,r] of network.routes.entries()){
+      if(r.deck)continue;
+      let local=false;
+      for(let j=1;j<r.points.length;j++){
+        const a=r.points[j-1],b=r.points[j],dx=b[0]-a[0],dz=b[1]-a[1];
+        const t=Math.max(0,Math.min(1,((root[0]-a[0])*dx+(root[1]-a[1])*dz)/(dx*dx+dz*dz||1)));
+        const d=Math.hypot(a[0]+t*dx-root[0],a[1]+t*dz-root[1]);
+        if(d>=2.5)continue;
+        local=true;segments++;
+        if(![a[2],b[2],d].every(Number.isFinite)){invalid++;continue;}
+        const lateral=Math.max(0,a[2]-.8,b[2]-.8);
+        minCentre=Math.min(minCentre,d);minSwept=Math.min(minSwept,d-lateral-radius-walkerRadius);
+      }
+      if(local)routes.push(ri);
+    }
+    const planner=town.group.userData.cityBuild.treeRouteDetour??null;
+    return {status:segments&&Number.isFinite(minSwept)&&!invalid?'measured':'invalid',planner,matches,radius,walkerRadius,segments,routes,minCentre,minSwept,invalid};
+  },
   // MAYOR-223: opt-in actual tree-instance inventory. No geometry changes.
   vegetationGeometry(){
     const matrix=new THREE.Matrix4(),box=new THREE.Box3(),colour=new THREE.Color();
