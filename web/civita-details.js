@@ -1,6 +1,6 @@
 import {planRegionalRetainingWalls,planRegionalBoundaryWalls,REGIONAL_WALL_ENVELOPE} from './civita-regional-walls.mjs?v=mayor367';
 import {buildCrownClearance} from './civita-tree-clearance.mjs?v=mayor268-regional-clearance';
-import {applyNearCrownDetail} from './civita-crown-relief.js?v=mayor396-valley-canopy';
+import {applyNearCrownDetail} from './civita-crown-relief.js?v=mayor399-exact-index';
 import {finishCitySurface} from './civita-surface-finish.js?v=mayor248';
 import {gateOgivalHeight} from './civita-buildings.js?v=mayor187-ogival';
 import {partitionStaticInstances} from './civita-spatial-instances.js?v=mayor240';

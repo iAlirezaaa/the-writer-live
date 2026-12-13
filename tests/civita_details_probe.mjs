@@ -425,7 +425,7 @@ console.log('CIVITA-SAN-DONATO-FIRST-TREAD-CLEARANCE-OK');
  const colors=g.attributes.color;assert.equal(colors.count,p.count);assert.ok(colors.array.every(v=>Number.isFinite(v)&&v>=.5&&v<=1));
  assert.ok(Math.max(...colors.array)-Math.min(...colors.array)>.15,'foliage has internal colour variation');
  for(const name of ['civita-tree-crowns','civita-tree-side-crowns'])for(const m of d.layer.getObjectByName(name).children)assert.equal(m.material.vertexColors,true);
- for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){const group=d.layer.getObjectByName(name);assert.equal(group.userData.instanceCount,d.counts.trees);assert.equal(group.children.reduce((s,m)=>s+m.count,0),d.counts.trees);for(const m of group.children){assert.equal(m.geometry.attributes.position.count,p.count*(m.userData.cellBand==='near'?16:m.userData.crownReliefLevel===1?4:1));assert.equal(m.material.flatShading,false);assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));}}
+ for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){const group=d.layer.getObjectByName(name);assert.equal(group.userData.instanceCount,d.counts.trees);assert.equal(group.children.reduce((s,m)=>s+m.count,0),d.counts.trees);for(const m of group.children){assert.equal(m.geometry.index?.count??m.geometry.attributes.position.count,p.count*(m.userData.cellBand==='near'?16:m.userData.crownReliefLevel===1?4:1));assert.equal(m.material.flatShading,false);assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));}}
  // MAYOR-235: weld positions for a closed single-shell topology check.
  const points=new Map(),edges=new Map(),adj=new Map();
  const id=i=>{const v=new THREE.Vector3().fromBufferAttribute(p,i),k=v.toArray().map(x=>Math.round(x*100000)).join(',');if(!points.has(k))points.set(k,points.size);return points.get(k);};
@@ -631,6 +631,22 @@ await import('./civita_spatial_instances_probe.mjs');
  assert.ok([...old].every(k=>vkeys.has(k)));
  assert.ok([...vedges.values()].every(n=>n===2));
  let near=0,far=0,middle=0,added=0;
+ const exactGeometries=new Set();
+ const verifyIndexed=(actual,original)=>{
+  assert.ok(actual.index,'refined crown must actually be indexed');
+  assert.equal(actual.index.count,original.attributes.position.count);
+  if(exactGeometries.has(actual))return;exactGeometries.add(actual);
+  const expanded=actual.toNonIndexed();
+  for(const k of Object.keys(original.attributes)){
+   const a=expanded.attributes[k].array,b=original.attributes[k].array;
+   assert.deepEqual(new Uint32Array(a.buffer,a.byteOffset,a.length),new Uint32Array(b.buffer,b.byteOffset,b.length),'bit-exact '+k);
+  }
+  assert.deepEqual(actual.boundingBox,original.boundingBox);
+  assert.ok(actual.boundingSphere.center.distanceTo(original.boundingSphere.center)<1e-9);
+  assert.ok(Math.abs(actual.boundingSphere.radius-original.boundingSphere.radius)<1e-9);
+  const u=actual.userData.crownExactIndex;assert.ok(u.newBytes<u.oldBytes&&u.vertices<u.corners);
+  console.log('CIVITA-CROWN-EXACT-INDEX',JSON.stringify(u));expanded.dispose();
+ };
  for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){
   const g=d.layer.getObjectByName(name);
   assert.equal(g.userData.instanceCount,d.counts.trees);
@@ -638,8 +654,8 @@ await import('./civita_spatial_instances_probe.mjs');
   const chosen=new Set(selectValleyCrownCells(g));
   let local=0,mid=0;
   for(const cell of g.children){
-   if(cell.userData.cellBand==='near'){assert.equal(cell.geometry.attributes.position.count,fp.count);assert.equal(cell.userData.crownReliefLevel,2);local+=cell.count;near+=cell.count;}
-   else if(chosen.has(cell)){assert.equal(cell.geometry.attributes.position.count,vp.count);assert.equal(cell.userData.crownReliefLevel,1);mid+=cell.count;middle+=cell.count;}
+   if(cell.userData.cellBand==='near'){verifyIndexed(cell.geometry,fine);assert.equal(cell.userData.crownReliefLevel,2);local+=cell.count;near+=cell.count;}
+   else if(chosen.has(cell)){verifyIndexed(cell.geometry,valley);assert.equal(cell.userData.crownReliefLevel,1);mid+=cell.count;middle+=cell.count;}
    else{assert.equal(cell.geometry.attributes.position.count,bp.count);assert.equal(cell.userData.crownReliefLevel,0);far+=cell.count;}
   }
   assert.equal(local,g.userData.nearDetailedInstances);
@@ -648,7 +664,7 @@ await import('./civita_spatial_instances_probe.mjs');
   assert.equal(g.userData.valleyAddedTriangles,mid*(vp.count-bp.count)/3);
   added+=g.userData.valleyAddedTriangles;
  }
- assert.ok(near>0&&far>0&&middle>0,'three actual crown detail bands');
+ assert.ok(near>0&&far>0&&middle>0,'three actual crown detail bands');assert.equal(exactGeometries.size,4,'two indexed LOD meshes per crown batch');
  console.log('CIVITA-VALLEY-CROWN-DETAIL-OK',{near,middle,far,added,baseTriangles:bp.count/3,valleyTriangles:vp.count/3,nearTriangles:fp.count/3});
  valley.dispose();
  base.dispose();fine.dispose();
