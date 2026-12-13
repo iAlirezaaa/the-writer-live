@@ -69,5 +69,39 @@ export function auditGardenSourceLines(data,ring){
   }
   if(segments)out.push({sourceLayer:key,sourceIndex,segments,lengthM,minY:min,maxY:max});
  }
- return {lines:out,classification:'local-array-indices-reference-lines-not-verified-terrace-crests'};
+ return {lines:out,context:auditGardenWallContext(data,ring),classification:'local-array-indices-reference-lines-not-verified-terrace-crests'};
+}
+
+// MAYOR-401: nearby measured XYZ context, no inferred terrace or new geometry.
+export function auditGardenWallContext(data,ring,margin=12){
+ if(!Number.isFinite(margin)||margin<0||margin>20)throw new RangeError('Garden context margin must be within 0–20 m');
+ if(!Array.isArray(ring)||ring.length<4||ring.some(p=>!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite))||ring[0].some((v,i)=>v!==ring.at(-1)[i]))throw new TypeError('Invalid closed garden outline');
+ const r=ring.slice(0,-1),area=r.reduce((s,p,i)=>{const q=r[(i+1)%r.length];return s+p[0]*q[1]-p[1]*q[0];},0),sgn=Math.sign(area);
+ if(!sgn)throw new TypeError('Degenerate garden outline');
+ const edges=r.map((p,i)=>{const q=r[(i+1)%r.length],dx=q[0]-p[0],dz=q[1]-p[1],len=Math.hypot(dx,dz);if(!len)throw new TypeError('Repeated garden vertex');return v=>sgn*(dx*(v[1]-p[1])-dz*(v[0]-p[0]))/len;});
+ if(edges.some(fn=>r.some(p=>fn(p)<-1e-8)))throw new TypeError('Convex outline required');
+ const rows=[];
+ for(const sourceLayer of ['retaining_walls','boundary_walls','scarps'])for(const [sourceIndex,line] of (data[sourceLayer]||[]).entries()){
+  let lengthM=0,minY=Infinity,maxY=-Infinity,segments=0,insideLengthM=0;
+  const interval=(a,b,padding)=>{
+   let lo=0,hi=1;
+   for(const edge of edges){
+    const u=edge(a)+padding,v=edge(b)+padding;
+    if(u<0&&v<0)return null;
+    if(u<0)lo=Math.max(lo,u/(u-v));else if(v<0)hi=Math.min(hi,u/(u-v));
+   }
+   return hi-lo>1e-9?[lo,hi]:null;
+  };
+  for(let i=1;i<line.length;i++){
+   const a=line[i-1],b=line[i];
+   if(!Array.isArray(a)||!Array.isArray(b)||a.length<3||b.length<3||!a.slice(0,3).every(Number.isFinite)||!b.slice(0,3).every(Number.isFinite))continue;
+   const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<1e-9)continue;
+   const c=interval(a,b,margin);if(!c)continue;
+   const d=interval(a,b,0);if(d)insideLengthM+=len*(d[1]-d[0]);
+   const heights=c.map(t=>a[2]+(b[2]-a[2])*t);
+   minY=Math.min(minY,...heights);maxY=Math.max(maxY,...heights);lengthM+=len*(c[1]-c[0]);segments++;
+  }
+  if(segments)rows.push({sourceLayer,sourceIndex,segments,lengthM,insideLengthM,minY,maxY});
+ }
+ return {marginM:margin,marginShape:'convex-offset-halfplanes-not-round-buffer',rows,classification:'adjacent-survey-lines-not-verified-terrace-levels'};
 }
