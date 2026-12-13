@@ -87,3 +87,14 @@ jobs:
       - run: node tests/civita_terrain_probe.mjs
       - run: node tests/civita_slope_woodland_probe.mjs
       - run: node tests/civita_outer_woodland_probe.mjs
+      - name: Bounded native height evidence against actual terrain sampler (research only)
+        if: github.ref == 'refs/heads/city/mayor-387-rendered-elevation'
+        run: |
+          python3 tests/civita_hrdtm_native_window.py --remote --output /tmp/civita-native-elevation.json
+          node tests/civita_hrdtm_compare_rendered.mjs /tmp/civita-native-elevation.json /tmp/civita-rendered-residual.json
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/city/mayor-387-rendered-elevation' && always()
+        with:
+          name: civita-rendered-residual-evidence
+          path: /tmp/civita-rendered-residual.json
+          retention-days: 14
