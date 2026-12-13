@@ -407,6 +407,12 @@ async function sourceCensus(){
     assert.ok(districts.every(d=>Number.isInteger(d.cells)&&d.cells>0&&d.areaM2===d.cells*.25&&d.sources.length>0&&d.connectedToPaving<=d.components));
     assert.equal(districts.reduce((n,d)=>n+d.cells,0),initial.paving.districtServiceCells);
     assert.equal(initial.paving.districtServiceM2,initial.paving.districtServiceCells*.25);
+    // MAYOR-391: distinguish installed extension from the pre-existing district surfaces.
+    assert.ok(Number.isSafeInteger(initial.paving.districtServiceExtraCells)&&initial.paving.districtServiceExtraCells>0,'Published source extension must be nonempty in the real scene');
+    assert.equal(initial.paving.districtServiceExtraM2,initial.paving.districtServiceExtraCells*.25);
+    assert.ok(districts.every(d=>Number.isSafeInteger(d.extraCells)&&d.extraCells>=0&&d.extraCells<=d.cells));
+    assert.equal(districts.reduce((n,d)=>n+d.extraCells,0),initial.paving.districtServiceExtraCells);
+    assert.ok(initial.paving.districtServiceCells-initial.paving.districtServiceExtraCells>=439,'Retain original admitted district coverage');
     assert.equal(districts.reduce((n,d)=>n+d.components,0),initial.paving.districtServiceComponents);
     assert.equal(districts.reduce((n,d)=>n+d.connectedToPaving,0),initial.paving.districtServiceAdjacentToExisting);
     console.log('CIVITA-DISTRICT-RUNTIME-CENSUS',JSON.stringify({device:name,cells:initial.paving.districtServiceCells,areaM2:initial.paving.districtServiceM2,districts}));
