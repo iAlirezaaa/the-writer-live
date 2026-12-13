@@ -150,6 +150,24 @@ export function terrainMineralBlend(steep,smoothUp,faceUp){
  return Math.max(Math.max(0,Math.min(1,steep)),ss(.10,.32,1-Math.abs(smoothUp)),1-ss(.26,.52,Math.abs(faceUp)));
 }
 
+
+// MAYOR-402: source-colour continuity on the actual rendered terrain. This
+// changes appearance, not elevations or the source plant inventory.
+// Only near-neutral pixels can reduce face-by-face colour transitions. Only
+// positively green pixels on moderate actual AND smoothed slopes can retain
+// their existing source colour. Very steep faces retain the mineral floor.
+export function terrainDrapeContinuity(steep,smoothUp,faceUp,r,g,b,hasMap=true){
+ const old=terrainMineralBlend(steep,smoothUp,faceUp);
+ if(!hasMap||![steep,smoothUp,faceUp,r,g,b].every(Number.isFinite)||Math.min(r,g,b)<0||Math.max(r,g,b)>1)return old;
+ const ss=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
+ const chroma=(Math.max(r,g,b)-Math.min(r,g,b))/Math.max(.0001,r,g,b);
+ const neutral=(1-ss(.025,.09,chroma))*ss(.45,.65,Math.abs(faceUp));
+ const continuous=ss(.10,.32,1-Math.abs(smoothUp));
+ const floor=1-ss(.26,.52,Math.abs(faceUp));
+ const green=drapeWoodlandWeight(r,g,b)*ss(.70,.88,Math.abs(smoothUp))*ss(.70,.88,Math.abs(faceUp));
+ return Math.max(floor,(old+(continuous-old)*neutral)*(1-.65*green));
+}
+
 /* MAYOR-306: Giardino del Poeta, OSM way 692742596 v1 (ODbL).
  * Same geographic vertices and alignment as web/data/civita-gardens.json and
  * civita-walks.json; tests reject drift. This is a material context, NOT a
@@ -258,6 +276,18 @@ float civitaRockPlanes(vec3 p,vec3 n){
  float steep=smoothstep(.1,.32,1.0-mix(smoothUp,faceUp,faceDetail*.85));
  // Keep existing slope gates and add a conservative mineral floor independent of camera distance.
  float mineralBlend=max(steep,max(smoothstep(.10,.32,1.0-smoothUp),1.0-smoothstep(.26,.52,faceUp)));
+ // MAYOR-402: keep the current source colour classification; only smooth
+ // moderate neutral transitions and preserve source-green moderate ground.
+ // No new green mask, plant position or terrain displacement is introduced.
+ #ifdef USE_MAP
+ vec3 sourceRGB=diffuseColor.rgb;
+ float sourceChroma=(max(max(sourceRGB.r,sourceRGB.g),sourceRGB.b)-min(min(sourceRGB.r,sourceRGB.g),sourceRGB.b))/max(.0001,max(max(sourceRGB.r,sourceRGB.g),sourceRGB.b));
+ float sourceNeutral=(1.0-smoothstep(.025,.09,sourceChroma))*smoothstep(.45,.65,faceUp);
+ float sourceGreen=smoothstep(${WOOD_CONTRAST[0]},${WOOD_CONTRAST[1]},(sourceRGB.g-sourceRGB.r)/max(.0001,sourceRGB.g+sourceRGB.r))
+                  *smoothstep(${WOOD_BLUE[0]},${WOOD_BLUE[1]},(sourceRGB.g-sourceRGB.b)/max(.0001,sourceRGB.g+sourceRGB.b));
+ float sourceGreenSupport=sourceGreen*smoothstep(.70,.88,smoothUp)*smoothstep(.70,.88,faceUp);
+ mineralBlend=max(1.0-smoothstep(.26,.52,faceUp),mix(mineralBlend,smoothstep(.10,.32,1.0-smoothUp),sourceNeutral)*(1.0-.65*sourceGreenSupport));
+ #endif
  vec3 rock=vec3(0.);
  // MAYOR-192: the expensive rock branch has exactly zero contribution on flat terrain.
  if(steep>0.0||mineralBlend>0.0){
