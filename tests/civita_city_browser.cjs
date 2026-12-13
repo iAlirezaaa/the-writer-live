@@ -354,6 +354,16 @@ async function sourceCensus(){
     await page.waitForFunction(()=>!!window.__civitaQA?.().courtRootCover?.diagnostics,{},{timeout:90000});
     await page.waitForFunction(()=>['ready','blocked'].includes(window.__civitaQA?.().aerialCourt?.eastGroundState),{},{timeout:90000});
     const initial=await state();
+    // MAYOR-400: gate the final installed network, not just the detour planner's output.
+    const rootRoute=await page.evaluate(()=>window.__civitaQAControl.measuredRootRouteClearance());
+    console.log('CIVITA-INSTALLED-ROOT-ROUTE',JSON.stringify({device:name,...rootRoute}));
+    assert.equal(rootRoute.status,'measured');
+    assert.equal(rootRoute.planner?.status,'derived-detour');
+    assert.deepEqual(rootRoute.planner.changedIndices,[11,37,86,172,258,261,262,271]);
+    assert.equal(rootRoute.matches,1);assert.equal(rootRoute.invalid,0);
+    assert.ok(rootRoute.segments>0&&rootRoute.planner.changedIndices.every(i=>rootRoute.routes.includes(i)));
+    assert.ok(rootRoute.minCentre>=.9&&rootRoute.minSwept>=-1e-6,'Final installed path swept envelope must clear actual modeled trunk');
+
     const regional=initial.details?.regionalRetaining;assert.ok(regional&&regional.accepted===79&&Math.abs(regional.lengthM-962.8558147466142)<.01,'source-supported regional retaining walls must be installed');assert.ok(regional.renderedSpans>0&&Math.abs(regional.renderedLengthM-regional.lengthM)<.01);assert.equal(regional.sourceIndices.length,regional.accepted);assert.equal(regional.considered,regional.accepted+regional.invalid+regional.ground+regional.protected+regional.buried);console.log('CIVITA-REGIONAL-WALLS-ACTUAL',JSON.stringify(regional));
     const aerial=initial.aerialCourt;console.log('CIVITA-AERIAL-COURT-ACTUAL',JSON.stringify(aerial));
     assert.equal(aerial.eastGroundState,'ready','East cover must resolve against existing rendered vegetation');assert.ok(aerial.eastOccupancy?.meshes>0);assert.ok(aerial.slopeSupport?.occupancyAvailable);assert.equal(aerial.slopeSupport.groundRelative,aerial.slopeSupport.accepted);assert.equal(aerial.slopeSupport.groundRelative,(aerial.byRegion['E-01']||0)+(aerial.byRegion['E-02']||0));assert.ok(aerial.areaM2>=375,'Previously accepted flat cells must remain');
