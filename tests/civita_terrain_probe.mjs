@@ -906,3 +906,29 @@ await import('./civita_scarp_multipoint_probe.mjs');
  assert.equal(refineInnerScarpMultiPlan(null,null,null),null);
  assert.equal(refineOuterScarpMultiPlan(null,null,null),null);
 }
+
+
+// MAYOR-402: the same source-colour gates govern broad neutral and green
+// terrain, independent of the garden polygon. No new plant or height claim.
+{
+ const {terrainDrapeContinuity,terrainMineralBlend,terrainMaterial}=await import('../web/civita-measured-terrain.js');
+ const calc=terrainDrapeContinuity;
+ const nearNeutral=[.41,.405,.40],green=[.16,.38,.08],brown=[.45,.25,.12];
+ const low=calc(.2,.86,.77,...nearNeutral),high=calc(.95,.86,.77,...nearNeutral);
+ assert.ok(Math.abs(low-high)<1e-8,'adjacent moderate neutral faces use the same continuous colour blend');
+ assert.equal(calc(.95,.86,.77,...brown),terrainMineralBlend(.95,.86,.77),'non-neutral, non-green source unchanged');
+ assert.equal(calc(.9,.84,.24,...green),1,'vertical source-green pixel is still mineral');
+ assert.equal(calc(.9,.84,.24,...nearNeutral),1,'vertical neutral pixel is still mineral');
+ assert.equal(calc(.7,.84,.84,...green,false),terrainMineralBlend(.7,.84,.84),'missing source map unchanged');
+ assert.equal(calc(.7,.84,.84,NaN,.2,.3),terrainMineralBlend(.7,.84,.84));
+ assert.ok(calc(.7,.84,.84,...green)<terrainMineralBlend(.7,.84,.84),'source-green moderate slopes retain source tone');
+ for(const rgb of [nearNeutral,green,brown])for(let f=0;f<=1;f+=.025)for(let s=0;s<=1;s+=.05){
+  const value=calc(.6,s,f,...rgb);assert.ok(Number.isFinite(value)&&value>=0&&value<=1);
+  if(f<=.26)assert.equal(value,1);
+ }
+ const shader={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>'};
+ terrainMaterial({MeshStandardMaterial:class{constructor(){this.userData={};}}},-3).onBeforeCompile(shader);
+ assert.ok(shader.fragmentShader.includes('float sourceNeutral=')&&shader.fragmentShader.includes('float sourceGreenSupport='));
+ assert.ok(shader.fragmentShader.includes('mineralBlend=max(1.0-smoothstep(.26,.52,faceUp)'));
+ console.log('CIVITA-SOURCE-DRAPE-CONTINUITY-OK',JSON.stringify({neutral:[low,high],green:calc(.7,.84,.84,...green),old:terrainMineralBlend(.7,.84,.84)}));
+}
