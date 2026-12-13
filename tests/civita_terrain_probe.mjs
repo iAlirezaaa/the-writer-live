@@ -872,3 +872,22 @@ await import('./civita_scarp_continuity_probe.mjs');
  }
  assert.ok(n>0);
 }
+
+// MAYOR-388: shared geometry and exposed boundaries including an internal hole.
+{
+ const {courtRootCoverVertices,woodlandCoverNormals}=await import('../web/civita-continuous-woodland.mjs');
+ const ring=[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0],[.5,.5]];
+ const h=(x,z)=>.1*x-.07*z;
+ const cells=[];for(let x=-2;x<2;x++)for(let z=-2;z<2;z++){if(x===0&&z===0)continue;cells.push({x,z,points:ring.map(([a,b])=>[x+a,h(x+a,z+b),z+b])});}
+ const before=JSON.stringify(cells),positions=courtRootCoverVertices(cells),nodes=new Map(),normals=woodlandCoverNormals(new Map([['court',{positions}]] )).get('court');
+ assert.equal(positions.length,cells.length*72);assert.equal(JSON.stringify(cells),before);
+ assert.ok(normals.every(Number.isFinite));
+ for(let i=0;i<positions.length;i+=3){
+  const [x,y,z]=positions.slice(i,i+3),k=x+','+z,relief=y-h(x,z);assert.ok(relief>=.025-1e-8&&relief<=.16+1e-8);
+  if(nodes.has(k))assert.ok(Math.abs(nodes.get(k)-y)<1e-8);nodes.set(k,y);
+  if((x===0||x===1)&&z>=0&&z<=1||(z===0||z===1)&&x>=0&&x<=1||x===-2||x===2||z===-2||z===2)assert.ok(Math.abs(relief-.025)<1e-8);
+  assert.ok(Math.abs(Math.hypot(...normals.slice(i,i+3))-1)<1e-6);
+ }
+ assert.ok(nodes.get('-1,-0.5')-h(-1,-.5)>.025);
+ console.log('CIVITA-ROOT-COVER-CONTINUITY-OK',cells.length,nodes.size);
+}
