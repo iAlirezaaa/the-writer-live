@@ -202,3 +202,22 @@ for(const c of mayor392Half.cells){
 assert.equal(planAerialCourtHalfInfill(p,data,walks,()=>NaN,r).areaM2,0);
 assert.equal(planAerialCourtHalfInfill({cells:[]},data,walks,()=>0,r).areaM2,0);
 console.log('MAYOR-392-COURT-HALF-INFILL',JSON.stringify({areaM2:mayor392Half.areaM2,triangles:mayor392Half.triangles}));
+
+// MAYOR-393 — mixed-resolution shared edge stays continuous, exterior stays feathered.
+import {aerialCourtMixedEdgeRGBA} from '../web/civita-aerial-court.mjs';
+{
+ const make=(x,z,step)=>({id:'fixture',x,z,points:[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0],[.5,.5]].map(([u,v])=>[x+u*step,0,z+v*step])});
+ const coarse=[make(0,0,1)],fine=[make(1,0,.5),make(1,.5,.5)];
+ const cv=aerialCourtVertices(coarse),fv=aerialCourtVertices(fine),rgb=v=>v.map(()=>.5);
+ const ca=aerialCourtMixedEdgeRGBA(coarse,fine,cv,rgb(cv),1),fa=aerialCourtMixedEdgeRGBA(coarse,fine,fv,rgb(fv),.5);
+ const alpha=(v,a,x,z)=>{const values=[];for(let i=0;i<v.length;i+=3)if(v[i]===x&&v[i+2]===z)values.push(a[i/3*4+3]);assert.ok(values.length);assert.ok(values.every(n=>n===values[0]));return values[0];};
+ assert.equal(alpha(cv,ca,1,.5),1);assert.equal(alpha(fv,fa,1,.5),1);
+ assert.equal(alpha(fv,fa,1,.25),.5);assert.equal(alpha(fv,fa,1,.75),.5);
+ assert.equal(alpha(cv,ca,1,0),0);assert.equal(alpha(fv,fa,1,0),0);
+ assert.equal(alpha(fv,fa,1.5,.5),0);assert.equal(alpha(cv,ca,0,.5),0);
+ assert.deepEqual(aerialCourtMixedEdgeRGBA(coarse,[],cv,rgb(cv),1),aerialCourtEdgeRGBA(coarse,cv,rgb(cv)));
+ const partial=[fine[0]],pv=aerialCourtVertices(partial);
+ assert.equal(alpha(pv,aerialCourtMixedEdgeRGBA(coarse,partial,pv,rgb(pv),.5),1,.25),0);
+ assert.throws(()=>aerialCourtMixedEdgeRGBA(coarse,fine,cv,rgb(cv),.25),RangeError);
+ console.log('MAYOR-393-MIXED-COURT-SEAM-OK');
+}
