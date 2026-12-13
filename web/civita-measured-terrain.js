@@ -498,19 +498,38 @@ float civitaRockPlanes(vec3 p,vec3 n){
 // Never create cover from missing pixels, and keep the core/paths/bridge clear.
 const UNDERSTORY_SPACING=7,UNDERSTORY_RADIUS=3.4,UNDERSTORY_LIMIT=480;
 const UNDERSTORY_RADII=[UNDERSTORY_RADIUS,2.4,1.5];
+// MAYOR-406: conservative broad phase only; retain exact inclusive box and strict segment predicates.
+export function woodlandObstacleIndex(boxes,segments,radius,cell=16){
+ const buckets=new Map(),overflow=[];
+ const add=(bounds,entry)=>{
+  const [x0,z0,x1,z1]=bounds.map(v=>Math.floor(v/cell));
+  if(![x0,z0,x1,z1].every(Number.isFinite)||(x1-x0+1)*(z1-z0+1)>4096){overflow.push(entry);return;}
+  for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){
+   const key=x+','+z;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(entry);
+  }
+ };
+ for(const box of boxes)add(box,{box});
+ for(const [a,b] of segments)add([Math.min(a[0],b[0])-radius,Math.min(a[1],b[1])-radius,Math.max(a[0],b[0])+radius,Math.max(a[1],b[1])+radius],{a,b});
+ const hits=(entry,x,z)=>{
+  if(entry.box){const b=entry.box;return x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3];}
+  const {a,b}=entry,dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));
+  return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<radius;
+ };
+ return (x,z)=>(buckets.get(Math.floor(x/cell)+','+Math.floor(z/cell))||[]).some(e=>hits(e,x,z))||overflow.some(e=>hits(e,x,z));
+}
 export function woodlandUnderstoryPlan(grid,weightAt,heightAt,data={}, {fineInfill=false,fineDiagnostics=null}={}){
  const [x0,z0,x1,z1]=grid.extent,r=UNDERSTORY_RADIUS;
  const boxes=(data.volumes||[]).map(({ring})=>[Math.min(...ring.map(p=>p[0]))-r-1,Math.min(...ring.map(p=>p[1]))-r-1,Math.max(...ring.map(p=>p[0]))+r+1,Math.max(...ring.map(p=>p[1]))+r+1]);
  const paths=[...(data.paths||[]).map(p=>p.points),...(data.bridge_edges||[])].filter(Array.isArray);
  const segments=paths.flatMap(line=>line.slice(1).map((b,i)=>[line[i],b]));
- const near=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<r+3;};
+ const blocked=woodlandObstacleIndex(boxes,segments,r+3);
  const candidates=[],infill=[];
  // Retain the original lattice, then sample three half-cell phases. Each
  // candidate must pass the unchanged source/relief/clearance gates.
  for(const [phaseX,phaseZ] of [[0,0],[.5,0],[0,.5],[.5,.5]])for(let ix=Math.ceil((x0+r)/UNDERSTORY_SPACING-phaseX);(ix+phaseX)*UNDERSTORY_SPACING<=x1-r;ix++)for(let iz=Math.ceil((z0+r)/UNDERSTORY_SPACING-phaseZ);(iz+phaseZ)*UNDERSTORY_SPACING<=z1-r;iz++){
   const x=(ix+phaseX)*UNDERSTORY_SPACING,z=(iz+phaseZ)*UNDERSTORY_SPACING;
   if(x>-140-r&&x<180+r&&z>-115-r&&z<80+r)continue;
-  if(boxes.some(b=>x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3])||segments.some(([a,b])=>near(x,z,a,b)))continue;
+  if(blocked(x,z))continue;
   // Narrow wooded ledges can support a smaller footprint, without relaxing
   // the same 25 source samples, slope angle, or maximum-radius path clearance.
   for(const radius of UNDERSTORY_RADII){
@@ -563,7 +582,7 @@ export function woodlandUnderstoryPlan(grid,weightAt,heightAt,data={}, {fineInfi
    if(!(weightAt(x,z)>=.85)){stats.source++;continue;}
    if(!rootClear(x,z)){stats.root++;continue;}
    if(accepted.some(a=>Math.hypot(x-a.x,z-a.z)<a.radius+fineRadius+.1)){stats.existing++;continue;}
-   if(boxes.some(b=>x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3])||segments.some(([a,b])=>near(x,z,a,b))){stats.obstacle++;continue;}
+   if(blocked(x,z)){stats.obstacle++;continue;}
    const heights=[];let supported=true;
    for(let i=-2;i<=2&&supported;i++)for(let j=-2;j<=2;j++){
     const px=x+i*fineRadius/2,pz=z+j*fineRadius/2,w=weightAt(px,pz),h=heightAt(px,pz);
