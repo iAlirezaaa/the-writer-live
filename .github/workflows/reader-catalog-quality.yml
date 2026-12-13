@@ -56,8 +56,19 @@ jobs:
           reader = Path("web/read.js").read_text(encoding="utf-8")
           html = Path("web/read.html").read_text(encoding="utf-8")
           assert "owner_shared" in book and "owner_shared" in reader
-          assert 'id="covers"' in html and "library.css" in html
-          print("READER-CURRENT-UI-OK")
+          # The old shelf is test-only; the active staged room and standalone
+          # book shell are different entries. Verify each actual contract.
+          shelf = Path("tests/fixtures/legacy-reader-shelf.html").read_text(encoding="utf-8")
+          assert 'id="covers"' in shelf and "library.css" in shelf and 'role="search"' in shelf
+          assert 'id="reader-back"' in html and "reader-shell.js" in html
+          assert 'id="covers"' not in html
+          from tools.stage_reference_room import canonical_html, verify
+          verify()
+          staged = canonical_html()
+          assert 'name="reader-mode" content="reference-empty"' in staged
+          assert 'id="covers"' in staged and 'id="room"' in staged
+          assert '../web/reference-room/room.js?' in staged
+          print("READER-CURRENT-UI-OK: historical shelf, actual shell, verified canonical room")
           PY
       - name: Upload focused reader TAP report
         if: always()
