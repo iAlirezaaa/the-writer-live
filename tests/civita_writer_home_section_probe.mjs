@@ -824,3 +824,17 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  assert.equal(home.houseIdentityVerified,false);assert.equal(section.targets.length,3);
  console.log('CIVITA-WRITER-TERRACE-CANOPY-OK',{horizontal,leaves:canopy.count,trailing:leaf.count});
 }
+
+// MAYOR-407: run the parcel evidence in the actual city data-regression gate.
+{
+ const {compareWriterParcelEvidence}=await import('../web/civita-parcel-evidence.mjs');
+ const snapshot=JSON.parse(readFileSync(file('civita-osm-snapshot.json'),'utf8'));
+ const walks=JSON.parse(readFileSync(file('civita-walks.json'),'utf8'));
+ const evidence=compareWriterParcelEvidence(snapshot,data,walks);
+ assert.equal(evidence.identityVerified,false);
+ assert.equal(evidence.raw.candidates[0].id,home.volumeId);
+ assert.equal(evidence.walkingOffsetSensitivity.candidates[0].id,home.volumeId);
+ assert.ok(Math.abs(evidence.raw.candidates[0].intersectionM2-20.308496)<.001);
+ assert.ok(Math.abs(evidence.walkingOffsetSensitivity.candidates[0].intersectionM2-60.446034)<.001);
+ console.log('CIVITA-WRITER-PARCEL-EVIDENCE',JSON.stringify(evidence));
+}
