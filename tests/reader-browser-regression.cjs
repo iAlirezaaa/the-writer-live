@@ -185,6 +185,12 @@ async function main() {
       });
       const page = await context.newPage();
       page.setDefaultTimeout(12000);
+      // This fixture explicitly promises no third-party assets. Remote CSS @import
+      // can block DOMContentLoaded indefinitely in offline CI. Isolate only the
+      // known font providers; local requests and all functional assertions remain.
+      for (const host of ["fonts.googleapis.com", "fonts.gstatic.com", "cdnjs.cloudflare.com"]) {
+        await page.route("https://" + host + "/**", route => route.fulfill({ status: 200, contentType: route.request().resourceType() === "stylesheet" ? "text/css" : "application/octet-stream", body: "" }));
+      }
       page.on("pageerror", error => row.pageErrors.push(error.message));
       page.on("console", message => { if (message.type() === "error") row.consoleErrors.push(message.text()); });
       await page.addInitScript(() => {
