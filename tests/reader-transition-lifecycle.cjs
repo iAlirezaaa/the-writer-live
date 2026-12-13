@@ -1,5 +1,5 @@
 'use strict';
-// Production DOM/CSS/modules in Chromium. Only API, history and storage are
+// Historical shelf DOM with current CSS/modules in Chromium. Only API, history and storage are
 // fixtures. Pause WAAPI to make each interruption phase deterministic.
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '..');
 const out = path.resolve(process.env.READER_LIFECYCLE_ARTIFACTS || path.join(root, 'reader-browser-artifacts/transition-lifecycle'));
 const story = {id:'transition-qa', title:'آزمون حرکت کتاب', stage:'داستان کوتاه', status:'accepted', words:500, created:'2026-11-12T00:00:00Z', body:Array(20).fill('نور از پنجره به اتاق رسید. کتاب روی میز بود و صدای باران از کوچه می‌آمد.').join('\n\n'), check:''};
 async function load(page) {
-  let html = await fs.readFile(path.join(root,'web/read.html'),'utf8');
+  let html = await fs.readFile(path.join(root,'tests/fixtures/legacy-reader-shelf.html'),'utf8');
   html = html.replace(/<link\b[^>]*>/g,'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,'');
   const css = await Promise.all(['style.css','book.css','library.css','reader-room.css','library-preview.css'].map(async name => (await fs.readFile(path.join(root,'web',name),'utf8')).replace(/@font-face\s*\{[^}]*\}|@import\s+url\([^)]*\)\s*;/g,'')));
   await page.setContent(html.replace('</head>',`<style>${css.join('\n')}</style></head>`));

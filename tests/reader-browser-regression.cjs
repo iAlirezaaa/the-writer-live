@@ -42,9 +42,9 @@ async function within(promise, label, timeout = 12000) {
 }
 async function startServer() {
   const failures = new Set(), holds = new Map(), writes = [];
-  // Public CI must exercise the actual published HTML; private CI uses source.
-  const publicEntry = path.join(root, "read/index.html");
-  const readerEntry = await fs.access(publicEntry).then(() => publicEntry, () => path.join(root, "web/read.html"));
+  // The old shelf engine has its own historical DOM fixture. /read/ is now
+  // the canonical staged WebGL room, tested by reader-reference-entry.cjs.
+  const readerEntry = path.join(root, "tests/fixtures/legacy-reader-shelf.html");
   const send = (response, status, value) => {
     if (response.destroyed) return;
     response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
@@ -70,7 +70,7 @@ async function startServer() {
         return;
       }
       let file;
-      if (["/", "/read", "/read/"].includes(pathname)) file = readerEntry;
+      if (pathname === "/legacy-reader-test/") file = readerEntry;
       else if (pathname.startsWith("/web/")) {
         file = path.resolve(root, "." + pathname);
         if (!file.startsWith(path.join(root, "web") + path.sep)) { send(response, 403, { error: "Outside frontend" }); return; }
@@ -206,7 +206,7 @@ async function main() {
         summary.screenshots.push(filename);
       };
       try {
-        await page.goto(server.origin + "/read/", { waitUntil: "domcontentloaded" });
+        await page.goto(server.origin + "/legacy-reader-test/", { waitUntil: "domcontentloaded" });
         await shelfReady(page);
         await run({ page, capture, server, row });
         await settled(page);

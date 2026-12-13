@@ -1,5 +1,5 @@
 'use strict';
-// Real browser/layout, actual production HTML/CSS/modules, in-memory synthetic
+// Real browser/layout, historical shelf DOM and current CSS/modules, in-memory synthetic
 // story API and offline fonts. No server, credentials or publication writes.
 const assert=require('node:assert/strict');
 const fs=require('node:fs/promises');
@@ -18,7 +18,7 @@ async function animation(page,cls,index,finish=false){
  await frames(page);
 }
 async function load(page){
- let html=await fs.readFile(path.join(root,'web/read.html'),'utf8');
+ let html=await fs.readFile(path.join(root,'tests/fixtures/legacy-reader-shelf.html'),'utf8');
  html=html.replace(/<link\b[^>]*>/g,'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,'');
  const css=await Promise.all(['style.css','book.css','library.css','reader-room.css'].map(async name=>(await fs.readFile(path.join(root,'web',name),'utf8')).replace(/@font-face\s*\{[^}]*\}|@import\s+url\([^)]*\)\s*;/g,'')));
  await page.setContent(html.replace('</head>',`<style>${css.join('\n')}</style></head>`));
@@ -51,7 +51,7 @@ async function openedParity(page,label){
 async function main(){
  await fs.mkdir(out,{recursive:true});
  const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{})});
- const report={browser:browser.version(),fixture:'Actual production DOM/CSS/modules; synthetic API and offline fonts',cases:[]};
+ const report={browser:browser.version(),fixture:'Historical shelf DOM with current CSS/modules; synthetic API and offline fonts',cases:[]};
  try{
  for(const [width,height]of [[1280,900],[768,1024],[375,812],[812,375]])for(const index of [0,1]){
   const name=`${width}x${height}-${index?'spine':'face'}`,row={name,errors:[]};report.cases.push(row);
