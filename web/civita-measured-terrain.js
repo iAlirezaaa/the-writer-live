@@ -498,7 +498,7 @@ float civitaRockPlanes(vec3 p,vec3 n){
 // Never create cover from missing pixels, and keep the core/paths/bridge clear.
 const UNDERSTORY_SPACING=7,UNDERSTORY_RADIUS=3.4,UNDERSTORY_LIMIT=480;
 const UNDERSTORY_RADII=[UNDERSTORY_RADIUS,2.4,1.5];
-export function woodlandUnderstoryPlan(grid,weightAt,heightAt,data={}){
+export function woodlandUnderstoryPlan(grid,weightAt,heightAt,data={}, {fineInfill=false,fineDiagnostics=null}={}){
  const [x0,z0,x1,z1]=grid.extent,r=UNDERSTORY_RADIUS;
  const boxes=(data.volumes||[]).map(({ring})=>[Math.min(...ring.map(p=>p[0]))-r-1,Math.min(...ring.map(p=>p[1]))-r-1,Math.max(...ring.map(p=>p[0]))+r+1,Math.max(...ring.map(p=>p[1]))+r+1]);
  const paths=[...(data.paths||[]).map(p=>p.points),...(data.bridge_edges||[])].filter(Array.isArray);
@@ -535,6 +535,54 @@ export function woodlandUnderstoryPlan(grid,weightAt,heightAt,data={}){
   if(accepted.length>=UNDERSTORY_LIMIT)break;
   if(accepted.some(a=>Math.hypot(p.x-a.x,p.z-a.z)<p.radius+a.radius+.1))continue;
   accepted.push(p);
+ }
+ // MAYOR-403: source-supported narrow ledge gaps near the village. This
+ // is a deterministic study of the existing colour drape, not a species or
+ // canopy survey. Keep the previous plan intact. New positions must pass
+ // the same 25 source/height probes, mapped root and structure clearance.
+ if(fineInfill&&accepted.length<UNDERSTORY_LIMIT){
+  const fineRadius=1.5,step=UNDERSTORY_SPACING/4,maxNew=96,fine=[];
+  // MAYOR-404: full measured inner colour/DEM extent; unchanged source, slope, root and obstacle gates.
+  const stats={extent:[...grid.extent],visited:0,core:0,source:0,root:0,existing:0,obstacle:0,samples:0,relief:0,qualified:0,overlap:0,accepted:0};
+  const roots=new Map(),rootCell=4;
+  for(const t of [...(data.trees_measured||[]),...(data.trees_scattered||[])]){
+   const [x,z]=t;if(!Number.isFinite(x)||!Number.isFinite(z))continue;
+   const key=Math.floor(x/rootCell)+','+Math.floor(z/rootCell);
+   if(!roots.has(key))roots.set(key,[]);roots.get(key).push([x,z]);
+  }
+  const rootClear=(x,z)=>{
+   const cx=Math.floor(x/rootCell),cz=Math.floor(z/rootCell);
+   for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const [tx,tz] of roots.get((cx+i)+','+(cz+j))||[])if(Math.hypot(x-tx,z-tz)<fineRadius+.7)return false;
+   return true;
+  };
+  for(let ix=Math.ceil((x0+r)/step);ix*step<=x1-r;ix++)for(let iz=Math.ceil((z0+r)/step);iz*step<=z1-r;iz++){
+   if(ix%2===0&&iz%2===0)continue;
+   const x=ix*step,z=iz*step;
+   stats.visited++;
+   if(x>-140-r&&x<180+r&&z>-115-r&&z<80+r){stats.core++;continue;}
+   if(!(weightAt(x,z)>=.85)){stats.source++;continue;}
+   if(!rootClear(x,z)){stats.root++;continue;}
+   if(accepted.some(a=>Math.hypot(x-a.x,z-a.z)<a.radius+fineRadius+.1)){stats.existing++;continue;}
+   if(boxes.some(b=>x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3])||segments.some(([a,b])=>near(x,z,a,b))){stats.obstacle++;continue;}
+   const heights=[];let supported=true;
+   for(let i=-2;i<=2&&supported;i++)for(let j=-2;j<=2;j++){
+    const px=x+i*fineRadius/2,pz=z+j*fineRadius/2,w=weightAt(px,pz),h=heightAt(px,pz);
+    if(!Number.isFinite(w)||w<.85||!Number.isFinite(h)){supported=false;break;}heights.push(h);
+   }
+   if(!supported){stats.samples++;continue;}
+   if(Math.max(...heights)-Math.min(...heights)>2*fineRadius/r){stats.relief++;continue;}
+   stats.qualified++;
+   const hash=(Math.imul(ix,73856093)^Math.imul(iz,19349663))>>>0;
+   fine.push({x,z,y:Math.min(...heights),radius:fineRadius,tone:(hash%997)/997,hash,fineInfill:true});
+  }
+  let count=0;
+  for(const p of fine.sort(order)){
+   if(count>=maxNew||accepted.length>=UNDERSTORY_LIMIT)break;
+   if(accepted.some(a=>Math.hypot(p.x-a.x,p.z-a.z)<p.radius+a.radius+.1)){stats.overlap++;continue;}
+   accepted.push(p);count++;
+  }
+  stats.accepted=count;
+  if(fineDiagnostics)Object.assign(fineDiagnostics,stats);
  }
  return accepted;
 }
@@ -592,13 +640,15 @@ export function woodlandMeshCensus(group){
 function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
  const sample=woodlandImageSampler(texture.image,grid.extent);
  if(!sample){layer.userData.understoryStatus='no-sampler';return;}
- const plan=woodlandUnderstoryPlan(grid,sample,heightAt,data).map(p=>({...p,lobes:woodlandLobes(p,heightAt)})).filter(p=>p.lobes.length===2);
+ const fineDiagnostics={};
+ const plan=woodlandUnderstoryPlan(grid,sample,heightAt,data,{fineInfill:true,fineDiagnostics}).map(p=>({...p,lobes:woodlandLobes(p,heightAt)})).filter(p=>p.lobes.length===2);
+ layer.userData.understoryFineDiagnostics=fineDiagnostics;
  layer.userData.understoryStatus=plan.length?'ready':'empty';
  if(!plan.length)return;
  const group=new THREE.Group();group.name='civita-woodland-understory-study';
  const template=new THREE.IcosahedronGeometry(1,1),a=template.attributes.position,blocks=new Map(),fallback=[];
  const colour=(p,k)=>[.055+p.tone*.035,.115+p.tone*.065,.028+p.tone*.023].map(v=>v*(k?.85:1));
- let detailed=0;
+ let detailed=0,fineInstalled=0,fineRejected=0;
  for(const p of plan){
   const positions=[],colors=[],normals=[];let valid=true;
   for(let k=0;k<2;k++){
@@ -613,10 +663,10 @@ function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
   }
   // All-or-nothing per original patch. Preserve the last released geometry
   // on any unsupported added vertex; never consume a new planting position.
-  if(!valid){fallback.push(p);continue;}
-  const key=Math.floor(p.x/48)+','+Math.floor(p.z/48);
+  if(!valid){if(p.fineInfill)fineRejected++;else fallback.push(p);continue;}
+  const key=(p.fineInfill?'fine-':'')+Math.floor(p.x/48)+','+Math.floor(p.z/48);
   if(!blocks.has(key))blocks.set(key,{positions:[],normals:[],colors:[]});
-  const b=blocks.get(key);b.positions.push(...positions);b.normals.push(...normals);b.colors.push(...colors);detailed++;
+  const b=blocks.get(key);b.positions.push(...positions);b.normals.push(...normals);b.colors.push(...colors);detailed++;if(p.fineInfill)fineInstalled++;
  }
  const trianglesPerPatch=a.count/3*2;template.dispose();
  const mat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,vertexColors:true});
@@ -630,9 +680,11 @@ function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
   fallback.forEach((p,i)=>p.lobes.forEach((l,k)=>{dummy.position.set(l.x,l.y,l.z);dummy.rotation.set(0,l.yaw,0);dummy.scale.set(l.sx,l.sy,l.sz);dummy.updateMatrix();mesh.setMatrixAt(i*2+k,dummy.matrix);mesh.setColorAt(i*2+k,color.setRGB(...colour(p,k)));}));
   mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();mesh.receiveShadow=true;group.add(mesh);
  }
- group.userData={interpretive:true,source:'2014 DBGT colour drape proxy',patches:plan.length,detailedPatches:detailed,retainedPatches:fallback.length,geometryBudget:detailed*trianglesPerPatch+fallback.length*40,physicalCollider:false};
+ const installed=detailed+fallback.length;
+ group.userData={interpretive:true,source:'2014 DBGT colour drape proxy',patches:installed,fineInstalled,fineRejected,detailedPatches:detailed,retainedPatches:fallback.length,geometryBudget:detailed*trianglesPerPatch+fallback.length*40,physicalCollider:false};
  const census=woodlandMeshCensus(group);group.userData.census=census;
- layer.userData.understorySupportDiagnostics={patches:plan.length,detailedPatches:detailed,retainedPatches:fallback.length,triangles:census.triangles,declaredTriangles:group.userData.geometryBudget,census,interpretive:true};
+ layer.userData.understoryStatus=installed?'ready':'empty';
+ layer.userData.understorySupportDiagnostics={patches:installed,fineInstalled,fineRejected,fineEnvelopeM2:fineInstalled*Math.PI*1.5**2,detailedPatches:detailed,retainedPatches:fallback.length,triangles:census.triangles,declaredTriangles:group.userData.geometryBudget,census,interpretive:true};
  layer.add(group);
 }
 
