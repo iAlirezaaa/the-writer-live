@@ -602,7 +602,7 @@ await import('./civita_spatial_instances_probe.mjs');
 
 // MAYOR-249: real Three.js geometry, preserved source transforms/counts and bounded close crowns.
 {
- const {crownEdgePoint,refineCrownGeometry}=await import('../web/civita-crown-relief.js');
+ const {crownEdgePoint,refineCrownGeometry,refineValleyCrownGeometry,selectValleyCrownCells,VALLEY_CROWN_POLICY}=await import('../web/civita-crown-relief.js');
  const {treeCanopyGeometry}=await import('../web/civita-details.js');
  const base=treeCanopyGeometry(THREE),fine=refineCrownGeometry(THREE,base);
  const bp=base.attributes.position,fp=fine.attributes.position;
@@ -620,17 +620,37 @@ await import('./civita_spatial_instances_probe.mjs');
  const shared=new Map();let minDot=1;
  for(let i=0;i<fp.count;i++){const v=new THREE.Vector3().fromBufferAttribute(fp,i),n=new THREE.Vector3().fromBufferAttribute(fine.attributes.normal,i);assert.ok(v.length()<=1.001);assert.ok(Number.isFinite(v.length()));assert.ok(Math.abs(n.length()-1)<1e-5);const dot=n.dot(v.clone().normalize());assert.ok(dot>0,'outward relief normal');minDot=Math.min(minDot,dot);const k=key(fp,i),old=shared.get(k);if(old)assert.ok(old.distanceTo(n)<1e-5,'shared normals must match');else shared.set(k,n);}
  assert.ok(minDot<.99,'actual relief should have nonradial normals');
- let near=0,far=0;
+ const valley=refineValleyCrownGeometry(THREE,base),vp=valley.attributes.position;
+ assert.equal(vp.count,bp.count*4);
+ const vkeys=new Set(),vedges=new Map();
+ for(let i=0;i<vp.count;i+=3){
+  const ks=[0,1,2].map(j=>key(vp,i+j));
+  for(const k of ks)vkeys.add(k);
+  for(let j=0;j<3;j++){const k=[ks[j],ks[(j+1)%3]].sort().join('|');vedges.set(k,(vedges.get(k)||0)+1);}
+ }
+ assert.ok([...old].every(k=>vkeys.has(k)));
+ assert.ok([...vedges.values()].every(n=>n===2));
+ let near=0,far=0,middle=0,added=0;
  for(const name of ['civita-tree-crowns','civita-tree-side-crowns']){
   const g=d.layer.getObjectByName(name);
   assert.equal(g.userData.instanceCount,d.counts.trees);
   assert.equal(g.children.reduce((s,m)=>s+m.count,0),d.counts.trees);
-  let local=0;
-  for(const cell of g.children){if(cell.userData.cellBand==='near'){assert.equal(cell.geometry.attributes.position.count,fp.count);assert.ok(cell.geometry.userData.nearCrownRelief);local+=cell.count;near+=cell.count;}else{assert.equal(cell.geometry.attributes.position.count,bp.count);far+=cell.count;}}
+  const chosen=new Set(selectValleyCrownCells(g));
+  let local=0,mid=0;
+  for(const cell of g.children){
+   if(cell.userData.cellBand==='near'){assert.equal(cell.geometry.attributes.position.count,fp.count);assert.equal(cell.userData.crownReliefLevel,2);local+=cell.count;near+=cell.count;}
+   else if(chosen.has(cell)){assert.equal(cell.geometry.attributes.position.count,vp.count);assert.equal(cell.userData.crownReliefLevel,1);mid+=cell.count;middle+=cell.count;}
+   else{assert.equal(cell.geometry.attributes.position.count,bp.count);assert.equal(cell.userData.crownReliefLevel,0);far+=cell.count;}
+  }
   assert.equal(local,g.userData.nearDetailedInstances);
+  assert.equal(mid,g.userData.valleyDetailedInstances);
+  assert.ok(mid<=VALLEY_CROWN_POLICY.maxInstances);
+  assert.equal(g.userData.valleyAddedTriangles,mid*(vp.count-bp.count)/3);
+  added+=g.userData.valleyAddedTriangles;
  }
- assert.ok(near>0&&far>0,'real near and far crown batches');
- console.log('CIVITA-NEAR-CROWN-DETAIL-OK',{near,far,baseTriangles:bp.count/3,nearTriangles:fp.count/3});
+ assert.ok(near>0&&far>0&&middle>0,'three actual crown detail bands');
+ console.log('CIVITA-VALLEY-CROWN-DETAIL-OK',{near,middle,far,added,baseTriangles:bp.count/3,valleyTriangles:vp.count/3,nearTriangles:fp.count/3});
+ valley.dispose();
  base.dispose();fine.dispose();
 }
 
