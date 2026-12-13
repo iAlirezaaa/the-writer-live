@@ -872,3 +872,26 @@ await import('./civita_scarp_continuity_probe.mjs');
  }
  assert.ok(n>0);
 }
+
+ // MAYOR-388: source-gated 1m boundary cells extend an existing admitted footprint only.
+ {
+  const {planContinuousWoodland,planWoodlandBoundaryInfill,woodlandCoverBlocks}=await import('../web/civita-continuous-woodland.mjs');
+  const extent=[0,0,6,4],weight=(x,z)=>x<=3?1:0,height=(x,z)=>.1*x-.07*z;
+  const data={volumes:[{ring:[[-20,-20],[-18,-20],[-18,-18],[-20,-18]],base_y:30}],trees_measured:[],paths:[]};
+  const walks={routes:[{points:[[-30,-30,1],[-29,-30,1]]}]};
+  const base=planContinuousWoodland(extent,weight,height,data,walks),snapshot=JSON.stringify(base);
+  assert.equal(base.cells.length,2);assert.equal(base.areaM2,8);
+  const fine=planWoodlandBoundaryInfill(extent,weight,height,data,walks,base);
+  assert.equal(fine.areaM2,4);assert.equal(JSON.stringify(base),snapshot);assert.equal(fine.disconnected,0);
+  assert.ok(fine.cells.every(c=>c.x===2&&c.samples.every(p=>p.w>=.92&&Number.isFinite(p.y))));
+  const positions=[...woodlandCoverBlocks(fine,{maxRelief:.28}).values()].flatMap(b=>b.positions);
+  assert.equal(positions.length,fine.cells.length*72);
+  for(let i=0;i<positions.length;i+=3){const [x,y,z]=positions.slice(i,i+3);assert.ok(y-height(x,z)>=.035-1e-8&&y-height(x,z)<=.28+1e-8);if(x===2)assert.ok(Math.abs(y-height(x,z)-.035)<1e-8);}
+  const disconnectedWeight=(x,z)=>x<=2||x>=3?1:0;
+  const blocked=planWoodlandBoundaryInfill(extent,disconnectedWeight,height,data,walks,base);
+  assert.ok(blocked.cells.every(c=>c.x!==3),'Isolated cells not connected to admitted footprint must remain empty');
+  assert.equal(planWoodlandBoundaryInfill(extent,weight,height,data,walks,base,0).areaM2,0);
+  const route={routes:[{points:[[2,-1,1],[2,5,1]]}]};
+  assert.equal(planWoodlandBoundaryInfill(extent,weight,height,data,route,base).areaM2,0);
+  console.log('CIVITA-WOODLAND-BOUNDARY-INFILL-OK',JSON.stringify({coarseM2:base.areaM2,fineM2:fine.areaM2,triangles:positions.length/9}));
+ }

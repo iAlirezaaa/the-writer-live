@@ -14,9 +14,12 @@ const ring=[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0]];
 const dist=(x,z,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz);};
 const valid=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]);
 const key=(i,j)=>i+','+j;
-export function planContinuousWoodland(extent,weightAt,heightAt,data,walks,{includeResidual=true}={}){
+export function planContinuousWoodland(extent,weightAt,heightAt,data,walks,{includeResidual=true,step=2,candidateCells=null}={}){
+ // MAYOR-388: default 2m admission is unchanged. Optional 1m boundary infill
+ // applies the same conservative 2m clearance and all source/height gates.
+ const STEP=step,cellArea=STEP*STEP;
  const empty={cells:[],areaM2:0,bySector:{},reason:'missing-source'};
- if(!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite)||typeof weightAt!=='function'||typeof heightAt!=='function'||!walks?.routes?.length||!data?.volumes?.length)return empty;
+ if((STEP!==2&&STEP!==1)||(STEP===1&&(!(candidateCells instanceof Set)||candidateCells.size>10000))||!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite)||typeof weightAt!=='function'||typeof heightAt!=='function'||!walks?.routes?.length||!data?.volumes?.length)return empty;
  const [x0,z0,x1,z1]=extent;if(x1<=x0||z1<=z0)return empty;
  const boxes=data.volumes.filter(v=>v.ring?.length>=3&&v.ring.every(valid)&&Number.isFinite(v.base_y)).map(v=>{const xs=v.ring.map(p=>p[0]),zs=v.ring.map(p=>p[1]);return {base:v.base_y,box:[Math.min(...xs),Math.min(...zs),Math.max(...xs),Math.max(...zs)]};});
  if(!boxes.length)return empty;
@@ -56,9 +59,10 @@ export function planContinuousWoodland(extent,weightAt,heightAt,data,walks,{incl
   return distance>=4+Math.SQRT2&&distance<=55&&Number.isFinite(y)?{distance,y}:null;
  };
  const i0=Math.max(0,Math.ceil((AREA[0]-x0)/STEP)),i1=Math.floor((Math.min(x1,AREA[2])-x0)/STEP),j0=Math.max(0,Math.ceil((AREA[1]-z0)/STEP)),j1=Math.floor((Math.min(z1,AREA[3])-z0)/STEP);
- if((i1-i0)*(j1-j0)>50000)return {...empty,reason:'budget'};
- for(let i=i0;i<i1;i++)for(let j=j0;j<j1;j++){
-  const x=x0+i*STEP,z=z0+j*STEP,cx=x+1,cz=z+1;
+ if(STEP===2&&(i1-i0)*(j1-j0)>50000)return {...empty,reason:'budget'};
+ function* indices(){if(candidateCells){for(const id of candidateCells){const [i,j]=id.split(',').map(Number);if(Number.isInteger(i)&&Number.isInteger(j)&&i>=i0&&i<i1&&j>=j0&&j<j1)yield [i,j];}}else for(let i=i0;i<i1;i++)for(let j=j0;j<j1;j++)yield [i,j];}
+ for(const [i,j] of indices()){
+  const x=x0+i*STEP,z=z0+j*STEP,cx=x+STEP/2,cz=z+STEP/2;
   const core=x>=CORE_AREA[0]&&x+STEP<=CORE_AREA[2]&&z>=CORE_AREA[1]&&z+STEP<=CORE_AREA[3];
   const bridge=core?null:bridgeAnchor(cx,cz);
   const south=!core&&!bridge&&southAnchor(cx,cz);
@@ -66,7 +70,7 @@ export function planContinuousWoodland(extent,weightAt,heightAt,data,walks,{incl
   const residual=!core&&!bridge&&!south;
   if(residual&&!includeResidual)continue;
   if(residual)diagnostics.residualConsidered++;
-  const threshold=core?MIN_WEIGHT:.92;
+  const threshold=STEP===1?.92:core?MIN_WEIGHT:.92;
   if(!(weightAt(cx,cz)>=threshold)){diagnostics.sourceRejected++;if(residual)diagnostics.residualSourceRejected++;continue;}
   let nearest=null,d=Infinity;for(const v of boxes){const q=boxDist(cx,cz,v.box);if(q<d){d=q;nearest=v;}}
   if(!nearest||d<4+Math.SQRT2||((core||south||residual)&&d>100)){diagnostics.structureRejected++;if(residual)diagnostics.residualStructureRejected++;continue;}
@@ -77,14 +81,34 @@ export function planContinuousWoodland(extent,weightAt,heightAt,data,walks,{incl
   if(samples.some(q=>!Number.isFinite(q.y)||q.y>(bridge?bridge.y-4:nearest.base-12))){diagnostics.heightRejected++;if(residual)diagnostics.residualHeightRejected++;continue;}
   let steep=false;for(let a=0;a<samples.length;a++)for(let b=a+1;b<samples.length;b++){const q=samples[a],r=samples[b];if(Math.abs(q.y-r.y)>MAX_SLOPE*Math.hypot(q.x-r.x,q.z-r.z)+1e-7)steep=true;}
   if(steep){diagnostics.slopeRejected++;if(residual)diagnostics.residualSlopeRejected++;continue;}
-  const sector=(cz<0?'north':'south')+'-'+(cx<0?'west':'east');bySector[sector]=(bySector[sector]||0)+4;
-  if(bridge){diagnostics.bridgeExtensionCells++;diagnostics.bridgeExtensionM2+=4;}
-  if(south){diagnostics.southExtensionCells++;diagnostics.southExtensionM2+=4;}
-  if(residual){diagnostics.residualCells++;diagnostics.residualM2+=4;diagnostics.residualBySector[sector]=(diagnostics.residualBySector[sector]||0)+4;}
+  const sector=(cz<0?'north':'south')+'-'+(cx<0?'west':'east');bySector[sector]=(bySector[sector]||0)+cellArea;
+  if(bridge){diagnostics.bridgeExtensionCells++;diagnostics.bridgeExtensionM2+=cellArea;}
+  if(south){diagnostics.southExtensionCells++;diagnostics.southExtensionM2+=cellArea;}
+  if(residual){diagnostics.residualCells++;diagnostics.residualM2+=cellArea;diagnostics.residualBySector[sector]=(diagnostics.residualBySector[sector]||0)+cellArea;}
   cells.push({i,j,x,z,samples,...(bridge?{bridgeExtension:true}:south?{southExtension:true}:residual?{residualExtension:true}:{})});
  }
- return {cells,areaM2:cells.length*4,bySector,diagnostics,reason:cells.length?'ready':'empty'};
+ return {cells,areaM2:cells.length*cellArea,bySector,diagnostics,reason:cells.length?'ready':'empty'};
 }
+
+// MAYOR-388: inspect only the boundary of previously admitted 2m cells.
+// No random plant locations; retain every coarse cell and conservatively screen
+// each fine cell against the same source, terrain, buildings and routes.
+export function planWoodlandBoundaryInfill(extent,weightAt,heightAt,data,walks,base,maxParents=2500){
+ const empty={cells:[],areaM2:0,bySector:{},reason:'empty',consideredParents:0,omittedParents:0,disconnected:0};
+ if(!base?.cells?.length)return empty;
+ const coarse=new Set(base.cells.map(c=>key(c.i,c.j))),parents=new Map(),dirs=[[-1,0],[1,0],[0,-1],[0,1]];
+ for(const c of base.cells)for(const [dx,dz] of dirs){const i=c.i+dx,j=c.j+dz,k=key(i,j);if(coarse.has(k))continue;const v=parents.get(k)||{i,j,n:0};v.n++;parents.set(k,v);}
+ const cap=Math.max(0,Math.min(2500,Math.floor(maxParents)||0)),ranked=[...parents.values()].sort((a,b)=>b.n-a.n||a.i-b.i||a.j-b.j),selected=ranked.slice(0,cap),candidateCells=new Set();
+ for(const {i,j} of selected)for(let a=0;a<2;a++)for(let b=0;b<2;b++)candidateCells.add(key(2*i+a,2*j+b));
+ const plan=planContinuousWoodland(extent,weightAt,heightAt,data,walks,{step:1,candidateCells}),fine=new Map(plan.cells.map(c=>[key(c.i,c.j),c])),seen=new Set(),queue=[];
+ const nearCoarse=(i,j)=>coarse.has(key(Math.floor(i/2),Math.floor(j/2)));
+ for(const c of plan.cells)if(dirs.some(([dx,dz])=>nearCoarse(c.i+dx,c.j+dz))){const k=key(c.i,c.j);seen.add(k);queue.push(c);}
+ for(let h=0;h<queue.length;h++){const c=queue[h];for(const [dx,dz] of dirs){const k=key(c.i+dx,c.j+dz);if(!seen.has(k)&&fine.has(k)){seen.add(k);queue.push(fine.get(k));}}}
+ const cells=plan.cells.filter(c=>seen.has(key(c.i,c.j))),bySector={};
+ for(const c of cells){const sector=(c.z+.5<0?'north':'south')+'-'+(c.x+.5<0?'west':'east');bySector[sector]=(bySector[sector]||0)+1;}
+ return {cells,areaM2:cells.length,bySector,reason:cells.length?'ready':'empty',consideredParents:selected.length,omittedParents:ranked.length-selected.length,disconnected:plan.cells.length-cells.length,diagnostics:plan.diagnostics};
+}
+
 // MAYOR-280: connected low understory relief on existing admitted source-proxy
 // cells. Graph depth is not a measured canopy height or new tree position.
 export function woodlandCoverDepths(plan){
@@ -116,7 +140,7 @@ export function woodlandCoverTint(x,z,depth){
  const amount=(.10+.90*d)*(.04+.06*(1-tone));
  return [1-amount,1-amount*.63,1-amount*.90];
 }
-export function woodlandCoverBlocks(plan){
+export function woodlandCoverBlocks(plan,{maxRelief=1.15}={}){
  const accepted=new Set(plan.cells.map(c=>key(c.i,c.j))),has=(i,j)=>accepted.has(key(i,j)),blocks=new Map();
  const depths=woodlandCoverDepths(plan);
  const depth=(i,j)=>depths.get(key(i,j))??0;
@@ -126,7 +150,7 @@ export function woodlandCoverBlocks(plan){
   const interior=[left&&up&&has(i-1,j-1),left,left&&down&&has(i-1,j+1),down,right&&down&&has(i+1,j+1),right,right&&up&&has(i+1,j-1),up,true];
   // Shared nodes use the minimum graph depth of all incident cells, including holes.
   const d=depth(i,j),near=[Math.min(d,depth(i-1,j),depth(i,j-1),depth(i-1,j-1)),Math.min(d,depth(i-1,j)),Math.min(d,depth(i-1,j),depth(i,j+1),depth(i-1,j+1)),Math.min(d,depth(i,j+1)),Math.min(d,depth(i+1,j),depth(i,j+1),depth(i+1,j+1)),Math.min(d,depth(i+1,j)),Math.min(d,depth(i+1,j),depth(i,j-1),depth(i+1,j-1)),Math.min(d,depth(i,j-1)),d];
-  const v=samples.map((q,k)=>[q.x,q.y+(interior[k]?woodlandCoverRelief(q.x,q.z,near[k]):.035),q.z]),k0=key(Math.floor(cell.x/48),Math.floor(cell.z/48));
+  const v=samples.map((q,k)=>[q.x,q.y+(interior[k]?Math.min(maxRelief,woodlandCoverRelief(q.x,q.z,near[k])):.035),q.z]),k0=key(Math.floor(cell.x/48),Math.floor(cell.z/48));
   if(!blocks.has(k0))blocks.set(k0,{positions:[],colors:[]});const block=blocks.get(k0);
   for(let k=0;k<8;k++)for(const idx of [8,k,(k+1)%8]){
    const q=samples[idx];block.positions.push(...v[idx]);
@@ -169,13 +193,13 @@ export function woodlandCoverMaterial(THREE,texture,terrainMaterial){
  material.customProgramCacheKey=()=>terrainMaterial.customProgramCacheKey()+'|woodland-cover-tint-343';
  return material;
 }
-export function buildWoodlandCover(THREE,layer,plan,texture=null,extent=null,terrainMaterial=null){
+export function buildWoodlandCover(THREE,layer,plan,texture=null,extent=null,terrainMaterial=null,{name='civita-continuous-woodland-cover',maxRelief=1.15}={}){
  if(!plan.cells.length)return null;
- const group=new THREE.Group();group.name='civita-continuous-woodland-cover';
+ const group=new THREE.Group();group.name=name;
  group.userData={interpretive:true,source:'Regione Lazio DBGT 2014 BOSCO-derived colour drape proxy',cells:plan.cells.length,areaM2:plan.areaM2,bySector:plan.bySector,physicalCollider:false};
  // Reuse the terrain shader rather than exposing uncorrected dark drape colours.
  const material=woodlandCoverMaterial(THREE,texture,terrainMaterial);
- const blocks=woodlandCoverBlocks(plan),normals=woodlandCoverNormals(blocks);
+ const blocks=woodlandCoverBlocks(plan,{maxRelief}),normals=woodlandCoverNormals(blocks);
  for(const [k,block] of blocks){
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(block.positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(block.colors,3));geo.setAttribute('woodlandTint',new THREE.Float32BufferAttribute(block.colors,3));if(texture)geo.setAttribute('uv',new THREE.BufferAttribute(woodlandCoverUV(block.positions,extent),2));geo.setAttribute('normal',new THREE.BufferAttribute(normals.get(k),3));geo.computeBoundingSphere();
   const mesh=new THREE.Mesh(geo,material);mesh.name='woodland-cover-'+k;mesh.receiveShadow=true;group.add(mesh);
@@ -191,6 +215,8 @@ export function attachContinuousWoodland(THREE,layer,grid,texture,heightAt,data,
  const sample=(x,z)=>{const u=(x-e[0])/(e[2]-e[0]),v=(z-e[1])/(e[3]-e[1]);if(!Number.isFinite(u+v)||u<0||u>1||v<0||v>1)return 0;const i=4*(Math.min(canvas.height-1,Math.floor(v*canvas.height))*canvas.width+Math.min(canvas.width-1,Math.floor(u*canvas.width)));return coverWoodlandWeight(pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]);};
  const plan=planContinuousWoodland(e,sample,heightAt,data,walks),group=buildWoodlandCover(THREE,layer,plan,texture,e,terrainMaterial);
  layer.userData.woodlandCoverStatus=group?'ready':plan.reason;layer.userData.woodlandCoverDiagnostics={cells:plan.cells.length,areaM2:plan.areaM2,bySector:plan.bySector,...plan.diagnostics};
+ // Boundary cells use exactly the same drape and actual terrain. Baseline remains intact.
+ try{const infill=planWoodlandBoundaryInfill(e,sample,heightAt,data,walks,plan);const extra=buildWoodlandCover(THREE,layer,infill,texture,e,terrainMaterial,{name:'civita-continuous-woodland-boundary-infill',maxRelief:.28});let triangles=0;extra?.traverse(o=>{if(o.isMesh&&o.geometry?.attributes.position)triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;});layer.userData.woodlandCoverDiagnostics.boundaryInfill={cells:infill.cells.length,areaM2:infill.areaM2,bySector:infill.bySector,consideredParents:infill.consideredParents,omittedParents:infill.omittedParents,disconnected:infill.disconnected,rendered:!!extra,triangles,interpretive:true};}catch(error){layer.userData.woodlandCoverDiagnostics.boundaryInfill={cells:0,areaM2:0,rendered:false,reason:String(error.message).slice(0,120)};}
  try{attachCourtRootCover(THREE,layer,e,sample,heightAt,data,walks,plan.cells);}catch{layer.userData.courtRootCoverDiagnostics={reason:'error',areaM2:0,cells:0,rootIndices:[],interpretive:true};}
 }
 
