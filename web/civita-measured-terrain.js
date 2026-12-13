@@ -653,7 +653,7 @@ function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
   // All-or-nothing per original patch. Preserve the last released geometry
   // on any unsupported added vertex; never consume a new planting position.
   if(!valid){if(p.fineInfill)fineRejected++;else fallback.push(p);continue;}
-  const key=Math.floor(p.x/48)+','+Math.floor(p.z/48);
+  const key=(p.fineInfill?'fine-':'')+Math.floor(p.x/48)+','+Math.floor(p.z/48);
   if(!blocks.has(key))blocks.set(key,{positions:[],normals:[],colors:[]});
   const b=blocks.get(key);b.positions.push(...positions);b.normals.push(...normals);b.colors.push(...colors);detailed++;if(p.fineInfill)fineInstalled++;
  }
