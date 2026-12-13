@@ -1,6 +1,6 @@
 import {buildOuterSeamPlan,sampleOuterSeam,stitchedOuterGeometry,blendStitchedBoundaryNormals,extendOuterScarpPlan} from './civita-dem-seam.mjs?v=mayor375';
 import {geoToCivita} from './civita-geo.mjs';
-import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor343-cover-finish';
+import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor388-root-cover';
 import {createScarpPlan,scarpHeightAt} from './civita-scarp-refinement.mjs?v=mayor377-index';
 import {createSegmentScarpPlan} from './civita-scarp-segments.mjs?v=mayor377-index';
 import {attachSlopeWoodland,slopeLobeNormals} from './civita-slope-woodland.mjs?v=mayor349-canopy-form';
