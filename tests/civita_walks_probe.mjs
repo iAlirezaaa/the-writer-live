@@ -654,3 +654,6 @@ console.log('CIVITA-WELL-INWARD-LINING-OK');
  await fallback({ok:false,status:404},{ok:true,json:async()=>({})},'invalid source',['primary','recovery']);
  console.log('CIVITA-WALK-ALTERNATE-ASSET-OK',{bytes:primaryBytes.length,scenarios:6});
  }
+
+// MAYOR-397 — measured root proximity audit, independent of rendered collision.
+await import('./civita_tree_route_audit.mjs');
