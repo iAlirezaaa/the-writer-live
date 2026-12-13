@@ -895,3 +895,14 @@ await import('./civita_scarp_continuity_probe.mjs');
   assert.equal(planWoodlandBoundaryInfill(extent,weight,height,data,route,base).areaM2,0);
   console.log('CIVITA-WOODLAND-BOUNDARY-INFILL-OK',JSON.stringify({coarseM2:base.areaM2,fineM2:fine.areaM2,triangles:positions.length/9}));
  }
+
+await import('./civita_scarp_multipoint_probe.mjs');
+
+// MAYOR-389: an absent primary or secondary must retain the original index topology.
+{
+ const {scarpFanIndices,refineInnerScarpMultiPlan,refineOuterScarpMultiPlan}=await import('../web/civita-scarp-multipoint.mjs');
+ assert.deepEqual(scarpFanIndices(0,1,2),[0,1,2]);
+ assert.deepEqual(scarpFanIndices(0,1,2,3),[0,1,3,1,2,3,2,0,3]);
+ assert.equal(refineInnerScarpMultiPlan(null,null,null),null);
+ assert.equal(refineOuterScarpMultiPlan(null,null,null),null);
+}

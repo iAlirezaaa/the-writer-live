@@ -1,3 +1,4 @@
+import {refineInnerScarpMultiPlan,refineOuterScarpMultiPlan,scarpFanIndices} from './civita-scarp-multipoint.mjs?v=mayor389';
 import {buildOuterSeamPlan,sampleOuterSeam,stitchedOuterGeometry,blendStitchedBoundaryNormals,extendOuterScarpPlan} from './civita-dem-seam.mjs?v=mayor375';
 import {geoToCivita} from './civita-geo.mjs';
 import {attachContinuousWoodland} from './civita-continuous-woodland.mjs?v=mayor388-boundary-infill';
@@ -98,9 +99,9 @@ export function createTerrainSurfaceSampler(inner,outer,scarpPlan=null,seamPlan=
 /* One indexed grid. `hole` drops quads lying wholly inside a rectangle, where the finer grid takes over. */
 export function terrainGeometry(THREE,g,hole=null,scarpPlan=null){
  const {cols,rows,step,extent:[x0,z0,x1,z1],heights}=g;
- const extra=scarpPlan?.selected||[],vertexCount=cols*rows+extra.length;
+ const extra=scarpPlan?.selected||[],vertexCount=cols*rows+extra.length+extra.filter(q=>q.secondary).length;
  const position=new Float32Array(vertexCount*3),uv=new Float32Array(vertexCount*2);
- const added=new Map();extra.forEach((q,i)=>{const k=cols*rows+i,[x,z,y]=q.p;position.set([x,y,z],k*3);uv.set([(x-x0)/(x1-x0),1-(z-z0)/(z1-z0)],k*2);added.set(q.key,k);});
+ const added=new Map(),secondary=new Map();let next=cols*rows+extra.length;const put=(k,[x,z,y])=>{position.set([x,y,z],k*3);uv.set([(x-x0)/(x1-x0),1-(z-z0)/(z1-z0)],k*2);};extra.forEach((q,i)=>{const k=cols*rows+i;put(k,q.p);added.set(q.key,k);if(q.secondary){const id=next++;put(id,q.secondary.p);secondary.set(q.key,{id,part:q.secondary.partIndex});}});
  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
   const k=j*cols+i,x=x0+i*step,z=z0+j*step;
   position[k*3]=x;position[k*3+1]=heights[k];position[k*3+2]=z;
@@ -111,7 +112,7 @@ export function terrainGeometry(THREE,g,hole=null,scarpPlan=null){
   const x=x0+i*step,z=z0+j*step;
   if(hole&&x>=hole[0]&&x+step<=hole[2]&&z>=hole[1]&&z+step<=hole[3])continue;
   const a=j*cols+i,b=a+1,c=a+cols,d=c+1;
-  const split=(i,j,k,key)=>{const p=added.get(key);if(p===undefined)index.push(i,j,k);else index.push(i,j,p,j,k,p,k,i,p);};
+  const split=(i,j,k,key)=>{const s=secondary.get(key);index.push(...scarpFanIndices(i,j,k,added.get(key),s?.id,s?.part));};
   split(a,c,b,2*a);split(b,c,d,2*a+1);
  }
  const geometry=new THREE.BufferGeometry();
@@ -637,13 +638,13 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
  const outer=decodeDem(outerBuf,data.dem.outer,data.dem.encoding);
  const heightAt=createHeightSampler(inner,outer);
  const walkData=await walksReady;
- const scarpPlan=createSegmentScarpPlan(inner,data,walkData,createScarpPlan);
- const seamPlan=extendOuterScarpPlan(outer,buildOuterSeamPlan(inner,outer),data,walkData,createScarpPlan,createSegmentScarpPlan);
+ const scarpPlan=refineInnerScarpMultiPlan(inner,createSegmentScarpPlan(inner,data,walkData,createScarpPlan),data);
+ const seamPlan=refineOuterScarpMultiPlan(outer,extendOuterScarpPlan(outer,buildOuterSeamPlan(inner,outer),data,walkData,createScarpPlan,createSegmentScarpPlan),data);
  const surfaceHeightAt=createTerrainSurfaceSampler(inner,outer,scarpPlan,seamPlan);
  const loader=new THREE.TextureLoader();
  const layer=new THREE.Group();layer.name='civita-measured-terrain';
  layer.userData={source:CIVITA_DBT_ATTRIBUTION,measured:true,scale:'1:5000',surveyYear:2014,woodlandCoverStatus:'pending',slopeWoodlandStatus:'pending',understoryStatus:'pending',outerWoodlandStatus:'pending'};
- layer.userData.scarpControlRefinement={candidate:true,controls:scarpPlan?.controls.length||0,selected:scarpPlan?.selected.length||0,...scarpPlan?.sourceBreaklines};
+ layer.userData.scarpControlRefinement={candidate:true,controls:scarpPlan?.controls.length||0,selected:scarpPlan?.selected.length||0,...scarpPlan?.sourceBreaklines,multiControl:scarpPlan?.multiControl};
  let finishInnerCover;const innerCoverReady=new Promise(resolve=>{finishInnerCover=resolve;});
  const innerCoverTimeout=setTimeout(()=>finishInnerCover(false),60000);
  const finishInner=value=>{clearTimeout(innerCoverTimeout);finishInnerCover(value);};
