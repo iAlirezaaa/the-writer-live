@@ -364,6 +364,19 @@ async function sourceCensus(){
     assert.ok(ledge.basePatches>=39,'Keep previously installed woodland meshes');
     assert.equal(ledge.triangles,ledge.installed*160,'Count actual separate fine mesh geometry');
     assert.equal(ledge.visibleTriangles,ledge.triangles,'New meshes must be visible');
+    assert.equal(ledge.inventory.length,ledge.installed,'One evidence row per installed fine patch');
+    assert.equal(new Set(ledge.inventory.map(p=>p.id)).size,ledge.installed);
+    assert.equal(ledge.inventory.reduce((n,p)=>n+p.triangles,0),ledge.triangles);
+    for(const p of ledge.inventory){
+     assert.equal(p.species,null);assert.ok(p.source.includes('DBGT 2014'));
+     assert.ok([...p.positionXZ,p.groundY,...p.localBounds.min,...p.localBounds.max,...p.widthXZ,p.height,...p.terrainDelta].every(Number.isFinite));
+     assert.ok(p.localBounds.min.every((v,k)=>v<=p.localBounds.max[k]));
+     assert.ok(p.widthXZ.every(v=>v>0&&v<=2*p.radius+1e-3));
+     assert.equal(p.unsupportedVertices,0,'Float32 installed vertices retain source support');
+     assert.ok(p.minSourceWeight>=.85);
+     assert.ok(p.terrainDelta[0]<=0&&p.terrainDelta[1]>0,'Geometry straddles modeled surface');
+    }
+    console.log('CIVITA-FINE-PATCH-INVENTORY-OK',JSON.stringify({count:ledge.inventory.length,triangles:ledge.triangles}));
 
     // MAYOR-400: gate the final installed network, not just the detour planner's output.
     const rootRoute=await page.evaluate(()=>window.__civitaQAControl.measuredRootRouteClearance());
