@@ -74,15 +74,42 @@ export function refineCrownGeometry(THREE,base){
  fine.userData={...fine.userData,baseTriangles:base.attributes.position.count/3,nearCrownReliefLevels:2};
  return finishCrownRelief(THREE,fine);
 }
+// Interpretive intermediate detail for existing source-positioned crowns.
+export const VALLEY_CROWN_POLICY=Object.freeze({maxInstances:600,maxDistanceM:220});
+export function refineValleyCrownGeometry(THREE,base){
+ const g=subdivideCrown(THREE,base,.047,1);
+ g.userData={...g.userData,nearCrownRelief:false,valleyCrownRelief:true,nearCrownReliefLevels:1};
+ return finishCrownRelief(THREE,g);
+}
+export function selectValleyCrownCells(group,policy=VALLEY_CROWN_POLICY){
+ const b=group.userData.nearBounds;
+ if(!Array.isArray(b)||b.length!==4||!b.every(Number.isFinite))return [];
+ if(!Number.isInteger(policy.maxInstances)||policy.maxInstances<0||!Number.isFinite(policy.maxDistanceM)||policy.maxDistanceM<0)throw new TypeError('Invalid valley crown policy');
+ const candidates=group.children.filter(cell=>cell.userData.cellBand==='outer'&&cell.count>0).map(cell=>{
+  const [x,z]=cell.userData.cell,size=cell.userData.cellSize;
+  const cx=(x+.5)*size,cz=(z+.5)*size;
+  const dx=Math.max(0,b[0]-cx,cx-b[2]),dz=Math.max(0,b[1]-cz,cz-b[3]);
+  return {cell,distance:Math.hypot(dx,dz),x,z};
+ }).filter(c=>c.distance<=policy.maxDistanceM).sort((a,b)=>a.distance-b.distance||a.x-b.x||a.z-b.z);
+ const selected=[];let count=0;
+ for(const {cell} of candidates){if(count+cell.count>policy.maxInstances)continue;selected.push(cell);count+=cell.count;}
+ return selected;
+}
 export function applyNearCrownDetail(THREE,group){
- let detail=null,near=0;
+ let detail=null,valley=null,near=0,middle=0,added=0;
+ const middleCells=new Set(selectValleyCrownCells(group));
  for(const cell of group.children){
-  if(cell.userData.cellBand!=='near')continue;
-  detail??=refineCrownGeometry(THREE,cell.geometry);
-  cell.geometry=detail;
+  const isNear=cell.userData.cellBand==='near',isMiddle=middleCells.has(cell);
+  cell.userData.crownReliefLevel=isNear?2:isMiddle?1:0;
+  if(!isNear&&!isMiddle)continue;
+  const baseTriangles=cell.geometry.attributes.position.count/3;
+  if(isNear){detail??=refineCrownGeometry(THREE,cell.geometry);cell.geometry=detail;near+=cell.count;}
+  else{valley??=refineValleyCrownGeometry(THREE,cell.geometry);cell.geometry=valley;middle+=cell.count;added+=(valley.attributes.position.count/3-baseTriangles)*cell.count;}
   cell.computeBoundingBox();cell.computeBoundingSphere();
-  near+=cell.count;
  }
  group.userData.nearDetailedInstances=near;
+ group.userData.valleyDetailedInstances=middle;
+ group.userData.valleyAddedTriangles=added;
+ group.userData.valleyDetailPolicy={...VALLEY_CROWN_POLICY};
  return group;
 }
