@@ -3,6 +3,9 @@ Publisher: https://doi.org/10.5281/zenodo.24009736 (CC BY 4.0).
 Only the fixed Civita ROI. Fail closed on full-body HTTP, unsupported TIFF or CRS.
 """
 import argparse
+import ctypes
+import ctypes.util
+from pathlib import Path
 import io
 import json
 import math
@@ -49,6 +52,34 @@ class Range:
             if len(data) != n:
                 raise ValueError("short/overlong range")
             return data
+
+
+def decompress_zstd(raw, size):
+    name=ctypes.util.find_library("zstd")
+    if not name:
+        raise ValueError("libzstd unavailable")
+    lib=ctypes.CDLL(name)
+    lib.ZSTD_decompress.argtypes=[ctypes.c_void_p,ctypes.c_size_t,ctypes.c_void_p,ctypes.c_size_t]
+    lib.ZSTD_decompress.restype=ctypes.c_size_t
+    lib.ZSTD_isError.argtypes=[ctypes.c_size_t];lib.ZSTD_isError.restype=ctypes.c_uint
+    dst=ctypes.create_string_buffer(size)
+    src=ctypes.create_string_buffer(raw)
+    n=lib.ZSTD_decompress(dst,size,src,len(raw))
+    if lib.ZSTD_isError(n) or n!=size:
+        raise ValueError("invalid ZSTD tile or decompressed length")
+    return dst.raw
+
+
+def undo_float_predictor(raw, tw, th, end):
+    out=bytearray(len(raw))
+    for row in range(th):
+        base=row*tw*4; line=bytearray(raw[base:base+tw*4])
+        for q in range(1,len(line)):
+            line[q]=(line[q]+line[q-1])&255
+        for plane in range(4):
+            byte=3-plane if end=="<" else plane
+            out[base+byte:base+tw*4:4]=line[plane*tw:(plane+1)*tw]
+    return out
 
 
 class Tiff:
@@ -120,12 +151,13 @@ class Tiff:
         nodata = None
         if 42113 in self.tags:
             nodata = float(b"".join(self.get(42113)).rstrip(b"\0"))
+            if not math.isfinite(nodata): nodata = None
         return {"width":w,"height":h,"origin":[x,y],"spacingM":5,"epsg":crs,
                 "verticalGeoKey":direct.get(4096),"nodata":nodata,
                 "compression":self.scalar(259,1),"predictor":self.scalar(317,1),
                 "tileWidth":self.scalar(322),"tileHeight":self.scalar(323)}
 
-    def samples(self, m, roi=ROI):
+    def samples(self, m, roi=ROI, output=None):
         if self.scalar(258)!=32 or self.scalar(339)!=3 or self.scalar(277,1)!=1:
             raise ValueError("unsupported sample format; expected single Float32 band")
         tw,th=m["tileWidth"],m["tileHeight"]
@@ -142,6 +174,7 @@ class Tiff:
         if any(self.tags[t][1]!=ntx*nty for t in (324,325)):
             raise ValueError("unexpected tile table length")
         values=[]; missing=0
+        grid=[None]*((col1-col0)*(row1-row0))
         for ty in range(row0//th,(row1-1)//th+1):
             for tx in range(col0//tw,(col1-1)//tw+1):
                 ix=ty*ntx+tx
@@ -154,22 +187,14 @@ class Tiff:
                     raw=dec.decompress(raw,tw*th*4+1)
                     if not dec.eof or dec.unused_data or dec.unconsumed_tail:
                         raise ValueError("invalid or excessive deflate tile")
+                elif m["compression"]==50000:
+                    raw=decompress_zstd(raw,tw*th*4)
                 elif m["compression"]!=1:
                     raise ValueError("unsupported compression")
                 if len(raw)!=tw*th*4:
                     raise ValueError("invalid decompressed tile size")
                 if m["predictor"]==3:
-                    # TIFF floating-point predictor: reverse horizontal byte differencing,
-                    # then restore interleaved sample bytes from MSB-first byte planes.
-                    out=bytearray(len(raw))
-                    for row in range(th):
-                        base=row*tw*4; line=bytearray(raw[base:base+tw*4])
-                        for q in range(1,len(line)):
-                            line[q]=(line[q]+line[q-1])&255
-                        for plane in range(4):
-                            byte=3-plane if self.end=="<" else plane
-                            out[base+byte:base+tw*4:4]=line[plane*tw:(plane+1)*tw]
-                    raw=out
+                    raw=undo_float_predictor(raw,tw,th,self.end)
                 elif m["predictor"]!=1:
                     raise ValueError("unsupported predictor")
                 for r in range(max(row0,ty*th),min(row1,(ty+1)*th)):
@@ -179,9 +204,18 @@ class Tiff:
                             missing+=1
                         else:
                             values.append(v)
+                            grid[(r-row0)*(col1-col0)+c-col0]=v
         if not values:
             raise ValueError("native ROI contains no valid elevations")
         values.sort()
+        if output is not None:
+            payload={"sourceDoi":"10.5281/zenodo.24009736","license":"CC BY 4.0",
+                     "metadata":m,"window":[col0,row0,col1,row1],
+                     "gridOriginPixelCenter":[x+(col0+.5)*5,y-(row0+.5)*5],
+                     "rowMajorElevationsM":grid,"geometryApproved":False,
+                     "verticalDatumVerified":False}
+            with Path(output).open("x",encoding="utf-8") as dst:
+                json.dump(payload,dst,allow_nan=False,separators=(",",":"))
         return {"window":[col0,row0,col1,row1],"validPixels":len(values),
                 "nodataPixels":missing,"minM":values[0],"medianM":values[len(values)//2],
                 "maxM":values[-1],"nativePixelCount":(col1-col0)*(row1-row0),
@@ -224,19 +258,27 @@ def self_test():
     t=Tiff(Memory()); m=t.metadata(); s=t.samples(m,(0,0,10,10))
     assert s["validPixels"]==4 and s["minM"]==10 and s["maxM"]==40
     assert not s["geometryApproved"]
-    print("HRDTM-RANGE-TIFF-FIXTURE-OK")
+    # Independent GDAL-generated 16x16 ZSTD + predictor=3 tile, little-endian.
+    raw=bytes.fromhex("28b52ffd00604d0b0036103a346045940e6bb65962141eaf4000ea99e29140e16c91330ab9020403e8418b009070293b10aaf65860e42f30e10ee45ddab0894c012a002f002d00cf82c9f5ffd2acdbe6eeeee696b8f07862fc44bd98e1b9fbf289d18121ebbb79552f317e0284421587089806476a4d6a4d724c93639a1e0f84e70d281c4d64004351a897792ff3bee73dafaa652dbc169ed86c2cab63591d495166c3ff94c0ec0a4b00103176c0905de52a8c458deb12f82064810683d19ad418fe08840fc2072baaaaa82a13cdbd6ed7edba5db7efe685cc13b8430212c4dceef721b2d85485a4b8ae4232ca884f74f5ab0a0a3ea881588a300b628f2c07a082138c243711340c4441c45942dab91d4c581a1ea1313be4748002a77cd8f121f8dfc92d2407f5d208f4879092674e493ea8a44756350909c68785c732b8a6c703a825cae046ffc68bb261310d9b165f7f4801069a8a7ea5fa83fa40bf3c784598e80d0fa7ae334fc18366a42297d020f912")
+    decoded=undo_float_predictor(decompress_zstd(raw,1024),16,16,"<")
+    for idx,actual in enumerate(struct.unpack("<256f",decoded)):
+        assert abs(actual-(idx/3-20))<.00001,(idx,actual)
+    try: decompress_zstd(raw,16)
+    except ValueError: pass
+    else: raise AssertionError("oversized decompression accepted")
+    print("HRDTM-RANGE-TIFF-FIXTURE-OK; GDAL ZSTD FLOAT TILE 256/256")
 
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--remote",action="store_true");args=p.parse_args()
+    p.add_argument("--remote",action="store_true");p.add_argument("--output");args=p.parse_args()
     self_test()
     if args.remote:
         r=Range()
         try:
             t=Tiff(r);m=t.metadata()
             print("HRDTM-COG-METADATA",json.dumps(m),flush=True)
-            s=t.samples(m)
+            s=t.samples(m,output=args.output)
             print("HRDTM-NATIVE-WINDOW",json.dumps(s),flush=True)
         finally:
             print("HRDTM-RANGE-TRANSPORT",json.dumps({"requests":r.calls,"bytes":r.used,"publisherFileSize":r.total}),flush=True)
