@@ -291,6 +291,46 @@ export function aerialCourtEdgeRGBA(cells,vertices,rgb){
  return rgba;
 }
 
+// MAYOR-384: world-anchored fine surface finish for the already admitted
+// 440 m² court cover. This is illustrative texture, not additional vegetation,
+// a source image, a plant inventory, or a change to source geometry.
+export function courtSurfaceTone(broad,fine,footprint){
+ const clamp=x=>Math.max(0,Math.min(1,x));
+ if(![broad,fine,footprint].every(Number.isFinite)||footprint<0)return 1;
+ const fade=(a,b)=>{const t=clamp((footprint-a)/(b-a));return 1-t*t*(3-2*t);};
+ return 1+(.16*(clamp(broad)-.5)*fade(.4,1.5)+.12*(clamp(fine)-.5)*fade(.08,.35));
+}
+export function finishAerialCourtMaterial(material){
+ material.onBeforeCompile=shader=>{
+  shader.vertexShader=shader.vertexShader
+   .replace('#include <common>','#include <common>\nvarying vec2 vCourtWorldXZ;')
+   .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvCourtWorldXZ=(modelMatrix*vec4(transformed,1.0)).xz;');
+  shader.fragmentShader=shader.fragmentShader
+   .replace('#include <common>',`#include <common>
+varying vec2 vCourtWorldXZ;
+float courtHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float courtNoise(vec2 p){
+ vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+ return mix(mix(courtHash(i),courtHash(i+vec2(1,0)),f.x),
+            mix(courtHash(i+vec2(0,1)),courtHash(i+vec2(1,1)),f.x),f.y);
+}`)
+   .replace('#include <color_fragment>',`#include <color_fragment>
+ // Derivatives outside any branch; distant courts retain source colours.
+ float courtFoot=length(fwidth(vCourtWorldXZ));
+ float courtBroadFade=1.0-smoothstep(.4,1.5,courtFoot);
+ float courtFineFade=1.0-smoothstep(.08,.35,courtFoot);
+ float courtTone=1.0+.16*(courtNoise(vCourtWorldXZ*2.4)-.5)*courtBroadFade
+                    +.12*(courtNoise(vCourtWorldXZ*13.0)-.5)*courtFineFade;
+ diffuseColor.rgb*=courtTone;
+ // Preserve exact zero/full alpha and existing admitted boundary.
+ diffuseColor.a=smoothstep(0.0,1.0,diffuseColor.a);
+`);
+ };
+ material.customProgramCacheKey=()=> 'civita-court-finish-mayor384';
+ material.userData={...material.userData,courtSurfaceFinish:'world-xz-filtered-v1',interpretive:true};
+ return material;
+}
+
 export function attachAerialCourts(THREE,layer,data,walks,heightAt,options={}){let plan=planAerialCourts(data,walks,heightAt,aerialCourtRegions(),options);if(options.exactSurface===true&&typeof options.eastOccupied==='function'){const occ=regionalCoverOccupancy(THREE,layer);if(occ&&occ.meshes>0)plan=extendRegionalSlopePlan(plan,data,walks,heightAt,occ.occupied);}if(options.requiredCells&&!aerialCourtPreservesBaseline(options.requiredCells,plan.cells))throw new Error('Aerial court baseline would be lost');const {vertices, ...relief}=aerialCourtReliefVertices(plan.cells);plan.relief=relief;layer.userData.aerialCourtStudy={...src,areaM2:plan.areaM2,byRegion:plan.byRegion,rejected:plan.rejected,rejectedByRegion:plan.rejectedByRegion,slopeSupport:plan.slopeSupport,relief,reason:plan.reason,interpretive:true};if(!plan.cells.length)return plan;
- const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(vertices),3));g.setAttribute('color',new THREE.Float32BufferAttribute(aerialCourtEdgeRGBA(plan.cells,vertices,aerialCourtColors(plan.cells,vertices)),4));g.computeBoundingSphere();const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,transparent:true,depthWrite:false,alphaTest:.02}));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);return plan;}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(vertices),3));g.setAttribute('color',new THREE.Float32BufferAttribute(aerialCourtEdgeRGBA(plan.cells,vertices,aerialCourtColors(plan.cells,vertices)),4));g.computeBoundingSphere();const mesh=new THREE.Mesh(g,finishAerialCourtMaterial(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,transparent:true,depthWrite:false,alphaTest:.02})));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);return plan;}
 export {src as COURT_AERIAL_SOURCE,ties as COURT_TIES};

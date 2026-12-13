@@ -166,3 +166,24 @@ import {REGIONAL_SLOPE_CELLS,regionalSlopeScreen,extendRegionalSlopePlan,regiona
  assert.equal(partial.slopeSupport.regional.accepted,17);
  console.log('AERIAL-REGIONAL-SLOPE-OK',JSON.stringify({fixture:added.slopeSupport.regional,blockedGarden:1}));
 }
+
+
+// MAYOR-384 — bounded material response; geometry/alpha boundaries unchanged.
+import {courtSurfaceTone,finishAerialCourtMaterial} from '../web/civita-aerial-court.mjs';
+{
+ let n=0;
+ for(const b of [0,.25,.5,.75,1])for(const f of [0,.25,.5,.75,1])for(const p of [0,.08,.2,.35,.4,.7,1.5,2]){
+  const k=courtSurfaceTone(b,f,p);assert.ok(k>=.86-1e-9&&k<=1.14+1e-9);if(p>=1.5)assert.equal(k,1);n++;
+ }
+ assert.equal(courtSurfaceTone(NaN,1,0),1);
+ assert.equal(courtSurfaceTone(.5,.5,0),1);
+ const material=finishAerialCourtMaterial({userData:{retained:true}});
+ const shader={vertexShader:'#include <common>\n#include <worldpos_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>'};
+ material.onBeforeCompile(shader);
+ assert.ok(shader.vertexShader.includes('modelMatrix*vec4(transformed,1.0)'));
+ assert.ok(shader.fragmentShader.includes('length(fwidth(vCourtWorldXZ))'));
+ assert.ok(shader.fragmentShader.includes('diffuseColor.a=smoothstep(0.0,1.0,diffuseColor.a)'));
+ assert.equal(material.userData.retained,true);
+ assert.equal(material.customProgramCacheKey(),'civita-court-finish-mayor384');
+ console.log('CIVITA-COURT-SURFACE-FINISH-OK',{toneChecks:n});
+}
