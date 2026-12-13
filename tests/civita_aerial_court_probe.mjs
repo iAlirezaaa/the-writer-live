@@ -187,3 +187,18 @@ import {courtSurfaceTone,finishAerialCourtMaterial} from '../web/civita-aerial-c
  assert.equal(material.customProgramCacheKey(),'civita-court-finish-mayor384');
  console.log('CIVITA-COURT-SURFACE-FINISH-OK',{toneChecks:n});
 }
+
+import {planAerialCourtHalfInfill} from '../web/civita-aerial-court.mjs';
+const half=planAerialCourtHalfInfill(p,data,walks,()=>0,r);
+assert.ok(half.cells.length>0);
+assert.equal(half.areaM2,half.cells.length/4);
+assert.equal(half.triangles,half.cells.length*8);
+assert.equal(new Set(half.cells.map(c=>c.x+','+c.z)).size,half.cells.length);
+for(const c of half.cells){
+ assert.ok(!p.cells.some(b=>c.x>=b.x&&c.x<b.x+1&&c.z>=b.z&&c.z<b.z+1));
+ assert.ok(p.cells.some(b=>[[.5,0],[-.5,0],[0,.5],[0,-.5]].some(([u,v])=>c.x+u>=b.x&&c.x+u<b.x+1&&c.z+v>=b.z&&c.z+v<b.z+1)));
+ assert.ok(c.points.every(v=>v[1]===0));
+}
+assert.equal(planAerialCourtHalfInfill(p,data,walks,()=>NaN,r).areaM2,0);
+assert.equal(planAerialCourtHalfInfill({cells:[]},data,walks,()=>0,r).areaM2,0);
+console.log('MAYOR-392-COURT-HALF-INFILL',JSON.stringify({areaM2:half.areaM2,triangles:half.triangles}));

@@ -105,10 +105,11 @@ export function eastCoverOccupancy(THREE,layer,screen=null){
 }
 
 export function planAerialCourts(data,walks,heightAt,regions=aerialCourtRegions(),options={}){
+ const step=options.halfCell===true?.5:1,pad=step*Math.SQRT1_2;
  const cells=[],byRegion={},rejectedByRegion={},slopeSupport={accepted:0,rejected:0,byRegion:{},groundRelative:0,occupiedRejected:0,occupancyAvailable:typeof options.eastOccupied==='function'},rejected={boundary:0,building:0,routeWall:0,root:0,square:0,height:0};
  if(!data?.volumes?.length||!walks?.routes?.length||!walks?.hubs?.length||typeof heightAt!=='function'||!regions.length)return {cells,byRegion,rejected,rejectedByRegion,slopeSupport,areaM2:0,reason:'missing-source'};
  const buildings=data.volumes.filter(v=>v.ring?.length>=3&&v.ring.every(valid)&&Number.isFinite(v.base_y));
- const segments=[],add=(a,b,pad)=>{if(valid(a)&&valid(b))segments.push({a,b,pad:pad+Math.SQRT1_2});};
+ const segments=[],add=(a,b,pad)=>{if(valid(a)&&valid(b))segments.push({a,b,pad:pad+step*Math.SQRT1_2});};
  for(const r of walks.routes){const p=r.points||[];for(let i=1;i<p.length;i++)add(p[i-1],p[i],Math.max(1.3,Math.min(8,Math.max(Number(p[i-1][2])||0,Number(p[i][2])||0))));}
  if(!segments.length||!buildings.length)return {cells,byRegion,rejected,rejectedByRegion,slopeSupport,areaM2:0,reason:'missing-source'};
  const offset=walks.osm_offset?.length===2&&walks.osm_offset.every(Number.isFinite)?walks.osm_offset:[0,0];
@@ -126,16 +127,18 @@ export function planAerialCourts(data,walks,heightAt,regions=aerialCourtRegions(
   const east=id==='E-01'||id==='E-02';
   // Narrow extension for the two reviewed east polygons only. All clearance, grade and support checks remain unchanged.
   if((x1-x0)*(z1-z0)>2500||x0< -120||x1>(east?112:100)||z0< -110||z1>(south?65:15)||(south&&z0<15)||(east&&(x0<75||z0< -32)))continue;
-  for(let x=Math.ceil(x0);x+1<=x1;x++)for(let z=Math.ceil(z0);z+1<=z1;z++){
-   const p=[x+.5,z+.5],key=x+','+z;if(used.has(key))continue;
-   if(!inside(p,ring)||edge(p,ring)<marginM+Math.SQRT1_2){reject('boundary');continue;}
+  for(let x=Math.ceil(x0/step)*step;x+step<=x1;x+=step)for(let z=Math.ceil(z0/step)*step;z+step<=z1;z+=step){
+   const p=[x+step/2,z+step/2],key=x+','+z;if(used.has(key))continue;
+   if(options.allowedHalfKeys&&!options.allowedHalfKeys.has(key))continue;
+   if(!inside(p,ring)||edge(p,ring)<marginM+pad){reject('boundary');continue;}
    let nearest=Infinity,base=null;for(const b of buildings){const d=inside(p,b.ring)?0:edge(p,b.ring);if(d<nearest){nearest=d;base=b.base_y;}}
-   if(nearest<1.1+Math.SQRT1_2||nearest>22){reject('building');continue;}
+   if(nearest<1.1+pad||nearest>22){reject('building');continue;}
    if(segments.some(s=>dist(p,s.a,s.b)<s.pad)){reject('routeWall');continue;}
-   if(roots.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<4+Math.SQRT1_2)){reject('root');continue;}
-   if(squares.some(h=>Math.hypot(p[0]-h.x,p[1]-h.z)<Math.max(3,Number(h.clearance)||0)+1+Math.SQRT1_2)){reject('square');continue;}
-   const points=[...ring8,[.5,.5]].map(([u,v])=>[x+u,heightAt(x+u,z+v),z+v]),ys=points.map(q=>q[1]);
-   const flatOK=!ys.some(y=>!Number.isFinite(y)||y<base-5||y>base+2)&&Math.max(...ys)-Math.min(...ys)<=.55;
+   if(roots.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<4+pad)){reject('root');continue;}
+   if(squares.some(h=>Math.hypot(p[0]-h.x,p[1]-h.z)<Math.max(3,Number(h.clearance)||0)+1+pad)){reject('square');continue;}
+   const points=[...ring8,[.5,.5]].map(([u,v])=>[x+u*step,heightAt(x+u*step,z+v*step),z+v*step]),ys=points.map(q=>q[1]);
+   const flatOK=!ys.some(y=>!Number.isFinite(y)||y<base-5||y>base+2)&&Math.max(...ys)-Math.min(...ys)<=.55*step;
+   if(options.halfCell===true&&(!flatOK||!eastSlopeSupport(points,heightAt,base))){reject('height');continue;}
    let slope=false;
    const regionMode=options.exactSurface===true&&typeof options.regionalOccupied==='function'&&regionalSlopeScreen(id,x,z);
    // The closest plateau building base is not the datum of the registered lower east slope.
@@ -155,7 +158,24 @@ export function planAerialCourts(data,walks,heightAt,regions=aerialCourtRegions(
    used.add(key);cells.push({id,x,z,points,...(slope?{surfaceMode:'east-slope'}:{})});byRegion[id]=(byRegion[id]||0)+1;
   }
  }
- return {cells,byRegion,rejected,rejectedByRegion,slopeSupport,areaM2:cells.length,reason:cells.length?'candidate':'empty'};
+ return {cells,byRegion,rejected,rejectedByRegion,slopeSupport,areaM2:cells.length*step*step,reason:cells.length?'candidate':'empty'};
+}
+// MAYOR-392: source-screened, contiguous quarter-square-metre infill.
+ // Keep each admitted 1m cell and its geometry unchanged. No new species or terrace.
+export function planAerialCourtHalfInfill(base,data,walks,heightAt,regions=aerialCourtRegions()){
+ const covered=new Map(),allowed=new Set(),directions=[[.5,0],[-.5,0],[0,.5],[0,-.5]],key=(x,z)=>x+','+z;
+ for(const c of base?.cells||[])for(const dx of [0,.5])for(const dz of [0,.5])covered.set(key(c.x+dx,c.z+dz),c.id);
+ // Only the first half-metre ring outside previously approved flat, non-east cells.
+ for(const c of base?.cells||[]){
+  if(c.surfaceMode||c.id.startsWith('E-'))continue;
+  for(const dx of [0,.5])for(const dz of [0,.5])for(const [u,v] of directions){
+   const k=key(c.x+dx+u,c.z+dz+v);if(!covered.has(k))allowed.add(k);
+  }
+ }
+ const next=planAerialCourts(data,walks,heightAt,regions.filter(r=>!r.id.startsWith('E-')),{halfCell:true,allowedHalfKeys:allowed});
+ const cells=next.cells.filter(c=>!covered.has(key(c.x,c.z))&&directions.some(([u,v])=>covered.get(key(c.x+u,c.z+v))===c.id));
+ const byRegion={};for(const c of cells)byRegion[c.id]=(byRegion[c.id]||0)+1;
+ return {cells,areaM2:cells.length/4,byRegion,triangles:cells.length*8};
 }
 export function aerialCourtVertices(cells){const out=[];for(const c of cells){const p=c.points.map(v=>[v[0],v[1]+.045,v[2]]);for(let i=0;i<8;i++)out.push(...p[8],...p[i],...p[(i+1)%8]);}return out;}
 
@@ -332,5 +352,14 @@ float courtNoise(vec2 p){
 }
 
 export function attachAerialCourts(THREE,layer,data,walks,heightAt,options={}){let plan=planAerialCourts(data,walks,heightAt,aerialCourtRegions(),options);if(options.exactSurface===true&&typeof options.eastOccupied==='function'){const occ=regionalCoverOccupancy(THREE,layer);if(occ&&occ.meshes>0)plan=extendRegionalSlopePlan(plan,data,walks,heightAt,occ.occupied);}if(options.requiredCells&&!aerialCourtPreservesBaseline(options.requiredCells,plan.cells))throw new Error('Aerial court baseline would be lost');const {vertices, ...relief}=aerialCourtReliefVertices(plan.cells);plan.relief=relief;layer.userData.aerialCourtStudy={...src,areaM2:plan.areaM2,byRegion:plan.byRegion,rejected:plan.rejected,rejectedByRegion:plan.rejectedByRegion,slopeSupport:plan.slopeSupport,relief,reason:plan.reason,interpretive:true};if(!plan.cells.length)return plan;
- const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(vertices),3));g.setAttribute('color',new THREE.Float32BufferAttribute(aerialCourtEdgeRGBA(plan.cells,vertices,aerialCourtColors(plan.cells,vertices)),4));g.computeBoundingSphere();const mesh=new THREE.Mesh(g,finishAerialCourtMaterial(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,transparent:true,depthWrite:false,alphaTest:.02})));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);return plan;}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(vertices),3));g.setAttribute('color',new THREE.Float32BufferAttribute(aerialCourtEdgeRGBA(plan.cells,vertices,aerialCourtColors(plan.cells,vertices)),4));g.computeBoundingSphere();const mesh=new THREE.Mesh(g,finishAerialCourtMaterial(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,transparent:true,depthWrite:false,alphaTest:.02})));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);
+ if(options.exactSurface===true){
+  const extra=planAerialCourtHalfInfill(plan,data,walks,heightAt);
+  plan.halfInfill={areaM2:extra.areaM2,byRegion:extra.byRegion,triangles:extra.triangles};
+  if(extra.cells.length){
+   const v=aerialCourtVertices(extra.cells),rgb=aerialCourtColors(extra.cells,v),scaled=v.map((n,i)=>i%3===1?n:n*2),cells=extra.cells.map(c=>({...c,x:c.x*2,z:c.z*2}));
+   const geom=new THREE.BufferGeometry();geom.setAttribute('position',new THREE.Float32BufferAttribute(v,3));geom.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(v),3));geom.setAttribute('color',new THREE.Float32BufferAttribute(aerialCourtEdgeRGBA(cells,scaled,rgb),4));geom.computeBoundingSphere();
+   const cover=new THREE.Mesh(geom,mesh.material);cover.name='civita-aerial-court-half-infill';cover.receiveShadow=true;cover.userData={interpretive:true,physicalCollider:false,areaM2:extra.areaM2};mesh.add(cover);
+  }
+ }return plan;}
 export {src as COURT_AERIAL_SOURCE,ties as COURT_TIES};
