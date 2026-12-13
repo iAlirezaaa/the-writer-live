@@ -1,3 +1,4 @@
+import {auditGardenSurface,auditGardenSourceLines} from './civita-garden-evidence.mjs?v=mayor394';
 import {sampleRenderedContact} from './civita-dem-seam.mjs?v=mayor353';
 import {attachAerialCourts,eastCoverOccupancy} from './civita-aerial-court.mjs?v=mayor393-mixed-court-seam';
 /* MAYOR-068 — Civita di Bagnoregio main-town adapter.
@@ -218,7 +219,8 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
        gardens=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaGardens(THREE,staging,gardenSource,measuredWorld.data,furnishingWalks?.network||walks,measuredWorld.surfaceHeightAt||measuredWorld.heightAt),n=>n.counts.gardenSources>0);
        if(previous){previous.layer.removeFromParent();previous.dispose();}
      }
-     group.userData.cityBuild.gardenCounts=gardens?.counts??null;
+     if(gardens?.plan?.ring){try{const mesh=measuredLayer.getObjectByName('civita-terrain-inner');if(mesh)gardens.counts.terrainEvidence={...auditGardenSurface(mesh.geometry,gardens.plan.ring),sourceLines:auditGardenSourceLines(measuredWorld.data,gardens.plan.ring)};}catch(error){gardens.counts.terrainEvidence={error:String(error.message)};}}
+      group.userData.cityBuild.gardenCounts=gardens?.counts??null;
      group.userData.cityBuild.gardenStatus=gardenSource&&gardens?'ready':gardens?'source unavailable; retained previous garden':'source unavailable';
    }catch(error){group.userData.cityBuild.gardenStatus='failed: '+String(error.message)+(gardens?'; retained previous garden':'');}
    try{populate();group.userData.cityBuild.populationStatus=ambientPedestrians?'ready':'waiting';}catch(error){group.userData.cityBuild.populationStatus='failed: '+String(error.message);}
@@ -241,7 +243,8 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    }catch(error){group.userData.cityBuild.publicRealmStatus='degraded paving failed: '+String(error.message).slice(0,100);}
    if(walks&&gardenSource&&!gardens)try{
      gardens=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaGardens(THREE,staging,gardenSource,data,walks,surfaceHeightAt),n=>n.counts.gardenSources>0);
-     group.userData.cityBuild.gardenCounts=gardens.counts;
+     if(gardens?.plan?.ring){try{const mesh=measuredLayer.getObjectByName('civita-terrain-inner');if(mesh)gardens.counts.terrainEvidence={...auditGardenSurface(mesh.geometry,gardens.plan.ring),sourceLines:auditGardenSourceLines(measuredWorld.data,gardens.plan.ring)};}catch(error){gardens.counts.terrainEvidence={error:String(error.message)};}}
+      group.userData.cityBuild.gardenCounts=gardens.counts;
      group.userData.cityBuild.gardenStatus='degraded: mapped garden retained';
    }catch(error){group.userData.cityBuild.gardenStatus='degraded garden failed: '+String(error.message).slice(0,100);}
  };

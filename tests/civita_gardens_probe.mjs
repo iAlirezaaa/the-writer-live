@@ -276,3 +276,25 @@ console.log('CIVITA-GARDENS-OK',JSON.stringify({...built.counts,supportRaycasts,
  assert.ok(b.stemScale>a.stemScale);assert.deepEqual(gardenStemPlacement(it,()=>NaN),a);
  console.log('CIVITA-GARDEN-CROWN-SUPPORT-OK',JSON.stringify({crownTriangles:768,shrubs:plan.plants.length+plan.infill.length,extended}));
 }
+
+ // MAYOR-394 — exact garden terrain geometry, not regular point count or claimed terrace survey.
+ {
+ const {auditGardenSurface,auditGardenSourceLines}=await import('../web/civita-garden-evidence.mjs');
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,0,0,2,2,2,0,2,2,2],3));g.setIndex([0,1,2,2,1,3]);
+ const r=[[.5,.5],[1.5,.5],[1.5,1.5],[.5,1.5],[.5,.5]],a=auditGardenSurface(g,r);
+ assert.equal(a.outlineAreaM2,1);assert.ok(Math.abs(a.coveredAreaM2-1)<1e-8);
+ assert.equal(a.triangles,2);assert.equal(a.minY,.5);assert.equal(a.maxY,1.5);assert.equal(a.reliefM,1);
+ assert.equal(a.slopeAreaM2.over45,1);assert.deepEqual(auditGardenSurface(g,[...r].reverse()),a);
+ const no=auditGardenSurface(g,r.map(([x,z])=>[x+5,z]));assert.equal(no.coveredAreaM2,0);assert.equal(no.minY,null);
+ const w=auditGardenSourceLines({retaining_walls:[[[0,1,0],[2,1,4]],[[0,3,0],[2,3,4]]]},r);
+ assert.equal(w.lines.length,1);assert.equal(w.lines[0].sourceIndex,0);assert.equal(w.lines[0].lengthM,1);assert.equal(w.lines[0].minY,1);assert.equal(w.lines[0].maxY,3);
+ g.dispose();
+ const real=terrainGeometry(THREE,inner);
+ const terrain=auditGardenSurface(real,plan.ring),lines=auditGardenSourceLines(data,plan.ring);
+ assert.ok(Math.abs(terrain.coveredAreaM2-plan.areaM2)<.001);
+ assert.ok(Math.abs(Object.values(terrain.slopeAreaM2).reduce((a,b)=>a+b,0)-terrain.coveredAreaM2)<.001);
+ assert.ok(terrain.triangles>0&&terrain.reliefM>=0);
+ console.log('CIVITA-GARDEN-SURFACE-EVIDENCE-BASE',JSON.stringify({terrain,lines}));
+ real.dispose();
+ }
