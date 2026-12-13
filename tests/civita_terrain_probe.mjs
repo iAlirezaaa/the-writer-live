@@ -982,3 +982,16 @@ await import('./civita_scarp_multipoint_probe.mjs');
  const blocked={};assert.deepEqual(woodlandUnderstoryPlan(grid,mask,level,{trees_measured:[[x,z,-30]]},{fineInfill:true,fineDiagnostics:blocked}),[]);assert.ok(blocked.root>0);
  console.log('CIVITA-WOODLAND-FULL-EXTENT-OK',JSON.stringify(diagnostics));
 }
+
+// MAYOR-405: evidence reads actual installed buffer coordinates, not planned bounds.
+{
+ const {finePatchEvidence}=await import('../web/civita-measured-terrain.js');
+ const attr=points=>({count:points.length,getX:i=>points[i][0],getY:i=>points[i][1],getZ:i=>points[i][2]});
+ const g={attributes:{position:attr([[0,9,0],[1,11,0],[0,10,1]]),color:attr([[.1,.2,.3],[.2,.3,.4],[.1,.4,.2]])}};
+ const row={id:'test',firstVertex:0,vertexCount:3};
+ const e=finePatchEvidence(g,row,()=>10,()=>1);
+ assert.deepEqual(e.localBounds,{min:[0,9,0],max:[1,11,1]});assert.deepEqual(e.terrainDelta,[-1,1]);assert.deepEqual(e.widthXZ,[1,1]);assert.equal(e.triangles,1);assert.equal(e.unsupportedVertices,0);assert.equal(e.species,null);
+ assert.equal(finePatchEvidence(g,row,()=>NaN,()=>0).unsupportedVertices,3);
+ assert.throws(()=>finePatchEvidence(g,{...row,firstVertex:1},()=>10,()=>1),RangeError);
+ console.log('CIVITA-FINE-PATCH-EVIDENCE-OK');
+}

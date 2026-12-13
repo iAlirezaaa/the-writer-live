@@ -637,6 +637,25 @@ export function woodlandMeshCensus(group){
  result.triangles=result.detailedTriangles+result.retainedTriangles;
  return result;
 }
+// MAYOR-405: actual Float32 mesh evidence, in survey-local metres. These
+// identifiers describe modeled cover, not GIS plants or observed species.
+export function finePatchEvidence(geometry,row,heightAt,weightAt){
+ const a=geometry.attributes.position,c=geometry.attributes.color;
+ const {firstVertex,vertexCount}=row;
+ if(!Number.isSafeInteger(firstVertex)||!Number.isSafeInteger(vertexCount)||firstVertex<0||vertexCount<=0||vertexCount%3||firstVertex+vertexCount>a.count||!c||c.count!==a.count)throw new RangeError('Invalid fine patch buffer span');
+ const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity],rgbMin=[Infinity,Infinity,Infinity],rgbMax=[-Infinity,-Infinity,-Infinity];
+ let minWeight=Infinity,below=Infinity,above=-Infinity,unsupported=0;
+ for(let i=firstVertex;i<firstVertex+vertexCount;i++){
+  const p=[a.getX(i),a.getY(i),a.getZ(i)],rgb=[c.getX(i),c.getY(i),c.getZ(i)];
+  if(![...p,...rgb].every(Number.isFinite))throw new RangeError('Nonfinite fine patch vertex');
+  for(let k=0;k<3;k++){min[k]=Math.min(min[k],p[k]);max[k]=Math.max(max[k],p[k]);rgbMin[k]=Math.min(rgbMin[k],rgb[k]);rgbMax[k]=Math.max(rgbMax[k],rgb[k]);}
+  const h=heightAt(p[0],p[2]),w=weightAt(p[0],p[2]);
+  if(!Number.isFinite(h)||!Number.isFinite(w)||w<.85)unsupported++;
+  if(Number.isFinite(w))minWeight=Math.min(minWeight,w);
+  if(Number.isFinite(h)){below=Math.min(below,p[1]-h);above=Math.max(above,p[1]-h);}
+ }
+ return {...row,localBounds:{min,max},height:max[1]-min[1],widthXZ:[max[0]-min[0],max[2]-min[2]],triangles:vertexCount/3,linearRGB:{min:rgbMin,max:rgbMax},minSourceWeight:Number.isFinite(minWeight)?minWeight:null,terrainDelta:Number.isFinite(below)&&Number.isFinite(above)?[below,above]:null,unsupportedVertices:unsupported,species:null,source:'Regione Lazio DBGT 2014 colour drape (CC BY 4.0)',confidence:'interpretive ground cover; not a surveyed plant, species or canopy measurement'};
+}
 function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
  const sample=woodlandImageSampler(texture.image,grid.extent);
  if(!sample){layer.userData.understoryStatus='no-sampler';return;}
@@ -646,7 +665,7 @@ function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
  layer.userData.understoryStatus=plan.length?'ready':'empty';
  if(!plan.length)return;
  const group=new THREE.Group();group.name='civita-woodland-understory-study';
- const template=new THREE.IcosahedronGeometry(1,1),a=template.attributes.position,blocks=new Map(),fallback=[];
+ const template=new THREE.IcosahedronGeometry(1,1),a=template.attributes.position,blocks=new Map(),fallback=[],fineInventory=[];
  const colour=(p,k)=>[.055+p.tone*.035,.115+p.tone*.065,.028+p.tone*.023].map(v=>v*(k?.85:1));
  let detailed=0,fineInstalled=0,fineRejected=0;
  for(const p of plan){
@@ -665,14 +684,17 @@ function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
   // on any unsupported added vertex; never consume a new planting position.
   if(!valid){if(p.fineInfill)fineRejected++;else fallback.push(p);continue;}
   const key=(p.fineInfill?'fine-':'')+Math.floor(p.x/48)+','+Math.floor(p.z/48);
-  if(!blocks.has(key))blocks.set(key,{positions:[],normals:[],colors:[]});
-  const b=blocks.get(key);b.positions.push(...positions);b.normals.push(...normals);b.colors.push(...colors);detailed++;if(p.fineInfill)fineInstalled++;
+  if(!blocks.has(key))blocks.set(key,{positions:[],normals:[],colors:[],fineRows:[]});
+  const b=blocks.get(key);
+  if(p.fineInfill)b.fineRows.push({id:'DBGT-drape-fine:'+p.x+','+p.z,positionXZ:[p.x,p.z],radius:p.radius,groundY:heightAt(p.x,p.z),firstVertex:b.positions.length/3,vertexCount:positions.length/3});
+  b.positions.push(...positions);b.normals.push(...normals);b.colors.push(...colors);detailed++;if(p.fineInfill)fineInstalled++;
  }
  const trianglesPerPatch=a.count/3*2;template.dispose();
  const mat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,vertexColors:true});
  for(const [key,b] of blocks){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(b.positions,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(b.normals,3));g.setAttribute('color',new THREE.Float32BufferAttribute(b.colors,3));g.computeBoundingSphere();
   const m=new THREE.Mesh(g,mat);m.name='woodland-understory-supported-'+key;m.receiveShadow=true;group.add(m);
+  for(const row of b.fineRows)fineInventory.push({...finePatchEvidence(g,row,heightAt,sample),mesh:m.name});
  }
  if(fallback.length){
   const mesh=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),fallback.length*2);
@@ -682,7 +704,7 @@ function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
  }
  const installed=detailed+fallback.length;
  group.userData={interpretive:true,source:'2014 DBGT colour drape proxy',patches:installed,fineInstalled,fineRejected,detailedPatches:detailed,retainedPatches:fallback.length,geometryBudget:detailed*trianglesPerPatch+fallback.length*40,physicalCollider:false};
- const census=woodlandMeshCensus(group);group.userData.census=census;
+ const census=woodlandMeshCensus(group);group.userData.census=census;group.userData.fineInventory=fineInventory;
  layer.userData.understoryStatus=installed?'ready':'empty';
  layer.userData.understorySupportDiagnostics={patches:installed,fineInstalled,fineRejected,fineEnvelopeM2:fineInstalled*Math.PI*1.5**2,detailedPatches:detailed,retainedPatches:fallback.length,triangles:census.triangles,declaredTriangles:group.userData.geometryBudget,census,interpretive:true};
  layer.add(group);
