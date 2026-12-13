@@ -154,3 +154,24 @@ console.log('CIVITA-REAL-WRITER-PARCEL-CANDIDATE-OK',JSON.stringify({
  buildingM2:Math.round(site.footprintAreaM2),
  writerAppearancePreserved:true,cadastralVerification:false,exteriorVerticesChecked:verticesChecked,lotBoundaryViolations:0,defaultCameraHomeInFrame:true
 }));
+
+// MAYOR-407: independent polygon overlap evidence, not a house relocation.
+{
+ const {overlapArea,compareWriterParcelEvidence}=await import('../web/civita-parcel-evidence.mjs');
+ const square=[[0,0],[4,0],[4,4],[0,4]],L=[[0,0],[4,0],[4,1],[1,1],[1,4],[0,4]];
+ assert.equal(overlapArea(square,L),7);
+ assert.equal(overlapArea(square,[...square].reverse()),16);
+ assert.equal(overlapArea(square,square.map(([x,z])=>[x+4,z])),0);
+ assert.equal(overlapArea(square,square.map(([x,z])=>[x+2,z+1])),6);
+ const dbt=JSON.parse(readFileSync(resolve(root,'web/data/civita-dbt.json'),'utf8'));
+ const walks=JSON.parse(readFileSync(resolve(root,'web/data/civita-walks.json'),'utf8'));
+ const evidence=compareWriterParcelEvidence(snapshot,dbt,walks);
+ assert.equal(evidence.identityVerified,false);
+ assert.equal(evidence.raw.candidates[0].id,"VT334_0000036750-253");
+ assert.equal(evidence.walkingOffsetSensitivity.candidates[0].id,"VT334_0000036750-253");
+ for(const scenario of [evidence.raw,evidence.walkingOffsetSensitivity]){
+  assert.equal(scenario.identityVerified,false);
+  assert.ok(scenario.candidates.every(q=>q.iou>0&&q.iou<=1+1e-9&&q.parcelCoverage<=1+1e-9&&q.volumeCoverage<=1+1e-9));
+ }
+ console.log('Lo Studio overlap evidence (identity unresolved)',JSON.stringify(evidence));
+}
