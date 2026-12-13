@@ -895,3 +895,5 @@ await import('./civita_scarp_continuity_probe.mjs');
   assert.equal(planWoodlandBoundaryInfill(extent,weight,height,data,route,base).areaM2,0);
   console.log('CIVITA-WOODLAND-BOUNDARY-INFILL-OK',JSON.stringify({coarseM2:base.areaM2,fineM2:fine.areaM2,triangles:positions.length/9}));
  }
+
+await import('./civita_scarp_multipoint_probe.mjs');
