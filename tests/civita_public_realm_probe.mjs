@@ -317,6 +317,16 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
    assert.ok(Math.abs(q.heights[i++]-surface(q.x+u,q.z+v)-.028)<1e-7);
   }
  }
+ // MAYOR-390: preserve all previous admitted cells, heights and tags.
+ const baseline=planDistrictServiceSurfaces(data,walks,surface,base,false,false);
+ assert.deepEqual(p.cells.slice(0,baseline.cells.length),baseline.cells);
+ const extra=p.cells.slice(baseline.cells.length);
+ assert.ok(extra.length>0,'Actual extension must add nonzero source-supported geometry');
+ assert.equal(p.extraCells,extra.length);assert.equal(result.counts.districtServiceExtraM2,extra.length*.25);
+ assert.equal(p.districts.reduce((n,d)=>n+d.extraCells,0),extra.length);
+ assert.ok(extra.every(q=>q.sourceExtension===true));
+ assert.equal(baseline.extraCells,0);
+ console.log('CIVITA-DISTRICT-SOURCE-EXTENSION-OK',JSON.stringify({baselineCells:baseline.cells.length,extraCells:extra.length,areaM2:extra.length*.25,sources:[...new Set(extra.map(q=>q.sourceId))],districts:p.districts.map(d=>({id:d.id,extraCells:d.extraCells}))}));
  assert.deepEqual(planDistrictServiceSurfaces(data,walks,surface,base),p);
  assert.equal(planDistrictServiceSurfaces({...data,paths:[]},walks,surface,base).cells.length,0);
  assert.equal(planDistrictServiceSurfaces(data,{...walks,osm_offset:null},surface,base).cells.length,0);
