@@ -298,3 +298,19 @@ console.log('CIVITA-GARDENS-OK',JSON.stringify({...built.counts,supportRaycasts,
  console.log('CIVITA-GARDEN-SURFACE-EVIDENCE-BASE',JSON.stringify({terrain,lines}));
  real.dispose();
  }
+
+{
+ const {auditGardenWallContext}=await import('../web/civita-garden-evidence.mjs');
+ const ring=[[1,1],[3,1],[3,3],[1,3],[1,1]];
+ const fixture={retaining_walls:[[[0,0,2],[4,0,6]],[[0,4,0],[4,4,0]],[[NaN,0,0],[1,1,3]]]};
+ const c=auditGardenWallContext(fixture,ring,1);
+ assert.equal(c.rows.length,2);assert.equal(c.rows[0].lengthM,4);assert.equal(c.rows[0].insideLengthM,0);
+ assert.equal(c.rows[0].minY,2);assert.equal(c.rows[0].maxY,6);
+ assert.deepEqual(auditGardenWallContext(fixture,[...ring].reverse(),1),c);
+ assert.throws(()=>auditGardenWallContext(fixture,ring,21),RangeError);
+ const actual=auditGardenWallContext(data,plan.ring,12);
+ assert.ok(actual.rows.some(x=>x.sourceLayer==='retaining_walls'&&x.sourceIndex===181));
+ assert.ok(actual.rows.some(x=>x.sourceLayer==='retaining_walls'&&x.sourceIndex===182));
+ assert.ok(actual.rows.every(x=>x.insideLengthM<1e-7));
+ console.log('CIVITA-GARDEN-ADJACENT-WALL-CONTEXT',JSON.stringify(actual));
+}
