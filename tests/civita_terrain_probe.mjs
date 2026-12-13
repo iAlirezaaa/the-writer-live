@@ -995,3 +995,15 @@ await import('./civita_scarp_multipoint_probe.mjs');
  assert.throws(()=>finePatchEvidence(g,{...row,firstVertex:1},()=>10,()=>1),RangeError);
  console.log('CIVITA-FINE-PATCH-EVIDENCE-OK');
 }
+
+// MAYOR-406: broad phase must never alter the exact clearance predicate.
+{
+ const {woodlandObstacleIndex}=await import('../web/civita-measured-terrain.js');
+ const boxes=[[-16,-16,0,0],[16,2,32,7],[-2,-1,2,1]],segments=[[[-55,-17],[50,31]],[[16,16],[16,16]],[[-100000,100],[100000,100]]],radius=6;
+ const indexed=woodlandObstacleIndex(boxes,segments,radius);
+ let checks=0;for(let x=-64;x<=64;x+=.5)for(let z=-64;z<=112;z+=.5){
+  const expected=boxes.some(b=>x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3])||segments.some(([a,b])=>{const dx=b[0]-a[0],dz=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1)));return Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t)<radius;});
+  assert.equal(indexed(x,z),expected);checks++;
+ }
+ console.log('CIVITA-WOODLAND-CLEARANCE-INDEX-OK',checks);
+}
