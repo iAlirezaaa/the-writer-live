@@ -875,17 +875,8 @@ await import('./civita_scarp_continuity_probe.mjs');
 
  
 // MAYOR-385: opt-in source provenance acquisition, never a production dependency.
-// Only this explicitly named research branch runs external network I/O in CI.
+// No network package installation; the dedicated source branch checks the publisher file.
 if (process.env.CIVITA_HRDTM_PROBE === '1' || process.env.GITHUB_REF_NAME === 'city/mayor-385-elevation-evidence') {
  const {execFileSync}=await import('node:child_process');
- const {mkdtempSync,rmSync}=await import('node:fs');
- const {tmpdir}=await import('node:os');
- const {join}=await import('node:path');
- const dir=mkdtempSync(join(tmpdir(),'civita-hrdtm-'));
- try {
-  execFileSync('python3',['-m','venv',dir],{stdio:'inherit',timeout:60000});
-  const python=join(dir,'bin','python');
-  execFileSync(python,['-m','pip','install','--disable-pip-version-check','--only-binary=:all:','fiona==1.10.1','pyproj==3.7.2','shapely==2.1.2'],{stdio:'inherit',timeout:180000});
-  execFileSync(python,['tests/civita_hrdtm_source_probe.py','--remote'],{stdio:'inherit',timeout:120000});
- } finally {rmSync(dir,{recursive:true,force:true});}
+ execFileSync('python3',['tests/civita_hrdtm_stdlib_probe.py','--remote'],{stdio:'inherit',timeout:120000});
 }
