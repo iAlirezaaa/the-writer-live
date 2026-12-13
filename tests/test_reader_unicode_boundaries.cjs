@@ -124,6 +124,8 @@ try {
   fs.mkdirSync(path.join(fixtureRoot, 'web'));
   fs.mkdirSync(path.join(fixtureRoot, '.github/workflows'), { recursive: true });
   fs.copyFileSync(__filename, path.join(fixtureRoot, 'tests/test_reader_unicode_boundaries.cjs'));
+  fs.mkdirSync(path.join(fixtureRoot, 'tests/fixtures'));
+  fs.copyFileSync(path.join(__dirname, 'fixtures/legacy-reader-shelf.html'), path.join(fixtureRoot, 'tests/fixtures/legacy-reader-shelf.html'));
   fs.copyFileSync(path.join(__dirname, 'reader-deployment.cjs'), path.join(fixtureRoot, 'tests/reader-deployment.cjs'));
   fs.writeFileSync(path.join(fixtureRoot, 'web/read.js'), source);
   fs.copyFileSync(path.join(__dirname, '../web/book.js'), path.join(fixtureRoot, 'web/book.js'));
@@ -134,7 +136,7 @@ try {
   fs.writeFileSync(workflowPath, 'jobs:\n  deploy:\n    steps:\n      - run: |\n          python3 .github/scripts/prepare_reader_deploy.py _site\n');
   // RDR-090: verify fixture prerequisites before spawning child Node processes.
   for (const required of ['tests/test_reader_unicode_boundaries.cjs', 'tests/reader-deployment.cjs',
-    'web/read.js', 'web/book.js', 'web/read.html', '.github/workflows/pages.yml']) {
+    'web/read.js', 'web/book.js', 'web/read.html', 'tests/fixtures/legacy-reader-shelf.html', '.github/workflows/pages.yml']) {
     assert.ok(fs.existsSync(path.join(fixtureRoot, required)), 'incomplete reader fixture: missing ' + required);
   }
   const child = spawnSync(process.execPath, [path.join(fixtureRoot, 'tests/test_reader_unicode_boundaries.cjs')], {
@@ -181,12 +183,28 @@ const htmlSemantics = html => {
   return [root.match(/lang="([^"]+)"/i)[1], root.match(/dir="([^"]+)"/i)[1],
     landmark.match(/aria-label="([^"]+)"/)[1], label.replace(/<[^>]*>/g, '').trim().split(/\s+/)[0]];
 };
-const htmlBaseline = htmlSemantics(publicHtml);
-{
-  const deployedSemantics = htmlSemantics(fs.readFileSync(deployedHtmlPath, 'utf8'));
-  assert.deepEqual(deployedSemantics, htmlBaseline, 'deployed/public HTML accessibility semantics differ');
+// The legacy catalog has its own DOM; the canonical entry is staged as the
+// WebGL room (separately exercised by reader-reference-entry.cjs). Do not
+// require a removed shelf search from the current standalone book shell.
+const legacyHtml = fs.readFileSync(path.join(__dirname, 'fixtures/legacy-reader-shelf.html'), 'utf8');
+const htmlBaseline = htmlSemantics(legacyHtml);
+if (deployment.mode === 'legacy') {
+  assert.deepEqual(htmlSemantics(publicHtml), htmlBaseline, 'legacy public catalog accessibility differs');
+  assert.deepEqual(htmlSemantics(fs.readFileSync(deployedHtmlPath, 'utf8')), htmlBaseline, 'legacy deployed catalog accessibility differs');
+} else {
+  const shellSemantics = html => {
+    const root = html.match(/<html\b[^>]*>/i)?.[0] || '';
+    assert.match(root, /\blang="fa"/i);
+    assert.match(root, /\bdir="rtl"/i);
+    assert.match(html, /<main\b[^>]*id="reader-error"[^>]*>/i);
+    assert.match(html, /<a\b[^>]*id="reader-back"[^>]*>[^<]+<\/a>/i);
+    assert.match(html, /<script\b[^>]*src="[^"]*reader-shell\.js[^"]*"/i);
+    assert.doesNotMatch(html, /id="story-search"/i);
+    return [root.match(/lang="([^"]+)"/i)[1], root.match(/dir="([^"]+)"/i)[1]];
+  };
+  assert.deepEqual(shellSemantics(publicHtml), shellSemantics(fs.readFileSync(deployedHtmlPath, 'utf8')), 'source shell and deployment accessibility differ');
 }
-console.log('PASS RDR-082: Persian RTL and accessible search HTML parity');
+console.log('PASS RDR-082: historical accessible search and active Persian RTL entry semantics');
 
 // RDR-095: a deliberately corrupted deployed normalizer must be caught by parity.
 // Mutation stays in memory; neither production nor deployed assets are modified.
