@@ -6,7 +6,7 @@ import { openExplorer } from "./explorer.js?v=graph-structure-v1";
 import { initObjects, inspect, closeInspect, setTHREE } from "./objects.js?v=city-districts-20261108-v1";
 import { buildNotebook } from "./nb3d.js";
 import { initPanels } from "./panels.js";
-import { buildTown, nightLighting, STREET_Y } from "./town.js?v=mayor392-court-half-infill";
+import { buildTown, nightLighting, STREET_Y } from "./town.js?v=mayor393-mixed-court-seam";
 import {clampCivitaTarget} from "./civita-geo.mjs?v=mayor139";
 import {CITY_TOURS,createStreetTour} from "./civita-street-tour.js?v=mayor294-tour-visibility";
 import { anchorWriterHome, buildWriterFacade, buildWriterHomeSection, buildWriterChimney, writerHomeMaterials } from "./civita-writer-home.js?v=mayor225-planters";
@@ -3043,7 +3043,9 @@ if(new URLSearchParams(location.search).get("cityqa")==="1"){
 Object.defineProperty(window,"__civitaQA",{value:()=>{
   const b=town.group.userData.cityBuild;
   const aerialTerrain=town.group.getObjectByName('civita-measured-terrain'),aerialMesh=aerialTerrain?.getObjectByName('civita-aerial-north-court-cover-study');
-  const aerialCourt={...(b.aerialCourtStudy??{reason:'pending'}),meshPresent:!!aerialMesh,triangles:(aerialMesh?.geometry?.attributes.position?.count??0)/3};
+  const halfMesh=aerialMesh?.getObjectByName('civita-aerial-court-half-infill'),halfPos=halfMesh?.geometry?.attributes.position;
+  let halfArea=0;if(halfPos)for(let i=0;i+2<halfPos.count;i+=3){const ax=halfPos.getX(i),az=halfPos.getZ(i),bx=halfPos.getX(i+1),bz=halfPos.getZ(i+1),cx=halfPos.getX(i+2),cz=halfPos.getZ(i+2);halfArea+=Math.abs((bx-ax)*(cz-az)-(bz-az)*(cx-ax))/2;}
+  const aerialCourt={...(b.aerialCourtStudy??{reason:'pending'}),meshPresent:!!aerialMesh,triangles:(aerialMesh?.geometry?.attributes.position?.count??0)/3,halfMesh:{present:!!halfMesh,visible:!!halfMesh?.visible&&!!aerialMesh?.visible,triangles:(halfPos?.count??0)/3,areaM2:halfArea}};
   const courtTerrain=town.group.getObjectByName('civita-measured-terrain'),courtMesh=courtTerrain?.getObjectByName('civita-north-west-root-groundcover-study'),courtDiagnostic=courtTerrain?.userData.courtRootCoverDiagnostics;
   const courtRootCover={status:courtDiagnostic?.reason??(courtTerrain?.userData.woodlandCoverStatus??'pending'),diagnostics:courtDiagnostic??null,meshPresent:!!courtMesh,triangles:(courtMesh?.geometry?.attributes.position?.count??0)/3};
   const coverTerrain=town.group.getObjectByName('civita-measured-terrain'),coverGroup=coverTerrain?.getObjectByName('civita-continuous-woodland-cover');let coverTriangles=0;coverGroup?.traverse(o=>{if(o.isMesh&&o.geometry?.attributes.position)coverTriangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;});const woodlandCover={status:coverTerrain?.userData.woodlandCoverStatus??'unavailable',cells:coverGroup?.userData.cells??0,areaM2:coverGroup?.userData.areaM2??0,triangles:coverTriangles,bySector:coverGroup?.userData.bySector??{},diagnostics:coverTerrain?.userData.woodlandCoverDiagnostics??null};

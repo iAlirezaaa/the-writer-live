@@ -358,6 +358,14 @@ async function sourceCensus(){
     const aerial=initial.aerialCourt;console.log('CIVITA-AERIAL-COURT-ACTUAL',JSON.stringify(aerial));
     assert.equal(aerial.eastGroundState,'ready','East cover must resolve against existing rendered vegetation');assert.ok(aerial.eastOccupancy?.meshes>0);assert.ok(aerial.slopeSupport?.occupancyAvailable);assert.equal(aerial.slopeSupport.groundRelative,aerial.slopeSupport.accepted);assert.equal(aerial.slopeSupport.groundRelative,(aerial.byRegion['E-01']||0)+(aerial.byRegion['E-02']||0));assert.ok(aerial.areaM2>=375,'Previously accepted flat cells must remain');
     assert.equal(aerial?.reason,'candidate','Aerial court cover must build in actual WebGL');assert.ok(aerial.areaM2>0&&aerial.areaM2<=600);assert.equal(aerial.meshPresent,true);assert.equal(aerial.triangles,aerial.areaM2*8);assert.equal(Object.values(aerial.byRegion).reduce((a,b)=>a+b,0),aerial.areaM2);
+    const courtInfill=aerial.halfInfill,installed=aerial.halfMesh;
+    assert.ok(courtInfill&&Number.isFinite(courtInfill.areaM2)&&courtInfill.areaM2>=67.5,'Retain published court infill');
+    assert.equal(courtInfill.triangles,courtInfill.areaM2*32);
+    assert.equal(Object.values(courtInfill.byRegion).reduce((n,c)=>n+c,0),courtInfill.areaM2*4);
+    assert.ok(installed?.present&&installed.visible,'Infill must exist as visible scene mesh');
+    assert.equal(installed.triangles,courtInfill.triangles);
+    assert.ok(Math.abs(installed.areaM2-courtInfill.areaM2)<1e-5,'Measure actual horizontal mesh area, not just planner metadata');
+    console.log('CIVITA-COURT-INFILL-MESH-ACTUAL',JSON.stringify({device:name,planned:courtInfill,installed}));
     assert.ok(aerial.rejected&&aerial.rejectedByRegion,'actual district rejection telemetry must reach QA');for(const key of Object.keys(aerial.rejected))assert.equal(Object.values(aerial.rejectedByRegion).reduce((sum,r)=>sum+r[key],0),aerial.rejected[key]);assert.ok(aerial.relief&&aerial.relief.raisedCells>0&&aerial.relief.raisedCells<=aerial.areaM2,'source-screened relief must build in actual scene');assert.ok(aerial.relief.maxLiftM>0&&aerial.relief.maxLiftM<=.42);
     const court=initial.courtRootCover,d=court.diagnostics;console.log('CIVITA-COURT-ROOT-ACTUAL',JSON.stringify(court));
     assert.ok(['ready','empty'].includes(court.status),'Court groundcover must resolve explicitly');assert.equal(d.areaM2,d.cells);assert.equal(court.triangles,d.cells*8);assert.equal(court.meshPresent,d.cells>0);assert.equal(d.admission.considered,d.cells+Object.values(d.admission.rejected).reduce((a,b)=>a+b,0));assert.equal(Object.values(d.admission.byRoot).reduce((a,b)=>a+b.accepted,0),d.cells);
