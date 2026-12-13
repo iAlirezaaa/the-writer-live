@@ -967,3 +967,18 @@ await import('./civita_scarp_multipoint_probe.mjs');
  }
  console.log('CIVITA-WOODLAND-LEDGE-SUPPORT-OK',JSON.stringify({syntheticNarrow:next.length,baseline:baseline.length,expanded:expanded.length}));
 }
+
+// MAYOR-404: western ledges outside the old +/-260m clip.
+{
+ const {woodlandUnderstoryPlan}=await import('../web/civita-measured-terrain.js');
+ const grid={extent:[-370,85,-330,120]},x=-351.75,z=101.5;
+ const mask=(px,pz)=>Math.max(Math.abs(px-x),Math.abs(pz-z))<=1.500001?1:0;
+ const level=()=>-30,diagnostics={};
+ assert.equal(woodlandUnderstoryPlan(grid,mask,level).length,0);
+ const result=woodlandUnderstoryPlan(grid,mask,level,{}, {fineInfill:true,fineDiagnostics:diagnostics});
+ assert.equal(result.length,1);assert.equal(result[0].x,x);assert.equal(result[0].z,z);
+ assert.deepEqual(diagnostics.extent,grid.extent);assert.equal(diagnostics.accepted,1);
+ assert.equal(diagnostics.visited,diagnostics.core+diagnostics.source+diagnostics.root+diagnostics.existing+diagnostics.obstacle+diagnostics.samples+diagnostics.relief+diagnostics.qualified);
+ const blocked={};assert.deepEqual(woodlandUnderstoryPlan(grid,mask,level,{trees_measured:[[x,z,-30]]},{fineInfill:true,fineDiagnostics:blocked}),[]);assert.ok(blocked.root>0);
+ console.log('CIVITA-WOODLAND-FULL-EXTENT-OK',JSON.stringify(diagnostics));
+}

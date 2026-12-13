@@ -358,6 +358,8 @@ async function sourceCensus(){
     const ledge=initial.woodlandLedge;
     console.log('CIVITA-WOODLAND-LEDGE-MESH-ACTUAL',JSON.stringify({device:name,...ledge}));
     assert.equal(ledge.status,'ready');
+    assert.ok(ledge.diagnostics?.visited>0,'Actual fine source extent must be examined');
+    assert.equal(ledge.diagnostics.visited,['core','source','root','existing','obstacle','samples','relief','qualified'].reduce((n,k)=>n+ledge.diagnostics[k],0),'Fine search stage accounting');
     assert.ok(Number.isSafeInteger(ledge.installed)&&ledge.installed>0&&ledge.installed<=96,'No-op or unsupported new woodland candidate must not release');
     assert.ok(ledge.basePatches>=39,'Keep previously installed woodland meshes');
     assert.equal(ledge.triangles,ledge.installed*160,'Count actual separate fine mesh geometry');

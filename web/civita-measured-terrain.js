@@ -498,7 +498,7 @@ float civitaRockPlanes(vec3 p,vec3 n){
 // Never create cover from missing pixels, and keep the core/paths/bridge clear.
 const UNDERSTORY_SPACING=7,UNDERSTORY_RADIUS=3.4,UNDERSTORY_LIMIT=480;
 const UNDERSTORY_RADII=[UNDERSTORY_RADIUS,2.4,1.5];
-export function woodlandUnderstoryPlan(grid,weightAt,heightAt,data={}, {fineInfill=false}={}){
+export function woodlandUnderstoryPlan(grid,weightAt,heightAt,data={}, {fineInfill=false,fineDiagnostics=null}={}){
  const [x0,z0,x1,z1]=grid.extent,r=UNDERSTORY_RADIUS;
  const boxes=(data.volumes||[]).map(({ring})=>[Math.min(...ring.map(p=>p[0]))-r-1,Math.min(...ring.map(p=>p[1]))-r-1,Math.max(...ring.map(p=>p[0]))+r+1,Math.max(...ring.map(p=>p[1]))+r+1]);
  const paths=[...(data.paths||[]).map(p=>p.points),...(data.bridge_edges||[])].filter(Array.isArray);
@@ -542,6 +542,8 @@ export function woodlandUnderstoryPlan(grid,weightAt,heightAt,data={}, {fineInfi
  // the same 25 source/height probes, mapped root and structure clearance.
  if(fineInfill&&accepted.length<UNDERSTORY_LIMIT){
   const fineRadius=1.5,step=UNDERSTORY_SPACING/4,maxNew=96,fine=[];
+  // MAYOR-404: full measured inner colour/DEM extent; unchanged source, slope, root and obstacle gates.
+  const stats={extent:[...grid.extent],visited:0,core:0,source:0,root:0,existing:0,obstacle:0,samples:0,relief:0,qualified:0,overlap:0,accepted:0};
   const roots=new Map(),rootCell=4;
   for(const t of [...(data.trees_measured||[]),...(data.trees_scattered||[])]){
    const [x,z]=t;if(!Number.isFinite(x)||!Number.isFinite(z))continue;
@@ -553,27 +555,34 @@ export function woodlandUnderstoryPlan(grid,weightAt,heightAt,data={}, {fineInfi
    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const [tx,tz] of roots.get((cx+i)+','+(cz+j))||[])if(Math.hypot(x-tx,z-tz)<fineRadius+.7)return false;
    return true;
   };
-  for(let ix=Math.ceil(Math.max(x0+r,-260)/step);ix*step<=Math.min(x1-r,260);ix++)for(let iz=Math.ceil(Math.max(z0+r,-220)/step);iz*step<=Math.min(z1-r,220);iz++){
+  for(let ix=Math.ceil((x0+r)/step);ix*step<=x1-r;ix++)for(let iz=Math.ceil((z0+r)/step);iz*step<=z1-r;iz++){
    if(ix%2===0&&iz%2===0)continue;
    const x=ix*step,z=iz*step;
-   if(x>-140-r&&x<180+r&&z>-115-r&&z<80+r)continue;
-   if(!(weightAt(x,z)>=.85)||!rootClear(x,z)||accepted.some(a=>Math.hypot(x-a.x,z-a.z)<a.radius+fineRadius+.1))continue;
-   if(boxes.some(b=>x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3])||segments.some(([a,b])=>near(x,z,a,b)))continue;
+   stats.visited++;
+   if(x>-140-r&&x<180+r&&z>-115-r&&z<80+r){stats.core++;continue;}
+   if(!(weightAt(x,z)>=.85)){stats.source++;continue;}
+   if(!rootClear(x,z)){stats.root++;continue;}
+   if(accepted.some(a=>Math.hypot(x-a.x,z-a.z)<a.radius+fineRadius+.1)){stats.existing++;continue;}
+   if(boxes.some(b=>x>=b[0]&&x<=b[2]&&z>=b[1]&&z<=b[3])||segments.some(([a,b])=>near(x,z,a,b))){stats.obstacle++;continue;}
    const heights=[];let supported=true;
    for(let i=-2;i<=2&&supported;i++)for(let j=-2;j<=2;j++){
     const px=x+i*fineRadius/2,pz=z+j*fineRadius/2,w=weightAt(px,pz),h=heightAt(px,pz);
     if(!Number.isFinite(w)||w<.85||!Number.isFinite(h)){supported=false;break;}heights.push(h);
    }
-   if(!supported||Math.max(...heights)-Math.min(...heights)>2*fineRadius/r)continue;
+   if(!supported){stats.samples++;continue;}
+   if(Math.max(...heights)-Math.min(...heights)>2*fineRadius/r){stats.relief++;continue;}
+   stats.qualified++;
    const hash=(Math.imul(ix,73856093)^Math.imul(iz,19349663))>>>0;
    fine.push({x,z,y:Math.min(...heights),radius:fineRadius,tone:(hash%997)/997,hash,fineInfill:true});
   }
   let count=0;
   for(const p of fine.sort(order)){
    if(count>=maxNew||accepted.length>=UNDERSTORY_LIMIT)break;
-   if(accepted.some(a=>Math.hypot(p.x-a.x,p.z-a.z)<p.radius+a.radius+.1))continue;
+   if(accepted.some(a=>Math.hypot(p.x-a.x,p.z-a.z)<p.radius+a.radius+.1)){stats.overlap++;continue;}
    accepted.push(p);count++;
   }
+  stats.accepted=count;
+  if(fineDiagnostics)Object.assign(fineDiagnostics,stats);
  }
  return accepted;
 }
@@ -631,7 +640,9 @@ export function woodlandMeshCensus(group){
 function attachWoodlandUnderstory(THREE,layer,grid,texture,heightAt,data){
  const sample=woodlandImageSampler(texture.image,grid.extent);
  if(!sample){layer.userData.understoryStatus='no-sampler';return;}
- const plan=woodlandUnderstoryPlan(grid,sample,heightAt,data,{fineInfill:true}).map(p=>({...p,lobes:woodlandLobes(p,heightAt)})).filter(p=>p.lobes.length===2);
+ const fineDiagnostics={};
+ const plan=woodlandUnderstoryPlan(grid,sample,heightAt,data,{fineInfill:true,fineDiagnostics}).map(p=>({...p,lobes:woodlandLobes(p,heightAt)})).filter(p=>p.lobes.length===2);
+ layer.userData.understoryFineDiagnostics=fineDiagnostics;
  layer.userData.understoryStatus=plan.length?'ready':'empty';
  if(!plan.length)return;
  const group=new THREE.Group();group.name='civita-woodland-understory-study';
