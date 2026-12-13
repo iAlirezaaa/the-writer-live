@@ -932,3 +932,38 @@ await import('./civita_scarp_multipoint_probe.mjs');
  assert.ok(shader.fragmentShader.includes('mineralBlend=max(1.0-smoothstep(.26,.52,faceUp)'));
  console.log('CIVITA-SOURCE-DRAPE-CONTINUITY-OK',JSON.stringify({neutral:[low,high],green:calc(.7,.84,.84,...green),old:terrainMineralBlend(.7,.84,.84)}));
 }
+
+
+// MAYOR-403: fine woodland mesh candidates are constrained by the EXISTING
+// colour drape, not surveyed plants. Preserve the old planner, screen all
+// new roots and require source/terrain support at every geometry vertex.
+{
+ const {woodlandUnderstoryPlan,woodlandLobes,woodlandUnderstoryVertex}=await import('../web/civita-measured-terrain.js');
+ const grid={extent:[190,190,215,215]},x=201.25,z=201.25;
+ const mask=(px,pz)=>Math.max(Math.abs(px-x),Math.abs(pz-z))<=1.500001?1:0;
+ const level=()=>-30;
+ const old=woodlandUnderstoryPlan(grid,mask,level);
+ assert.equal(old.length,0,'coarse lattice misses the narrow synthetic source patch');
+ const next=woodlandUnderstoryPlan(grid,mask,level,{}, {fineInfill:true});
+ assert.equal(next.length,1);
+ const p=next[0];assert.equal(p.x,x);assert.equal(p.z,z);assert.equal(p.radius,1.5);assert.equal(p.fineInfill,true);
+ assert.deepEqual(woodlandUnderstoryPlan(grid,mask,level,{trees_measured:[[x,z,-30]]},{fineInfill:true}),[]);
+ assert.deepEqual(woodlandUnderstoryPlan(grid,mask,level,{trees_scattered:[[x,z,-30]]},{fineInfill:true}),[]);
+ assert.deepEqual(woodlandUnderstoryPlan(grid,mask,level,{paths:[{points:[[x-8,z],[x+8,z]]}]},{fineInfill:true}),[]);
+ assert.deepEqual(woodlandUnderstoryPlan(grid,()=>0,level,{}, {fineInfill:true}),[]);
+ assert.deepEqual(woodlandUnderstoryPlan(grid,mask,()=>NaN,{}, {fineInfill:true}),[]);
+ assert.deepEqual(woodlandUnderstoryPlan(grid,mask,(px)=>px<x?-30:-28,{}, {fineInfill:true}),[]);
+ const lobes=woodlandLobes(p,level);assert.equal(lobes.length,2);
+ for(const l of lobes){
+  const center=woodlandUnderstoryVertex(p,l,[0,0,0],level,mask);assert.ok(center?.every(Number.isFinite));
+  assert.equal(woodlandUnderstoryVertex(p,l,[0,0,0],level,()=>0),null);
+ }
+ const broad=()=>1, baseline=woodlandUnderstoryPlan(grid,broad,level);
+ const expanded=woodlandUnderstoryPlan(grid,broad,level,{}, {fineInfill:true});
+ assert.deepEqual(expanded.slice(0,baseline.length),baseline);
+ assert.ok(expanded.length<=Math.min(480,baseline.length+96));
+ for(let i=baseline.length;i<expanded.length;i++)for(let j=0;j<i;j++){
+  const a=expanded[i],b=expanded[j];assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>=a.radius+b.radius+.1-1e-9);
+ }
+ console.log('CIVITA-WOODLAND-LEDGE-SUPPORT-OK',JSON.stringify({syntheticNarrow:next.length,baseline:baseline.length,expanded:expanded.length}));
+}
