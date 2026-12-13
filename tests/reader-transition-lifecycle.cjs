@@ -13,7 +13,7 @@ async function load(page) {
   html = html.replace(/<link\b[^>]*>/g,'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g,'');
   const css = await Promise.all(['style.css','book.css','library.css','reader-room.css','library-preview.css'].map(async name => (await fs.readFile(path.join(root,'web',name),'utf8')).replace(/@font-face\s*\{[^}]*\}|@import\s+url\([^)]*\)\s*;/g,'')));
   await page.setContent(html.replace('</head>',`<style>${css.join('\n')}</style></head>`));
-  const names = ['read.js','book.js','book-cover.js','library-stage.js','snapshot.js','feedback.js','persian-display.js','reader-position.js','page-curl.js','reader-editorial.js'];
+  const names = ['read.js','book.js','book-cover.js','library-stage.js','snapshot.js','feedback.js','persian-display.js','reader-position.js','page-curl.js','reader-editorial.js','reader-highlights.js'];
   const files = Object.fromEntries(await Promise.all(names.map(async name => [name,await fs.readFile(path.join(root,'web',name),'utf8')])));
   await page.evaluate(async ({files,story}) => {
     const memory = new Map();
