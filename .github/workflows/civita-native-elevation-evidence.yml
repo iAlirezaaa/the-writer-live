@@ -2,7 +2,7 @@ name: Civita native elevation evidence
 on:
   push:
     branches: ["city/mayor-386-native-elevation"]
-    paths: ["tests/civita_hrdtm_native_window.py", ".github/workflows/civita-native-elevation-evidence.yml"]
+    paths: ["tests/civita_hrdtm_compare_base.py", "tests/civita_hrdtm_native_window.py", ".github/workflows/civita-native-elevation-evidence.yml"]
 permissions:
   contents: read
 jobs:
@@ -15,6 +15,8 @@ jobs:
         run: python3 tests/civita_hrdtm_native_window.py
       - name: Actual publisher native window
         run: python3 tests/civita_hrdtm_native_window.py --remote --output civita-native-elevation.json
+      - name: Compare shipped DBGT base grid (not runtime geometry)
+        run: python3 tests/civita_hrdtm_compare_base.py --native civita-native-elevation.json
       - uses: actions/upload-artifact@v4
         with:
           name: civita-native-elevation-5m
