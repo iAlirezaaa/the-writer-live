@@ -1044,7 +1044,7 @@ await import('./civita_regional_wall_partial_probe.mjs');
 // Check the whole entrypoint chain; root and pinned copies exist on the public export only.
 {
  const {existsSync}=await import('node:fs');
- const version='mayor431-woodland-support';
+ const version='mayor432-woodland-gap';
  for(const [path,target,count,expectedVersion=version] of [
   ['../web/index.html','world.js',1],
   ['../index.html','world.js',1],
