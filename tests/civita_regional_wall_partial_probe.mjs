@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {planRegionalRetainingWalls,planRegionalBoundaryWalls} from '../web/civita-regional-walls.mjs';
+const flat=()=>0,box=[-20,-20,-10,-10],envelope=[-30,-30,30,30];
+const line=[[0,0,1],[4,0,1],[8,0,1],[12,0,1]];
+const data={volumes:[],retaining_walls:[line],boundary_walls:[line],trees_measured:[],bridge_edges:[],paths:[]};
+const routes={routes:[{points:[[8,-2],[8,2]]}]};
+const r=planRegionalRetainingWalls(data,flat,flat,routes,box,envelope);
+assert.equal(r.stats.accepted,0);assert.equal(r.stats.protected,1);
+assert.deepEqual(r.partialLines,[line.slice(0,2)]);
+assert.deepEqual(r.partialRuns,[{sourceIndex:0,firstSegment:0,lastSegment:0,lengthM:4}]);
+assert.equal(planRegionalRetainingWalls(data,flat,()=>NaN,routes,box,envelope).partialRuns.length,0);
+assert.equal(planRegionalRetainingWalls({...data,trees_measured:[[2,0,0]]},flat,flat,routes,box,envelope).partialRuns.length,0);
+const accepted=planRegionalRetainingWalls(data,flat,flat,{routes:[{points:[[20,-2],[20,2]]}]},box,envelope);
+assert.equal(accepted.stats.accepted,1);assert.equal(accepted.partialRuns.length,0);assert.deepEqual(accepted.lines,[line]);
+const boundary=planRegionalBoundaryWalls({...data,retaining_walls:[]},flat,flat,routes,box,envelope);
+assert.deepEqual(boundary.partialLines,[line.slice(0,2)]);
+console.log('CIVITA-SOURCE-WALL-PARTIAL-OK');
