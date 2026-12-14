@@ -85,15 +85,35 @@ export function selectValleyCrownCells(group,policy=VALLEY_CROWN_POLICY){
  const b=group.userData.nearBounds;
  if(!Array.isArray(b)||b.length!==4||!b.every(Number.isFinite))return [];
  if(!Number.isInteger(policy.maxInstances)||policy.maxInstances<0||!Number.isFinite(policy.maxDistanceM)||policy.maxDistanceM<0)throw new TypeError('Invalid valley crown policy');
- const candidates=group.children.filter(cell=>cell.userData.cellBand==='outer'&&cell.count>0).map(cell=>{
-  const [x,z]=cell.userData.cell,size=cell.userData.cellSize;
-  const cx=(x+.5)*size,cz=(z+.5)*size;
-  const dx=Math.max(0,b[0]-cx,cx-b[2]),dz=Math.max(0,b[1]-cz,cz-b[3]);
-  return {cell,distance:Math.hypot(dx,dz),x,z};
- }).filter(c=>c.distance<=policy.maxDistanceM).sort((a,b)=>a.distance-b.distance||a.x-b.x||a.z-b.z);
- const selected=[];let count=0;
- for(const {cell} of candidates){if(count+cell.count>policy.maxInstances)continue;selected.push(cell);count+=cell.count;}
- return selected;
+ // Use the installed instance centers, not the center of a coarse 200m cell.
+ // A batch costs its whole instance count; maximize the number of actual
+ // nearby crowns refined within the existing fixed budget. No root movement.
+ const candidates=[];
+ for(const cell of group.children){
+  if(cell.userData.cellBand!=='outer'||!Number.isInteger(cell.count)||cell.count<=0||cell.count>policy.maxInstances)continue;
+  const a=cell.instanceMatrix?.array;
+  if(!a||a.length<cell.count*16)continue;
+  let eligible=0,distance=0,valid=true;
+  for(let i=0;i<cell.count;i++){
+   const x=a[i*16+12],z=a[i*16+14];
+   if(!Number.isFinite(x)||!Number.isFinite(z)){valid=false;break;}
+   const d=Math.hypot(Math.max(0,b[0]-x,x-b[2]),Math.max(0,b[1]-z,z-b[3]));
+   if(d<=policy.maxDistanceM){eligible++;distance+=d;}
+  }
+  if(valid&&eligible)candidates.push({cell,cost:cell.count,eligible,distance,x:cell.userData.cell[0],z:cell.userData.cell[1]});
+ }
+ candidates.sort((a,b)=>a.x-b.x||a.z-b.z);
+ const better=(a,b)=>!b||a.eligible>b.eligible||a.eligible===b.eligible&&a.distance<b.distance;
+ const dp=Array(policy.maxInstances+1).fill(null);
+ dp[0]={eligible:0,distance:0,selected:[]};
+ for(const c of candidates)for(let cost=policy.maxInstances;cost>=c.cost;cost--){
+  const prev=dp[cost-c.cost];if(!prev)continue;
+  const next={eligible:prev.eligible+c.eligible,distance:prev.distance+c.distance,selected:[...prev.selected,c.cell]};
+  if(better(next,dp[cost]))dp[cost]=next;
+ }
+ let best=dp[0];
+ for(const v of dp)if(v&&better(v,best))best=v;
+ return best.selected;
 }
 // MAYOR-399: deduplicate only identical Float32 attribute bit patterns.
  // Keep winding, triangle order, normal/colour seams, bounds and instance matrices.
