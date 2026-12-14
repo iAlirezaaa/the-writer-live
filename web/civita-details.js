@@ -1,4 +1,4 @@
-import {planRegionalRetainingWalls,planRegionalBoundaryWalls,REGIONAL_WALL_ENVELOPE} from './civita-regional-walls.mjs?v=mayor367';
+import {planRegionalRetainingWalls,planRegionalBoundaryWalls,REGIONAL_WALL_ENVELOPE} from './civita-regional-walls.mjs?v=mayor410';
 import {buildCrownClearance} from './civita-tree-clearance.mjs?v=mayor268-regional-clearance';
 import {applyNearCrownDetail} from './civita-crown-relief.js?v=mayor399-exact-index';
 import {finishCitySurface} from './civita-surface-finish.js?v=mayor248';
@@ -943,11 +943,17 @@ export function buildCivitaDetails(THREE,parent,data,heightAt,{doors=[],passages
  const priorSpans=wallSupport.spans,priorLength=wallSupport.sideLengthM;
  addWalls(strip,regional.lines,heightAt,'retaining',.45,REGIONAL_WALL_ENVELOPE,surfaceHeightAt,wallSupport);
  wallSupport.regionalRetaining={...regional.stats,sourceIndices:regional.indices,renderedSpans:wallSupport.spans-priorSpans,renderedLengthM:wallSupport.sideLengthM-priorLength,interpretiveThickness:true};
+ const regionalPartialSpans=wallSupport.spans,regionalPartialLength=wallSupport.sideLengthM;
+ addWalls(strip,regional.partialLines,heightAt,'retaining',.45,REGIONAL_WALL_ENVELOPE,surfaceHeightAt,wallSupport);
+ wallSupport.regionalRetaining.partial={runs:regional.partialRuns,sourceLengthM:regional.partialRuns.reduce((s,r)=>s+r.lengthM,0),renderedSpans:wallSupport.spans-regionalPartialSpans,renderedLengthM:wallSupport.sideLengthM-regionalPartialLength};
  addWalls(strip,data.boundary_walls,heightAt,'boundary',.35,bounds,surfaceHeightAt,wallSupport);
  const boundary=planRegionalBoundaryWalls(data,heightAt,surfaceHeightAt,walks,bounds);
  const boundarySpans=wallSupport.spans,boundaryLength=wallSupport.sideLengthM;
  addWalls(strip,boundary.lines,heightAt,'boundary',.35,REGIONAL_WALL_ENVELOPE,surfaceHeightAt,wallSupport);
  wallSupport.regionalBoundary={...boundary.stats,sourceIndices:boundary.indices,renderedSpans:wallSupport.spans-boundarySpans,renderedLengthM:wallSupport.sideLengthM-boundaryLength,interpretiveHeight:true,interpretiveThickness:true};
+ const boundaryPartialSpans=wallSupport.spans,boundaryPartialLength=wallSupport.sideLengthM;
+ addWalls(strip,boundary.partialLines,heightAt,'boundary',.35,REGIONAL_WALL_ENVELOPE,surfaceHeightAt,wallSupport);
+ wallSupport.regionalBoundary.partial={runs:boundary.partialRuns,sourceLengthM:boundary.partialRuns.reduce((s,r)=>s+r.lengthM,0),renderedSpans:wallSupport.spans-boundaryPartialSpans,renderedLengthM:wallSupport.sideLengthM-boundaryPartialLength};
  const walls=new THREE.Mesh(strip.geometry(THREE),new THREE.MeshStandardMaterial({color:wallMap?0xe6dccb:0x927c5c,map:wallMap,roughness:.97,side:THREE.DoubleSide}));
  walls.userData.support=wallSupport;
  walls.name='civita-survey-walls';walls.castShadow=true;walls.receiveShadow=true;layer.add(walls);
