@@ -133,22 +133,31 @@ console.log('CIVITA-ARCANGELI-RAYS-OK',JSON.stringify({wingRays,legacyDigestReta
 
 // MAYOR-417: frame the whole candidate edge and test actual pane/wall visibility.
 // Coordinates in this mesh probe are town-local (street offset 0).
-const {arcangeliViewPose}=await import('../web/civita-arcangeli-view.mjs');
+const {arcangeliViewPose,arcangeliSceneMeshes}=await import('../web/civita-arcangeli-view.mjs');
+const cityMeshes=arcangeliSceneMeshes(model.layer);
+assert.equal(cityMeshes.walls,walls);
+assert.equal(cityMeshes.panes,model.layer.children.find(o=>o.name==='civita-window-panes'));
+const nestedHomePanes=model.homeLayer.getObjectByName('civita-window-panes');
+assert.ok(nestedHomePanes&&nestedHomePanes!==cityMeshes.panes,'home and city have duplicate pane names but distinct batches');
+assert.equal(arcangeliSceneMeshes(model.homeLayer),null,'home layer alone cannot masquerade as city architecture');
+const clearUnlit=model.windows.filter(o=>!o.closed&&!o.lit);
+model.layer.position.y=-3;model.layer.updateMatrixWorld(true);
 let framed=0,clear=0;
 for(const aspect of [16/10,1,390/844]){
- const pose=arcangeliViewPose(aspect,0),cam=new THREE.PerspectiveCamera(pose.fov,aspect,.1,100);
+ const pose=arcangeliViewPose(aspect,-3),cam=new THREE.PerspectiveCamera(pose.fov,aspect,.1,100);
  cam.position.fromArray(pose.pos);cam.lookAt(new THREE.Vector3(...pose.target));cam.updateMatrixWorld(true);
  for(const edge of [wingProfile.a,wingProfile.b])for(const y of [wing.base_y,wing.eave_y]){
-  const p=new THREE.Vector3(edge[0],y,edge[1]).project(cam);
+  const p=new THREE.Vector3(edge[0],y-3,edge[1]).project(cam);
   assert.ok(Math.abs(p.x)<.91&&Math.abs(p.y)<.91&&Math.abs(p.z)<1,'entire surveyed edge inside frame');framed++;
  }
  for(const o of wingOpenings){
   const nx=Math.sin(o.yaw),nz=Math.cos(o.yaw);
-  const p=new THREE.Vector3(o.x-nx*.205,o.y+o.h/2,o.z-nz*.205);
+  const p=new THREE.Vector3(o.x-nx*.205,o.y+o.h/2-3,o.z-nz*.205);
   const length=cam.position.distanceTo(p);ray.set(cam.position,p.clone().sub(cam.position).normalize());ray.near=0;ray.far=length+.1;
-  const hit=ray.intersectObjects(leaves,false)[0],wall=ray.intersectObject(walls,false)[0];
-  assert.ok(hit&&Math.abs(hit.distance-length)<.08&&(!wall||wall.distance>hit.distance-.005),'frontal candidate pane is not hidden by a building wall');clear++;
+  const hit=ray.intersectObject(cityMeshes.panes,false)[0],wall=ray.intersectObject(cityMeshes.walls,false)[0];
+  assert.ok(hit&&hit.instanceId===clearUnlit.indexOf(o)&&Math.abs(hit.distance-length)<.08&&(!wall||wall.distance>hit.distance-.005),'exact city pane instance must be visible in street-offset world frame');clear++;
  }
 }
+model.layer.position.y=0;model.layer.updateMatrixWorld(true);
 assert.throws(()=>arcangeliViewPose(0),RangeError);
 console.log('CIVITA-ARCANGELI-FRAME-OK',JSON.stringify({framed,clear,identityVerified:false}));
