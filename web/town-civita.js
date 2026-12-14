@@ -1,7 +1,7 @@
 import {routeAroundMeasuredRoot} from './civita-tree-route-detour.mjs?v=mayor399';
 import {auditGardenSurface,auditGardenSourceLines} from './civita-garden-evidence.mjs?v=mayor394';
 import {sampleRenderedContact} from './civita-dem-seam.mjs?v=mayor353';
-import {attachAerialCourts,eastCoverOccupancy} from './civita-aerial-court.mjs?v=mayor393-mixed-court-seam';
+import {attachAerialCourts,eastCoverOccupancy} from './civita-aerial-court.mjs?v=mayor409-interior-conformance';
 /* MAYOR-068 — Civita di Bagnoregio main-town adapter.
  * Licensed OSM 2D underlay + source-identified OSM way footprints.
  * Geometric elevations/facades/bridge/cliff are NOT validated scans.
