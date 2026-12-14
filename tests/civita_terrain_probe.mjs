@@ -1007,3 +1007,33 @@ await import('./civita_scarp_multipoint_probe.mjs');
  }
  console.log('CIVITA-WOODLAND-CLEARANCE-INDEX-OK',checks);
 }
+
+ // MAYOR-431: existing woodland triangle interiors, source and support guard.
+ {
+  const {refineWoodlandTriangle,woodlandCoverBlocks,woodlandCoverNormals}=await import('../web/civita-continuous-woodland.mjs');
+  const p=[[0,.2,0],[0,.2,1],[1,.2,0]],g=[0,0,0];
+  for(const sign of [-1,1]){
+   const r=refineWoodlandTriangle(p,g,2,()=>sign*.1,()=>1,()=>.2);
+   assert.equal(r.reason,'refined');assert.ok(Math.abs(r.correction-sign*.1)<1e-10);assert.equal(r.areaM2,.5);
+  }
+  assert.equal(refineWoodlandTriangle(p,g,2,()=>0,()=>1,()=>.2).reason,'small');
+  assert.equal(refineWoodlandTriangle(p,g,2,()=>0,()=>NaN,()=>.2).reason,'source');
+  assert.equal(refineWoodlandTriangle(p,g,2,()=>1,()=>1,()=>.2).reason,'height');
+  const ring=[[0,0],[0,.5],[0,1],[.5,1],[1,1],[1,.5],[1,0],[.5,0],[.5,.5]],cells=[];
+  for(let i=0;i<5;i++)for(let j=0;j<5;j++)cells.push({i,j,x:i*2,z:j*2,samples:ring.map(([a,b])=>({x:2*(i+a),y:0,z:2*(j+b),w:1}))});
+  const plan={cells},base=woodlandCoverBlocks(plan);
+  const stats=()=>({checked:0,refined:0,refinedAreaM2:0,maxCorrectionM:0,bySector:{},rejected:{},budgetSkipped:0});
+  const r={heightAt:()=>.1,weightAt:()=>1,stats:stats()};
+  const result=woodlandCoverBlocks(plan,{refinement:r});
+  const old=[...base.values()].flatMap(b=>b.positions),next=[...result.values()].flatMap(b=>b.positions);
+  assert.ok(r.stats.refined>0);assert.equal(next.length/9,old.length/9+2*r.stats.refined);
+  assert.equal(r.stats.checked,r.stats.refined+Object.values(r.stats.rejected).reduce((a,b)=>a+b,0));
+  const area=ps=>{let a=0;for(let i=0;i<ps.length;i+=9)a+=Math.abs((ps[i+3]-ps[i])*(ps[i+8]-ps[i+2])-(ps[i+5]-ps[i+2])*(ps[i+6]-ps[i]))/2;return a;};
+  assert.ok(Math.abs(area(old)-area(next))<1e-8);assert.equal(area(old),100);
+  const vertices=new Set();for(let i=0;i<next.length;i+=3)vertices.add(next.slice(i,i+3).join(','));
+  for(let i=0;i<old.length;i+=3)assert.ok(vertices.has(old.slice(i,i+3).join(',')));
+  assert.ok([...woodlandCoverNormals(result).values()].every(n=>n.every(Number.isFinite)));
+  const denied={heightAt:()=>.1,weightAt:()=>0,stats:stats()};
+  assert.deepEqual(woodlandCoverBlocks(plan,{refinement:denied}),base);assert.equal(denied.stats.refined,0);
+  console.log('CIVITA-WOODLAND-INTERIOR-REFINEMENT-OK',JSON.stringify(r.stats));
+ }
