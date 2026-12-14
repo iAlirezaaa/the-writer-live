@@ -1037,3 +1037,21 @@ await import('./civita_scarp_multipoint_probe.mjs');
   assert.deepEqual(woodlandCoverBlocks(plan,{refinement:denied}),base);assert.equal(denied.stats.refined,0);
   console.log('CIVITA-WOODLAND-INTERIOR-REFINEMENT-OK',JSON.stringify(r.stats));
  }
+
+ // MAYOR-432: expand only connected, independently source-screened 1m gaps.
+ {
+  const {woodlandGapCandidates,planWoodlandGapFill,planContinuousWoodland,woodlandCoverBlocks}=await import('../web/civita-continuous-woodland.mjs');
+  const extent=[0,0,8,8],weight=()=>1,height=(x,z)=>.1*x-.07*z;
+  const data={volumes:[{ring:[[-20,-20],[-18,-20],[-18,-18],[-20,-18]],base_y:30}],trees_measured:[],paths:[]},walks={routes:[{points:[[-30,-30,1],[-29,-30,1]]}]};
+  const base={cells:[{i:0,j:0}]},fine=planContinuousWoodland(extent,weight,height,data,walks,{step:1,candidateCells:new Set(['2,0','2,2','3,1'])});
+  const snapshot=JSON.stringify(fine),candidates=woodlandGapCandidates(base,fine),next=planWoodlandGapFill(extent,weight,height,data,walks,base,fine);
+  assert.ok(candidates.has('2,1'));assert.equal(next.gapFill.addedCells,4);assert.equal(next.areaM2,7);assert.equal(JSON.stringify(fine),snapshot);
+  assert.deepEqual(next.cells.slice(0,fine.cells.length),fine.cells);
+  assert.equal(new Set(next.cells.map(c=>c.i+','+c.j)).size,next.cells.length);
+  assert.deepEqual([...woodlandGapCandidates(base,{...fine,cells:[...fine.cells].reverse()})],[...candidates]);
+  assert.equal(woodlandGapCandidates(base,fine,0).size,0);
+  assert.equal(planWoodlandGapFill(extent,()=>0,height,data,walks,base,fine).gapFill.addedCells,0);
+  assert.equal(planWoodlandGapFill(extent,weight,height,data,{routes:[{points:[[2,-1,1],[2,5,1]]}]},base,fine).gapFill.addedCells,0);
+  assert.equal([...woodlandCoverBlocks(next,{maxRelief:.28}).values()].reduce((n,b)=>n+b.positions.length/9,0),8*next.cells.length);
+  console.log('CIVITA-WOODLAND-GAP-FILL-OK',JSON.stringify(next.gapFill));
+ }

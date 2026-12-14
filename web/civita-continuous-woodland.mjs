@@ -109,6 +109,34 @@ export function planWoodlandBoundaryInfill(extent,weightAt,heightAt,data,walks,b
  return {cells,areaM2:cells.length,bySector,reason:cells.length?'ready':'empty',consideredParents:selected.length,omittedParents:ranked.length-selected.length,disconnected:plan.cells.length-cells.length,diagnostics:plan.diagnostics};
 }
 
+
+// MAYOR-432: one bounded pass over source-supported gaps between existing
+// fine/coarse woodland cells. No new tree, source footprint or measured height.
+// Every candidate is adjacent to existing fine cover and has two supported
+// cardinal neighbours; never bridge an unsupported strip or seed a new island.
+export function woodlandGapCandidates(base,fine,maxCells=1200){
+ const coarse=new Set((base?.cells||[]).map(c=>key(c.i,c.j)));
+ const occupied=new Set((fine?.cells||[]).map(c=>key(c.i,c.j)));
+ const supported=(i,j)=>occupied.has(key(i,j))||coarse.has(key(Math.floor(i/2),Math.floor(j/2)));
+ const dirs=[[-1,0],[1,0],[0,-1],[0,1]],candidates=new Map();
+ for(const c of fine?.cells||[])for(const [dx,dz] of dirs){
+  const i=c.i+dx,j=c.j+dz,k=key(i,j);
+  if(supported(i,j)||candidates.has(k))continue;
+  const n=dirs.filter(([a,b])=>supported(i+a,j+b)).length;
+  if(n>=2)candidates.set(k,{i,j,n});
+ }
+ const cap=Math.max(0,Math.min(1200,Math.floor(maxCells)||0));
+ return new Set([...candidates.values()].sort((a,b)=>b.n-a.n||a.i-b.i||a.j-b.j).slice(0,cap).map(c=>key(c.i,c.j)));
+}
+export function planWoodlandGapFill(extent,weightAt,heightAt,data,walks,base,fine,maxCells=1200){
+ const candidates=woodlandGapCandidates(base,fine,maxCells);
+ const extra=candidates.size?planContinuousWoodland(extent,weightAt,heightAt,data,walks,{step:1,candidateCells:candidates}):{cells:[],bySector:{}};
+ const cells=[...fine.cells,...extra.cells],bySector={...fine.bySector};
+ for(const [sector,area] of Object.entries(extra.bySector))bySector[sector]=(bySector[sector]||0)+area;
+ return {...fine,cells,bySector,areaM2:cells.length,reason:cells.length?'ready':'empty',
+  gapFill:{baselineCells:fine.cells.length,candidates:candidates.size,addedCells:extra.cells.length,addedAreaM2:extra.cells.length,bySector:extra.bySector,interpretive:true}};
+}
+
 // MAYOR-280: connected low understory relief on existing admitted source-proxy
 // cells. Graph depth is not a measured canopy height or new tree position.
 export function woodlandCoverDepths(plan){
@@ -258,7 +286,7 @@ export function attachContinuousWoodland(THREE,layer,grid,texture,heightAt,data,
  const group=buildWoodlandCover(THREE,layer,plan,texture,e,terrainMaterial,{refinement});
  layer.userData.woodlandCoverStatus=group?'ready':plan.reason;layer.userData.woodlandCoverDiagnostics={cells:plan.cells.length,areaM2:plan.areaM2,bySector:plan.bySector,...plan.diagnostics,interiorRefinement:refinement.stats};
  // Boundary cells use exactly the same drape and actual terrain. Baseline remains intact.
- try{const infill=planWoodlandBoundaryInfill(e,sample,heightAt,data,walks,plan);const extra=buildWoodlandCover(THREE,layer,infill,texture,e,terrainMaterial,{name:'civita-continuous-woodland-boundary-infill',maxRelief:.28});let triangles=0;extra?.traverse(o=>{if(o.isMesh&&o.geometry?.attributes.position)triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;});layer.userData.woodlandCoverDiagnostics.boundaryInfill={cells:infill.cells.length,areaM2:infill.areaM2,bySector:infill.bySector,consideredParents:infill.consideredParents,omittedParents:infill.omittedParents,disconnected:infill.disconnected,rendered:!!extra,triangles,interpretive:true};}catch(error){layer.userData.woodlandCoverDiagnostics.boundaryInfill={cells:0,areaM2:0,rendered:false,reason:String(error.message).slice(0,120)};}
+ try{const baseline=planWoodlandBoundaryInfill(e,sample,heightAt,data,walks,plan);const infill=planWoodlandGapFill(e,sample,heightAt,data,walks,plan,baseline);const extra=buildWoodlandCover(THREE,layer,infill,texture,e,terrainMaterial,{name:'civita-continuous-woodland-boundary-infill',maxRelief:.28});let triangles=0;extra?.traverse(o=>{if(o.isMesh&&o.geometry?.attributes.position)triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;});layer.userData.woodlandCoverDiagnostics.boundaryInfill={cells:infill.cells.length,areaM2:infill.areaM2,bySector:infill.bySector,consideredParents:infill.consideredParents,omittedParents:infill.omittedParents,disconnected:infill.disconnected,gapFill:infill.gapFill,rendered:!!extra,triangles,interpretive:true};}catch(error){layer.userData.woodlandCoverDiagnostics.boundaryInfill={cells:0,areaM2:0,rendered:false,reason:String(error.message).slice(0,120)};}
  try{attachCourtRootCover(THREE,layer,e,sample,heightAt,data,walks,plan.cells);}catch{layer.userData.courtRootCoverDiagnostics={reason:'error',areaM2:0,cells:0,rootIndices:[],interpretive:true};}
 }
 
