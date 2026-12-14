@@ -1026,3 +1026,16 @@ await import('./civita_tree_clearance_probe.mjs');
 }
 
 await import('./civita_regional_wall_partial_probe.mjs');
+
+// MAYOR-423: the whole coarse cell is charged to the same budget, but the
+// actual installed centers determine eligibility, not the coarse cell center.
+{
+ const {selectValleyCrownCells}=await import('../web/civita-crown-relief.js');
+ const cell=(x,z,points)=>{const a=new Float32Array(points.length*16);points.forEach(([px,pz],i)=>{a[i*16+12]=px;a[i*16+14]=pz;});return {count:points.length,userData:{cellBand:'outer',cell:[x,z],cellSize:200},instanceMatrix:{array:a}};};
+ const a=cell(1,0,[[11,5],[12,5],[13,5]]),b=cell(0,0,[[600,600],[601,600]]),c=cell(2,0,[[14,5],[15,5],[900,900]]),e=cell(-1,0,[[-2,5],[-3,5]]);
+ const group={userData:{nearBounds:[0,0,10,10]},children:[b,c,a,e]};
+ assert.deepEqual(selectValleyCrownCells(group,{maxInstances:5,maxDistanceM:20}),[e,a]);
+ assert.deepEqual(selectValleyCrownCells(group,{maxInstances:2,maxDistanceM:20}),[e]);
+ assert.deepEqual(selectValleyCrownCells(group,{maxInstances:0,maxDistanceM:20}),[]);
+}
+
