@@ -298,6 +298,8 @@ async function sourceCensus(){
       assert.ok(arcangeliVisibility?.view==='arcangeli'&&arcangeliVisibility.identityVerified===false);
       assert.equal(arcangeliVisibility.rows.length,4);
       assert.ok(arcangeliVisibility.rows.every(r=>r.inside&&r.visible&&r.ndc.every(Number.isFinite)),'all four actual candidate panes must be framed and unoccluded by building walls');
+      assert.ok(['civita-flag-poles','civita-flags'].every(name=>arcangeliVisibility.foregroundFixtures.some(f=>f.name===name&&f.count>0)),'actual flag fixtures must be installed for foreground QA');
+      assert.ok(arcangeliVisibility.rows.every(r=>r.foregroundSamples.length===9&&r.foregroundClear),'all 36 sampled pane points must clear installed static foreground fixtures');
      }
      if(['cellar','building','overview','groundfloor'].includes(q.view))assert.ok(q.furnishing.ivyHomeCutHidden>0,'Home exterior ivy must clear the room cutaway');
      else assert.equal(q.furnishing.ivyHomeCutHidden,0,'Exterior views and tours restore all home ivy');

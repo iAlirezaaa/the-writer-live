@@ -1,4 +1,4 @@
-import {arcangeliViewPose,arcangeliSceneMeshes} from './civita-arcangeli-view.mjs?v=mayor418';
+import {arcangeliViewPose,arcangeliSceneMeshes} from './civita-arcangeli-view.mjs?v=mayor419';
 import {cellarViewPose} from './civita-cellar-view.js?v=mayor320';
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -3079,12 +3079,25 @@ Object.defineProperty(window,"__civitaQAControl",{value:Object.freeze({
     if(audit.rows.some(row=>!Number.isInteger(row.index)||row.index<0||row.index>=panes.count))return null;
     scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
     const ray=new THREE.Raycaster(),eye=camera.getWorldPosition(new THREE.Vector3());
-    return {view:sceneSpace,identityVerified:false,eye:eye.toArray(),target:controls.target.toArray(),fov:camera.fov,aspect:camera.aspect,paneLayer:panes.parent.name,paneCount:panes.count,rows:audit.rows.map(row=>{
+    // Test the actual static foreground, not only the building-wall batch.
+    const fixtureLayer=town.group.getObjectByName('civita-street-furnishing');
+    const fixtureNames=['civita-flag-poles','civita-flags','civita-wall-banners','civita-parasols','civita-parasol-poles'];
+    const fixtures=fixtureNames.map(name=>fixtureLayer?.getObjectByName(name)).filter(mesh=>mesh?.isMesh&&mesh.visible);
+    return {view:sceneSpace,identityVerified:false,eye:eye.toArray(),target:controls.target.toArray(),fov:camera.fov,aspect:camera.aspect,paneLayer:panes.parent.name,paneCount:panes.count,foregroundFixtures:fixtures.map(mesh=>({name:mesh.name,count:mesh.count??1})),rows:audit.rows.map(row=>{
       const centre=new THREE.Vector3(...row.center).applyMatrix4(panes.matrixWorld);
       const ndc=centre.clone().project(camera),distance=eye.distanceTo(centre);
       ray.set(eye,centre.clone().sub(eye).normalize());ray.near=0;ray.far=distance+.1;
       const hit=ray.intersectObject(panes,false)[0],wall=ray.intersectObject(walls,false)[0];
-      return {axis:row.axis,tier:row.tier,index:row.index,centre:centre.toArray(),distance,paneHit:hit?{index:hit.instanceId??null,distance:hit.distance,point:hit.point.toArray()}:null,wallHit:wall?{distance:wall.distance,point:wall.point.toArray()}:null,ndc:ndc.toArray(),inside:Math.abs(ndc.x)<.9&&Math.abs(ndc.y)<.9&&Math.abs(ndc.z)<1,visible:!!hit&&hit.instanceId===row.index&&Math.abs(hit.distance-distance)<.08&&(!wall||wall.distance>hit.distance-.005)};
+      const instance=new THREE.Matrix4();panes.getMatrixAt(row.index,instance);
+      instance.premultiply(panes.matrixWorld);
+      const foregroundSamples=[];
+      for(const x of [-.35,0,.35])for(const y of [-.35,0,.35]){
+        const point=new THREE.Vector3(x,y,0).applyMatrix4(instance),length=eye.distanceTo(point);
+        ray.set(eye,point.clone().sub(eye).normalize());ray.near=0;ray.far=Math.max(0,length-.04);
+        const obstruction=ray.intersectObjects(fixtures,false)[0];
+        foregroundSamples.push({x,y,hit:obstruction?{name:obstruction.object.name,index:obstruction.instanceId??null,distance:obstruction.distance}:null});
+      }
+      return {foregroundSamples,foregroundClear:foregroundSamples.every(sample=>sample.hit===null),axis:row.axis,tier:row.tier,index:row.index,centre:centre.toArray(),distance,paneHit:hit?{index:hit.instanceId??null,distance:hit.distance,point:hit.point.toArray()}:null,wallHit:wall?{distance:wall.distance,point:wall.point.toArray()}:null,ndc:ndc.toArray(),inside:Math.abs(ndc.x)<.9&&Math.abs(ndc.y)<.9&&Math.abs(ndc.z)<1,visible:!!hit&&hit.instanceId===row.index&&Math.abs(hit.distance-distance)<.08&&(!wall||wall.distance>hit.distance-.005)};
     })};
   },
 

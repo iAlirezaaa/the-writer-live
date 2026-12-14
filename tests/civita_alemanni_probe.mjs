@@ -159,5 +159,15 @@ for(const aspect of [16/10,1,390/844]){
  }
 }
 model.layer.position.y=0;model.layer.updateMatrixWorld(true);
+// Independent projected pole estimate from the two real MAYOR-418 screenshots.
+// The actual browser test raycasts installed fixtures; this probe checks the candidate pose only.
+for(const aspect of [16/10,390/844]){
+ const pose=arcangeliViewPose(aspect,-3),cam=new THREE.PerspectiveCamera(pose.fov,aspect,.1,100);
+ cam.position.fromArray(pose.pos);cam.lookAt(new THREE.Vector3(...pose.target));cam.updateMatrixWorld(true);
+ for(const [x,z] of [[2.8,-3],[3.55,-3.16]]){
+  const p=new THREE.Vector3(x,2.44,z).project(cam);
+  assert.ok(p.x< -1.1,'observed foreground pole and approximate flag end lie left of the frame');
+ }
+}
 assert.throws(()=>arcangeliViewPose(0),RangeError);
 console.log('CIVITA-ARCANGELI-FRAME-OK',JSON.stringify({framed,clear,identityVerified:false}));
