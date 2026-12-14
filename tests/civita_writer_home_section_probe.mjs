@@ -838,3 +838,23 @@ console.log('CIVITA-WRITER-HOOD-CEILING-CONTACT-OK');
  assert.ok(Math.abs(evidence.walkingOffsetSensitivity.candidates[0].intersectionM2-60.446034)<.001);
  console.log('CIVITA-WRITER-PARCEL-EVIDENCE',JSON.stringify(evidence));
 }
+
+// MAYOR-408: all core volumes and building-way evidence; no automatic identity assignment.
+{
+ const {cityBuildingCrosswalk,registerTwoAnchors}=await import('../web/civita-building-crosswalk.mjs');
+ const snapshot=JSON.parse(readFileSync(file('civita-osm-snapshot.json'),'utf8'));
+ const walks=JSON.parse(readFileSync(file('civita-walks.json'),'utf8'));
+ const c=cityBuildingCrosswalk(snapshot,data,walks);
+ assert.equal(c.coreVolumeCount,61);assert.equal(c.osmWayCount,61);assert.equal(c.identityVerified,false);
+ for(const s of [c.raw,c.walkingOffsetSensitivity]){
+  assert.equal(s.reverse.length,61);assert.equal(s.rows.length,61);assert.equal(s.counts.verifiedIdentities,0);
+  assert.ok(s.rows.every(r=>r.identityVerified===false&&r.candidates.every(v=>v.iou>0&&v.iou<=1+1e-9)));
+  assert.ok(s.reverse.every(v=>v.identityVerified===false));
+ }
+ const a={id:'A',source:[0,0],target:[10,20]},b={id:'B',source:[2,0],target:[10,24]},q={id:'C',source:[0,3],target:[4,20.5]};
+ const f=registerTwoAnchors([a,b],q);
+ assert.equal(f.scale,2);assert.ok(Math.abs(f.angleRad-Math.PI/2)<1e-12);
+ assert.deepEqual(f.holdoutProjected,[4,20]);assert.equal(f.holdoutErrorM,.5);assert.equal(f.identityVerified,false);
+ assert.throws(()=>registerTwoAnchors([a,b],{...q,id:'A'}));assert.throws(()=>registerTwoAnchors([a,b],{...q,source:[1,0]}));
+ console.log('CIVITA-CORE-SOURCE-CROSSWALK',JSON.stringify({core:c.coreVolumeCount,ways:c.osmWayCount,raw:c.raw.counts,walking:c.walkingOffsetSensitivity.counts,changedTop:c.changedTopWayIds.length,unmatchedRaw:c.raw.reverse.filter(v=>!v.ways.length).map(v=>v.id),unmatchedWalking:c.walkingOffsetSensitivity.reverse.filter(v=>!v.ways.length).map(v=>v.id)}));
+}
