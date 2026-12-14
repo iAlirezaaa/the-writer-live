@@ -331,6 +331,18 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
  assert.equal(planDistrictServiceSurfaces({...data,paths:[]},walks,surface,base).cells.length,0);
  assert.equal(planDistrictServiceSurfaces(data,{...walks,osm_offset:null},surface,base).cells.length,0);
  assert.equal(planDistrictServiceSurfaces(data,walks,()=>NaN,base).cells.length,0);
+
+ // MAYOR-412: retain the complete released coverage, not just pre-390 baseline.
+ const released=planDistrictServiceSurfaces(data,walks,surface,base,false,true,false);
+ const west=p.cells.slice(released.cells.length);
+ assert.deepEqual(p.cells.slice(0,released.cells.length),released.cells,'Released district cells and order unchanged');
+ assert.ok(west.length>0,'Require actual additional mapped west geometry');
+ assert.equal(west.length,p.westRecoveryCells);
+ assert.equal(result.counts.districtWestRecoveryCells,west.length);
+ assert.equal(result.counts.districtWestRecoveryM2,west.length*.25);
+ assert.ok(west.every(q=>q.westRecovery===true&&['way/464102252','way/1009889859'].includes(q.sourceId)));
+ assert.equal(p.districts.reduce((sum,d)=>sum+d.westRecoveryCells,0),west.length);
+ console.log('CIVITA-WEST-RECOVERY-ACTUAL',JSON.stringify({oldCells:released.cells.length,newCells:west.length,areaM2:west.length*.25,bySource:west.reduce((o,q)=>(o[q.sourceId]=(o[q.sourceId]||0)+1,o),{}),districts:p.districts.map(d=>({id:d.id,westRecoveryCells:d.westRecoveryCells}))}));
  console.log('CIVITA-DISTRICT-SERVICE-SURFACES-OK',JSON.stringify({...p,cells:p.cells.length}));
 }
 
