@@ -1044,19 +1044,21 @@ await import('./civita_regional_wall_partial_probe.mjs');
 // Check the whole entrypoint chain; root and pinned copies exist on the public export only.
 {
  const {existsSync}=await import('node:fs');
- const version='mayor424-canopy-chain';
- for(const [path,target,count] of [
+ const version='mayor429-east-cover';
+ for(const [path,target,count,expectedVersion=version] of [
   ['../web/index.html','world.js',1],
   ['../index.html','world.js',1],
   ['../web/world.js','town.js',1],
   ['../web/town.js','town-civita.js',1],
   ['../.github/citizens-assets/town.js','town-civita.js',1],
-  ['../web/town-civita.js','civita-details.js',2]
+  ['../web/town-civita.js','civita-details.js',2,'mayor424-canopy-chain'],
+  ['../web/town-civita.js','civita-aerial-court.mjs',1],
+  ['../web/town-civita.js','civita-measured-terrain.js',1]
  ]){
   const url=new URL(path,import.meta.url);
   if(!existsSync(url)){assert.ok(path==='../index.html'||path==='../.github/citizens-assets/town.js','missing required cache-chain file '+path);continue;}
   const source=readFileSync(url,'utf8');
   const versions=[...source.matchAll(new RegExp(target.replaceAll('.','\\.')+'\\?v=([a-zA-Z0-9_-]+)','g'))].map(m=>m[1]);
-  assert.deepEqual(versions,Array(count).fill(version),'stale module chain '+path);
+  assert.deepEqual(versions,Array(count).fill(expectedVersion),'stale module chain '+path);
  }
 }
