@@ -10,3 +10,12 @@ export function arcangeliViewPose(aspect,streetY=-3){
  const normal=[-dz/width,dx/width];
  return {pos:[target[0]+normal[0]*distance,target[1],target[2]+normal[1]*distance],target,fov,distance,width,height,normal};
 }
+
+// MAYOR-418: the cutaway home is a nested layer with duplicate mesh names.
+// Select city walls and panes as direct siblings, never the first recursive pane.
+export function arcangeliSceneMeshes(root){
+ const layer=root?.name==='civita-measured-buildings'?root:root?.getObjectByName('civita-measured-buildings');
+ const walls=layer?.children.find(mesh=>mesh.name==='civita-building-walls');
+ const panes=layer?.children.find(mesh=>mesh.name==='civita-window-panes');
+ return walls?.isMesh&&panes?.isInstancedMesh?{walls,panes}:null;
+}
