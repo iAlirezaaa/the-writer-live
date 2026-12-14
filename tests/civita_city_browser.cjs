@@ -389,6 +389,17 @@ async function sourceCensus(){
     assert.ok(rootRoute.minCentre>=.9&&rootRoute.minSwept>=-1e-6,'Final installed path swept envelope must clear actual modeled trunk');
 
     const regional=initial.details?.regionalRetaining;assert.ok(regional&&regional.accepted===79&&Math.abs(regional.lengthM-962.8558147466142)<.01,'source-supported regional retaining walls must be installed');assert.ok(regional.renderedSpans>0&&Math.abs(regional.renderedLengthM-regional.lengthM)<.01);assert.equal(regional.sourceIndices.length,regional.accepted);assert.equal(regional.considered,regional.accepted+regional.invalid+regional.ground+regional.protected+regional.buried);console.log('CIVITA-REGIONAL-WALLS-ACTUAL',JSON.stringify(regional));
+    // MAYOR-410: independently census installed full-source and recovered spans.
+    const partials=[regional,initial.details?.regionalBoundary];
+    for(const entry of partials){
+      const p=entry?.partial;assert.ok(p&&Array.isArray(p.runs));
+      assert.equal(p.runs.every(r=>!entry.sourceIndices.includes(r.sourceIndex)),true,'no duplicate full source line');
+      assert.ok(p.runs.every(r=>r.firstSegment<=r.lastSegment&&r.lengthM>=2));
+      assert.ok(Math.abs(p.runs.reduce((s,r)=>s+r.lengthM,0)-p.sourceLengthM)<.01);
+      assert.ok(Math.abs(p.renderedLengthM-p.sourceLengthM)<.01);
+      assert.ok(p.sourceLengthM>0&&p.renderedSpans>0,'require nonzero recovered geometry in actual scene');
+    }
+    console.log('CIVITA-REGIONAL-WALL-PARTIAL-ACTUAL',JSON.stringify(partials.map(p=>p.partial)));
     const aerial=initial.aerialCourt;console.log('CIVITA-AERIAL-COURT-ACTUAL',JSON.stringify(aerial));
     assert.equal(aerial.eastGroundState,'ready','East cover must resolve against existing rendered vegetation');assert.ok(aerial.eastOccupancy?.meshes>0);assert.ok(aerial.slopeSupport?.occupancyAvailable);assert.equal(aerial.slopeSupport.groundRelative,aerial.slopeSupport.accepted);assert.equal(aerial.slopeSupport.groundRelative,(aerial.byRegion['E-01']||0)+(aerial.byRegion['E-02']||0));assert.ok(aerial.areaM2>=375,'Previously accepted flat cells must remain');
     assert.equal(aerial?.reason,'candidate','Aerial court cover must build in actual WebGL');assert.ok(aerial.areaM2>0&&aerial.areaM2<=600);assert.equal(aerial.meshPresent,true);assert.equal(aerial.triangles,aerial.areaM2*8);assert.equal(Object.values(aerial.byRegion).reduce((a,b)=>a+b,0),aerial.areaM2);
