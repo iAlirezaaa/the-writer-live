@@ -638,3 +638,32 @@ await import('./civita_alemanni_probe.mjs');
  assert.equal(homed.homeLayer.getObjectByName('civita-ordinary-roof-closure'),undefined);
  console.log('CIVITA-ORDINARY-EAVE-CLOSURE-OK',JSON.stringify({volumes:study.volumeCount,edgeSegments:study.edges.length,linearM:study.linearM,vertices:mesh.geometry.attributes.position.count}));
  }
+
+// MAYOR-415: exact DBGT east-wing topology and bounded original four-window study.
+{
+ const {planArcangeliFacade,ARCANGELI_FRONT_STUDY}=await import('../web/civita-buildings.js');
+ const v=data.volumes.find(q=>q.id===ARCANGELI_FRONT_STUDY.volumeId);
+ const main=data.volumes.find(q=>q.id===ALEMANNI_FACADE_REFERENCE.volumeId);
+ const rival=data.volumes.find(q=>q.id==='VT334_0000036776-299');
+ assert.ok(v&&main&&rival&&v.edifice===main.edifice);
+ assert.deepEqual(v.ring[6],main.ring[1]);
+ assert.ok(v.eave_y<main.eave_y);
+ const study=planArcangeliFacade(v,heightAt);
+ assert.ok(study&&study.len>6.8&&study.len<7);
+ assert.equal(study.openings.length,4);
+ assert.equal(study.openings.filter(o=>o.facadeTier==='ground').length,2);
+ assert.equal(study.openings.filter(o=>o.facadeTier==='principal').length,2);
+ assert.equal(planArcangeliFacade(rival,heightAt),null);
+ assert.equal(planArcangeliFacade(v,()=>NaN),null);
+ assert.equal(planFacadeRecesses(v,resolveRoof(v),study.openings,.22).length,4);
+ const face=o=>Math.abs((o.x-study.a[0])*(study.b[1]-study.a[1])-(o.z-study.a[1])*(study.b[0]-study.a[0]))/study.len<=1e-6&&Math.cos(o.yaw-study.yaw)>=.999;
+ const baseline=planOpenings({...v,id:'unregistered-arcangeli-test'},heightAt);
+ const after=planOpenings(v,heightAt);
+ assert.deepEqual(after.filter(o=>!face(o)),baseline.filter(o=>!face(o)));
+ assert.equal(after.filter(face).length,4);
+ assert.ok(after.filter(face).every(o=>o.kind==='window'));
+ const actual=model.windows.filter(o=>o.facadeLandmark==='palazzo-arcangeli-candidate');
+ assert.equal(actual.length,4);
+ assert.ok(actual.every(o=>o.recessDepth===.22));
+ console.log('CIVITA-ARCANGELI-FRONT-OK',JSON.stringify({sourceVolume:v.id,edge:study.edge,linearM:study.len,installedWindows:actual.length,interpretive:true}));
+}

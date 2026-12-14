@@ -483,6 +483,38 @@ function addAlemanniMuseumFront(THREE,layer,plan){
 }
 
 /* Openings for one volume: only on free walls, only above ground, one row per floor. */
+// MAYOR-415: independent dated north-front photo (Zamboni 2024, fig. 2).
+// DBGT same-edifice eastern wing, candidate identity; measured shell retained.
+// Four observed window positions as an original, bounded interpretive study.
+export const ARCANGELI_FRONT_STUDY=Object.freeze({
+ volumeId:'VT334_0000036776-301',edge:5,sourceUrl:'https://hdl.handle.net/11578/375791',
+ identityVerified:false,metricDetailsInterpretive:true,photoYear:2021
+});
+export function planArcangeliFacade(v,heightAt){
+ if(v.id!==ARCANGELI_FRONT_STUDY.volumeId)return null;
+ const edge=ARCANGELI_FRONT_STUDY.edge,a=v.ring[edge],b=v.ring[(edge+1)%v.ring.length],wall=v.walls[edge];
+ if(!a||!b||!wall)return null;
+ const [ox,oz,cover]=wall,len=Math.hypot(b[0]-a[0],b[1]-a[1]),h=v.eave_y-v.base_y;
+ if(cover!=null||oz>-.9||len<6.5||len>7.2||h<8.5||h>10.5)return null;
+ const tx=(b[0]-a[0])/len,tz=(b[1]-a[1])/len,yaw=Math.atan2(ox,oz),openings=[];
+ for(const [axis,t] of [[1,.22],[2,.78]]){
+  const x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;
+  for(const [tier,dy,w,wh,frame] of [['ground',.30,.78,.83,.15],['principal',.60,1.04,1.65,.22]]){
+   const y=v.base_y+h*dy,half=w/2+frame;
+   if(t*len-half<.12||t*len+half>len-.12||y+wh+.24>v.eave_y-.12)return null;
+   for(const s of [-half,0,half]){
+    const g=heightAt(x+tx*s+ox*.45,z+tz*s+oz*.45);
+    if(!Number.isFinite(g)||y-.12<g+.20)return null;
+   }
+   openings.push({kind:'window',x,z,y,yaw,w,h:wh,frameWidth:frame,frameLintel:frame,frameSill:.12,frameDepth:.19,
+    shutter:false,closed:false,small:tier==='ground',lit:false,facadeLandmark:'palazzo-arcangeli-candidate',
+    facadeAxis:axis,facadeTier:tier,facadeSourceEdge:edge});
+  }
+ }
+ if(planFacadeRecesses(v,resolveRoof(v),openings,.22).length!==4)return null;
+ return {edge,a,b,len,yaw,openings};
+}
+
 export function planOpenings(v,heightAt,{tagFloors=false}={}){
  if(v.height_m>20)return [];   // the bell tower gets its own openings in civita-details.js
  const random=rng(v.seed),out=[];
@@ -519,7 +551,7 @@ export function planOpenings(v,heightAt,{tagFloors=false}={}){
    }
   }
  }
- const palace=planAlemanniFacade(v,heightAt);
+ const palace=planAlemanniFacade(v,heightAt)||planArcangeliFacade(v,heightAt);
  if(!palace)return out;
  // Keep the original RNG consumption on the complete volume before substituting
  // this one elevation; every other wall and every other building stays identical.
