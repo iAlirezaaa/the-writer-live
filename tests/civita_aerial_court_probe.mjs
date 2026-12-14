@@ -221,3 +221,30 @@ import {aerialCourtMixedEdgeRGBA} from '../web/civita-aerial-court.mjs';
  assert.throws(()=>aerialCourtMixedEdgeRGBA(coarse,fine,cv,rgb(cv),.25),RangeError);
  console.log('MAYOR-393-MIXED-COURT-SEAM-OK');
 }
+
+// MAYOR-409: triangle interior conformance, including both directions of relief.
+import {conformCourtTriangleInteriors} from '../web/civita-aerial-court.mjs';
+{
+ const p=[0,.045,0,1,.045,0,0,.045,1,1,.045,0,1,.045,1,0,.045,1];
+ const rgba=[.1,.2,.3,0,.2,.3,.4,1,.3,.4,.5,1,.2,.3,.4,1,.4,.5,.6,0,.3,.4,.5,1];
+ const plane=conformCourtTriangleInteriors(p,rgba,()=>0);
+ assert.deepEqual(plane.vertices,p);assert.deepEqual(plane.rgba,rgba);
+ assert.equal(plane.stats.correctedTriangles,0);
+ for(const sign of [-1,1]){
+  const bump=(x,z)=>sign*.1*Math.sin(Math.PI*x)*Math.sin(Math.PI*z);
+  const r=conformCourtTriangleInteriors(p,rgba,bump);
+  assert.equal(r.stats.inputTriangles,2);assert.equal(r.stats.outputTriangles,6);
+  assert.equal(r.stats.correctedTriangles,2);assert.equal(r.stats.correctedAreaM2,1);
+  assert.ok(r.stats.maxCorrectionM>0&&r.stats.maxCorrectionM<=.25);
+  for(let i=0;i<r.vertices.length;i+=3){
+   const [x,y,z]=r.vertices.slice(i,i+3);
+   assert.ok(Math.abs(y-bump(x,z)-.045)<1e-9);
+   if(x===1/3&&z===1/3)assert.ok(Math.abs(r.rgba[i/3*4+3]-2/3)<1e-9);
+  }
+  for(let i=0;i<p.length;i+=3)assert.ok(r.vertices.some((_,j)=>j%3===0&&p.slice(i,i+3).every((v,k)=>r.vertices[j+k]===v)));
+ }
+ const invalid=conformCourtTriangleInteriors(p,rgba,()=>NaN);assert.deepEqual(invalid.vertices,p);assert.equal(invalid.stats.unsafeTriangles,2);
+ const steep=conformCourtTriangleInteriors(p,rgba,(x,z)=>Math.sin(Math.PI*x)*Math.sin(Math.PI*z));assert.deepEqual(steep.vertices,p);
+ assert.throws(()=>conformCourtTriangleInteriors(p,[],()=>0),RangeError);
+ console.log('CIVITA-COURT-INTERIOR-CONFORMANCE-OK');
+}
