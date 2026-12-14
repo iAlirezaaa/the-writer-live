@@ -220,6 +220,7 @@ async function sourceCensus(){
      const r=layout[key];assert.ok(r&&Math.abs(r.x)<2&&Math.abs(r.y)<2&&Math.abs(r.width-layout.width)<2&&Math.abs(r.height-layout.height)<2,key+' must fill the viewport without black bands or clipping');
     }
    }
+   const captureSession=require('./civita_capture_order.cjs').createCaptureSession();
    async function capture(label){
     // Stop only the scheduler. All pixels still come from the real app renderer.
     await page.evaluate(async()=>{await window.__civitaQAControl.pause();});
@@ -246,13 +247,11 @@ async function sourceCensus(){
      const layout=await viewportState();
      session.captureAttempt={label,state:q,layout};await persist();
      let file=name+'-'+label+'.png',captureMethod='page-screenshot',fullPageScreenshotError=null;
-     const {captureWithFallback}=require('./civita_capture_order.cjs');
      const validatePNG=png=>{
       assert.ok(png.length>10000&&png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])),'Full UI capture produced a nontrivial PNG');
       assert.equal(png.readUInt32BE(16),viewport.width);assert.equal(png.readUInt32BE(20),viewport.height);return png;
      };
-     const preferred=name==='desktop'&&shard==='west'?'cdp-page-screenshot':'page-screenshot';
-     const shot=await captureWithFallback(preferred,{
+     const shot=await captureSession({
       'page-screenshot':async()=>validatePNG(await page.screenshot({timeout:['cellar','building','overview','groundfloor'].includes(label)?90000:60000,animations:'disabled',caret:'hide'})),
       'cdp-page-screenshot':async()=>{
        let cdp,timer;
