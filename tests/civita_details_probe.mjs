@@ -1024,3 +1024,5 @@ await import('./civita_tree_clearance_probe.mjs');
  console.log('CIVITA-STREET-PLANTER-VOLUME-OK',JSON.stringify({pots:meshes[0].count,crownTriangles:cp.count/3,soilAndStem:meshes[0].count*2}));
  pot.dispose();crown.dispose();opening.material.dispose();
 }
+
+await import('./civita_regional_wall_partial_probe.mjs');

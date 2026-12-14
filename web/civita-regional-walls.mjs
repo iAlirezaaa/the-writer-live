@@ -9,10 +9,10 @@ export function planRegionalBoundaryWalls(data,heightAt,surfaceHeightAt,walks,le
 function planRegionalWalls(data,heightAt,surfaceHeightAt,walks,legacy,envelope,boundary){
  const sourceLines=boundary?data?.boundary_walls:data?.retaining_walls;
  const inside=(p,e)=>p[0]>e[0]&&p[0]<e[2]&&p[1]>e[1]&&p[1]<e[3];
- const lines=[],indices=[],stats={considered:0,accepted:0,lengthM:0,invalid:0,ground:0,protected:0,buried:0};
- if(typeof heightAt!=='function'||typeof surfaceHeightAt!=='function'||!Array.isArray(sourceLines)||boundary&&(!Array.isArray(data.retaining_walls)||!Array.isArray(data.trees_measured))||!Array.isArray(data?.volumes)||!Array.isArray(data?.bridge_edges)||!Array.isArray(data?.paths)||!Array.isArray(walks?.routes)||!walks.routes.length)return {lines,indices,stats};
+ const lines=[],indices=[],partialLines=[],partialRuns=[],stats={considered:0,accepted:0,lengthM:0,invalid:0,ground:0,protected:0,buried:0};
+ if(typeof heightAt!=='function'||typeof surfaceHeightAt!=='function'||!Array.isArray(sourceLines)||boundary&&(!Array.isArray(data.retaining_walls)||!Array.isArray(data.trees_measured))||!Array.isArray(data?.volumes)||!Array.isArray(data?.bridge_edges)||!Array.isArray(data?.paths)||!Array.isArray(walks?.routes)||!walks.routes.length)return {lines,indices,partialLines,partialRuns,stats};
  const validRoutes=walks.routes.filter(r=>Array.isArray(r?.points)&&r.points.some((p,i)=>i>0&&[p?.[0],p?.[1],r.points[i-1]?.[0],r.points[i-1]?.[1]].every(Number.isFinite)&&Math.hypot(p[0]-r.points[i-1][0],p[1]-r.points[i-1][1])>1e-8));
- if(!validRoutes.length)return {lines,indices,stats};
+ if(!validRoutes.length)return {lines,indices,partialLines,partialRuns,stats};
  const boxes=data.volumes.map(v=>v.ring).filter(r=>Array.isArray(r)&&r.length).map(r=>[Math.min(...r.map(p=>p[0]))-.4,Math.min(...r.map(p=>p[1]))-.4,Math.max(...r.map(p=>p[0]))+.4,Math.max(...r.map(p=>p[1]))+.4]);
  const corridors=[...data.bridge_edges,...data.paths.map(p=>p?.points),...validRoutes.map(p=>p.points),...(boundary?data.retaining_walls:[])].filter(Array.isArray).flatMap(r=>r.slice(1).map((b,i)=>[r[i],b])).filter(([a,b])=>[a?.[0],a?.[1],b?.[0],b?.[1]].every(Number.isFinite)).filter(([a,b])=>Math.max(a[0],b[0])>=envelope[0]-2&&Math.min(a[0],b[0])<=envelope[2]+2&&Math.max(a[1],b[1])>=envelope[1]-2&&Math.min(a[1],b[1])<=envelope[3]+2);
  // Index every segment in all cells touched by its padded bounding box; exact distance predicate is unchanged.
@@ -39,8 +39,31 @@ function planRegionalWalls(data,heightAt,surfaceHeightAt,walks,legacy,envelope,b
    }
   }
   if(!reason&&(!total||visible/total<.4))reason='buried';
-  if(reason){stats[reason]++;continue;}
+  if(reason){
+   stats[reason]++;
+   // MAYOR-410: recover only intact original segments of a rejected source line.
+   // Never change crest coordinates, invent endpoints, or reduce the prior screen.
+   if(reason==='invalid'||!Array.isArray(data.trees_measured))continue;
+   let run=[],runStart=-1,runLength=0;
+   const flush=()=>{if(run.length>=2&&runLength>=2){partialLines.push(run);partialRuns.push({sourceIndex:index,firstSegment:runStart,lastSegment:runStart+run.length-2,lengthM:runLength});}run=[];runStart=-1;runLength=0;};
+   for(let i=1;i<line.length;i++){
+    const a=line[i-1],b=line[i],dx=b[0]-a[0],dz=b[1]-a[1],span=Math.hypot(dx,dz);
+    if(span<.05||span>60){flush();continue;}
+    const n=Math.ceil(span/.25);let safe=true;
+    for(let j=0;j<=n;j++){
+     const t=j/n,x=a[0]+dx*t,z=a[1]+dz*t;
+     const top=boundary?(1-t)*heightAt(a[0],a[1])+t*heightAt(b[0],b[1])+1.25:a[2]+(b[2]-a[2])*t+.45;
+     if(boxes.some(e=>inside([x,z],e))||(buckets.get(key(Math.floor(x/cell),Math.floor(z/cell)))||[]).some(([p,q])=>near(x,z,p,q))||data.trees_measured.some(p=>Math.hypot(x-p[0],z-p[1])<.9)){safe=false;break;}
+     const source=heightAt(x,z),surface=surfaceHeightAt(x,z);
+     if(![top,source,surface].every(Number.isFinite)||Math.min(top-source,top-surface)<.15||Math.max(top-source,top-surface)>(boundary?3:8)){safe=false;break;}
+    }
+    if(!safe){flush();continue;}
+    if(!run.length){run=[a];runStart=i-1;}
+    run.push(b);runLength+=span;
+   }
+   flush();continue;
+  }
   lines.push(line);indices.push(index);stats.accepted++;stats.lengthM+=length;
  }
- return {lines,indices,stats};
+ return {lines,indices,partialLines,partialRuns,stats};
 }
