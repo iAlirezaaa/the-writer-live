@@ -221,3 +221,19 @@ import {aerialCourtMixedEdgeRGBA} from '../web/civita-aerial-court.mjs';
  assert.throws(()=>aerialCourtMixedEdgeRGBA(coarse,fine,cv,rgb(cv),.25),RangeError);
  console.log('MAYOR-393-MIXED-COURT-SEAM-OK');
 }
+
+// MAYOR-429: east fine cover must have actual occupancy and a same-region coarse neighbour.
+{
+ const opts={exactSurface:true,eastOccupied:()=>false};
+ const base=planAerialCourts(ed,ew,deepSlope,[eastFixture],opts);
+ const fine=planAerialCourtHalfInfill(base,ed,ew,deepSlope,[eastFixture],opts);
+ assert.ok(fine.areaM2>0,'east fine ring must admit planar supported cells');
+ const key=(x,z)=>x+','+z,covered=new Map();
+ for(const c of base.cells)for(const dx of [0,.5])for(const dz of [0,.5])covered.set(key(c.x+dx,c.z+dz),c.id);
+ for(const c of fine.cells){assert.equal(c.id,'E-01');assert.ok(!covered.has(key(c.x,c.z)));assert.ok([[.5,0],[-.5,0],[0,.5],[0,-.5]].some(([u,v])=>covered.get(key(c.x+u,c.z+v))===c.id));assert.ok(eastSlopeSupport(c.points,deepSlope,c.points[8][1]));}
+ assert.equal(planAerialCourtHalfInfill(base,ed,ew,deepSlope,[eastFixture]).areaM2,0);
+ assert.equal(planAerialCourtHalfInfill(base,ed,ew,deepSlope,[eastFixture],{exactSurface:true,eastOccupied:()=>true}).areaM2,0);
+ assert.equal(planAerialCourtHalfInfill(base,ed,ew,deepSlope,[eastFixture],{exactSurface:true,eastOccupied:()=>undefined}).areaM2,0);
+ assert.equal(planAerialCourtHalfInfill(base,ed,ew,(x,z)=>-30+1.1*(x-96),[eastFixture],opts).areaM2,0);
+ console.log('MAYOR-429-EAST-FINE-COVER-OK',JSON.stringify({coarseArea:base.areaM2,fineArea:fine.areaM2,triangles:fine.triangles}));
+}

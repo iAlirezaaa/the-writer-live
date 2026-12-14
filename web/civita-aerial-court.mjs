@@ -138,12 +138,14 @@ export function planAerialCourts(data,walks,heightAt,regions=aerialCourtRegions(
    if(squares.some(h=>Math.hypot(p[0]-h.x,p[1]-h.z)<Math.max(3,Number(h.clearance)||0)+1+pad)){reject('square');continue;}
    const points=[...ring8,[.5,.5]].map(([u,v])=>[x+u*step,heightAt(x+u*step,z+v*step),z+v*step]),ys=points.map(q=>q[1]);
    const flatOK=!ys.some(y=>!Number.isFinite(y)||y<base-5||y>base+2)&&Math.max(...ys)-Math.min(...ys)<=.55*step;
-   if(options.halfCell===true&&(!flatOK||!eastSlopeSupport(points,heightAt,base))){reject('height');continue;}
+   // A fine east cell is permitted only with the same exact-surface occupancy gate as the coarse east study.
+   const eastFine=options.halfCell===true&&east&&options.eastHalfInfill===true&&options.exactSurface===true&&typeof options.eastOccupied==='function';
+   if(options.halfCell===true&&(eastFine?(!Number.isFinite(points[8][1])||!eastSlopeSupport(points,heightAt,points[8][1])):(!flatOK||!eastSlopeSupport(points,heightAt,base)))){reject('height');continue;}
    let slope=false;
    const regionMode=options.exactSurface===true&&typeof options.regionalOccupied==='function'&&regionalSlopeScreen(id,x,z);
    // The closest plateau building base is not the datum of the registered lower east slope.
    const groundMode=east&&options.exactSurface===true&&typeof options.eastOccupied==='function';
-   if(groundMode&&options.eastOccupied(x,z)!==false){slopeSupport.occupiedRejected++;reject('height');continue;}
+   if(groundMode&&options.eastOccupied(eastFine?Math.floor(x):x,eastFine?Math.floor(z):z)!==false){slopeSupport.occupiedRejected++;reject('height');continue;}
    if(!flatOK){
     if(regionMode){
       // Keep boundary, wall, route and root guards. Never infer an elevated terrace.
@@ -162,18 +164,26 @@ export function planAerialCourts(data,walks,heightAt,regions=aerialCourtRegions(
 }
 // MAYOR-392: source-screened, contiguous quarter-square-metre infill.
  // Keep each admitted 1m cell and its geometry unchanged. No new species or terrace.
-export function planAerialCourtHalfInfill(base,data,walks,heightAt,regions=aerialCourtRegions()){
- const covered=new Map(),allowed=new Set(),directions=[[.5,0],[-.5,0],[0,.5],[0,-.5]],key=(x,z)=>x+','+z;
+export function planAerialCourtHalfInfill(base,data,walks,heightAt,regions=aerialCourtRegions(),options={}){
+ const covered=new Map(),allowed=new Set(),eastAllowed=new Set(),directions=[[.5,0],[-.5,0],[0,.5],[0,-.5]],key=(x,z)=>x+','+z;
  for(const c of base?.cells||[])for(const dx of [0,.5])for(const dz of [0,.5])covered.set(key(c.x+dx,c.z+dz),c.id);
- // Only the first half-metre ring outside previously approved flat, non-east cells.
+ // Existing flat ring remains unchanged. East is a separate first-ring study, only after actual occupancy is available.
+ const eastEnabled=options.exactSurface===true&&typeof options.eastOccupied==='function';
  for(const c of base?.cells||[]){
-  if(c.surfaceMode||c.id.startsWith('E-'))continue;
+  const east=c.id==='E-01'||c.id==='E-02';
+  if(east?!eastEnabled:!!c.surfaceMode)continue;
   for(const dx of [0,.5])for(const dz of [0,.5])for(const [u,v] of directions){
-   const k=key(c.x+dx+u,c.z+dz+v);if(!covered.has(k))allowed.add(k);
+   const k=key(c.x+dx+u,c.z+dz+v);if(!covered.has(k))(east?eastAllowed:allowed).add(k);
   }
  }
  const next=planAerialCourts(data,walks,heightAt,regions.filter(r=>!r.id.startsWith('E-')),{halfCell:true,allowedHalfKeys:allowed});
- const cells=next.cells.filter(c=>!covered.has(key(c.x,c.z))&&directions.some(([u,v])=>covered.get(key(c.x+u,c.z+v))===c.id));
+ const contiguous=c=>!covered.has(key(c.x,c.z))&&directions.some(([u,v])=>covered.get(key(c.x+u,c.z+v))===c.id);
+ const cells=next.cells.filter(contiguous);
+ const used=new Set(cells.map(c=>key(c.x,c.z)));
+ if(eastEnabled&&eastAllowed.size){
+  const fine=planAerialCourts(data,walks,heightAt,regions.filter(r=>r.id==='E-01'||r.id==='E-02'),{halfCell:true,allowedHalfKeys:eastAllowed,exactSurface:true,eastHalfInfill:true,eastOccupied:options.eastOccupied});
+  for(const c of fine.cells)if(contiguous(c)&&!used.has(key(c.x,c.z))){cells.push(c);used.add(key(c.x,c.z));}
+ }
  const byRegion={};for(const c of cells)byRegion[c.id]=(byRegion[c.id]||0)+1;
  return {cells,areaM2:cells.length/4,byRegion,triangles:cells.length*8};
 }
@@ -379,7 +389,7 @@ float courtNoise(vec2 p){
 }
 
 export function attachAerialCourts(THREE,layer,data,walks,heightAt,options={}){let plan=planAerialCourts(data,walks,heightAt,aerialCourtRegions(),options);if(options.exactSurface===true&&typeof options.eastOccupied==='function'){const occ=regionalCoverOccupancy(THREE,layer);if(occ&&occ.meshes>0)plan=extendRegionalSlopePlan(plan,data,walks,heightAt,occ.occupied);}if(options.requiredCells&&!aerialCourtPreservesBaseline(options.requiredCells,plan.cells))throw new Error('Aerial court baseline would be lost');const {vertices, ...relief}=aerialCourtReliefVertices(plan.cells);plan.relief=relief;layer.userData.aerialCourtStudy={...src,areaM2:plan.areaM2,byRegion:plan.byRegion,rejected:plan.rejected,rejectedByRegion:plan.rejectedByRegion,slopeSupport:plan.slopeSupport,relief,reason:plan.reason,interpretive:true};if(!plan.cells.length)return plan;
- const extra=options.exactSurface===true?planAerialCourtHalfInfill(plan,data,walks,heightAt):{cells:[],areaM2:0,byRegion:{},triangles:0};
+ const extra=options.exactSurface===true?planAerialCourtHalfInfill(plan,data,walks,heightAt,aerialCourtRegions(),options):{cells:[],areaM2:0,byRegion:{},triangles:0};
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(vertices),3));g.setAttribute('color',new THREE.Float32BufferAttribute(aerialCourtMixedEdgeRGBA(plan.cells,extra.cells,vertices,aerialCourtColors(plan.cells,vertices),1),4));g.computeBoundingSphere();const mesh=new THREE.Mesh(g,finishAerialCourtMaterial(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,transparent:true,depthWrite:false,alphaTest:.02})));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);
  if(options.exactSurface===true){
   plan.halfInfill={areaM2:extra.areaM2,byRegion:extra.byRegion,triangles:extra.triangles};
