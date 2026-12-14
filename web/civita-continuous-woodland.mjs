@@ -114,7 +114,7 @@ export function planWoodlandBoundaryInfill(extent,weightAt,heightAt,data,walks,b
 // fine/coarse woodland cells. No new tree, source footprint or measured height.
 // Every candidate is adjacent to existing fine cover and has two supported
 // cardinal neighbours; never bridge an unsupported strip or seed a new island.
-export function woodlandGapCandidates(base,fine,maxCells=1200){
+function rankedWoodlandGaps(base,fine){
  const coarse=new Set((base?.cells||[]).map(c=>key(c.i,c.j)));
  const occupied=new Set((fine?.cells||[]).map(c=>key(c.i,c.j)));
  const supported=(i,j)=>occupied.has(key(i,j))||coarse.has(key(Math.floor(i/2),Math.floor(j/2)));
@@ -125,16 +125,40 @@ export function woodlandGapCandidates(base,fine,maxCells=1200){
   const n=dirs.filter(([a,b])=>supported(i+a,j+b)).length;
   if(n>=2)candidates.set(k,{i,j,n});
  }
+ return [...candidates.values()].sort((a,b)=>b.n-a.n||a.i-b.i||a.j-b.j);
+}
+export function woodlandGapCandidates(base,fine,maxCells=1200){
  const cap=Math.max(0,Math.min(1200,Math.floor(maxCells)||0));
- return new Set([...candidates.values()].sort((a,b)=>b.n-a.n||a.i-b.i||a.j-b.j).slice(0,cap).map(c=>key(c.i,c.j)));
+ return new Set(rankedWoodlandGaps(base,fine).slice(0,cap).map(c=>key(c.i,c.j)));
+}
+// MAYOR-433: preserve the exact released first batch. Its west-first tie
+// ordering exhausted the budget before the eastern districts were screened.
+// Independently screen remaining original candidates in four district queues;
+// no newly admitted cell becomes a seed. The extra batch is bounded separately.
+export function woodlandDistrictGapCandidates(extent,base,fine,maxCells=1200){
+ const cap=Math.max(0,Math.min(1200,Math.floor(maxCells)||0));
+ const ranked=rankedWoodlandGaps(base,fine),first=new Set(ranked.slice(0,cap).map(c=>key(c.i,c.j)));
+ const queues=[[],[],[],[]],extra=new Set();
+ if(!Array.isArray(extent)||extent.length!==4||!extent.every(Number.isFinite))return {first,extra};
+ for(const c of ranked.slice(cap)){
+  const x=extent[0]+c.i+.5,z=extent[1]+c.j+.5;
+  queues[(z>=0?2:0)+(x>=0?1:0)].push(key(c.i,c.j));
+ }
+ for(let k=0;extra.size<cap;k++){
+  let found=false;
+  for(const q of queues){if(k<q.length){extra.add(q[k]);found=true;if(extra.size===cap)break;}}
+  if(!found)break;
+ }
+ return {first,extra};
 }
 export function planWoodlandGapFill(extent,weightAt,heightAt,data,walks,base,fine,maxCells=1200){
- const candidates=woodlandGapCandidates(base,fine,maxCells);
+ const {first,extra:district}=woodlandDistrictGapCandidates(extent,base,fine,maxCells);
+ const candidates=new Set([...first,...district]);
  const extra=candidates.size?planContinuousWoodland(extent,weightAt,heightAt,data,walks,{step:1,candidateCells:candidates}):{cells:[],bySector:{}};
  const cells=[...fine.cells,...extra.cells],bySector={...fine.bySector};
  for(const [sector,area] of Object.entries(extra.bySector))bySector[sector]=(bySector[sector]||0)+area;
  return {...fine,cells,bySector,areaM2:cells.length,reason:cells.length?'ready':'empty',
-  gapFill:{baselineCells:fine.cells.length,candidates:candidates.size,addedCells:extra.cells.length,addedAreaM2:extra.cells.length,bySector:extra.bySector,interpretive:true}};
+  gapFill:{baselineCells:fine.cells.length,candidates:candidates.size,firstCandidates:first.size,districtCandidates:district.size,firstAccepted:extra.cells.filter(c=>first.has(key(c.i,c.j))).length,districtAccepted:extra.cells.filter(c=>district.has(key(c.i,c.j))).length,addedCells:extra.cells.length,addedAreaM2:extra.cells.length,bySector:extra.bySector,interpretive:true}};
 }
 
 // MAYOR-280: connected low understory relief on existing admitted source-proxy
