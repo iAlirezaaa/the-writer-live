@@ -1,7 +1,7 @@
 import {routeAroundMeasuredRoot} from './civita-tree-route-detour.mjs?v=mayor399';
 import {auditGardenSurface,auditGardenSourceLines} from './civita-garden-evidence.mjs?v=mayor394';
 import {sampleRenderedContact} from './civita-dem-seam.mjs?v=mayor353';
-import {attachAerialCourts,eastCoverOccupancy} from './civita-aerial-court.mjs?v=mayor393-mixed-court-seam';
+import {attachAerialCourts,eastCoverOccupancy} from './civita-aerial-court.mjs?v=mayor429-east-cover';
 /* MAYOR-068 — Civita di Bagnoregio main-town adapter.
  * Licensed OSM 2D underlay + source-identified OSM way footprints.
  * Geometric elevations/facades/bridge/cliff are NOT validated scans.
@@ -18,7 +18,7 @@ import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-f
 import {bridgeEdges} from './civita-details.js?v=mayor424-canopy-chain';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
-import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor406-clearance-index';
+import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor429-east-cover';
 import {buildCivitaBuildings,overlapsSite} from './civita-buildings.js?v=mayor415-arcangeli';
 import {buildCivitaDetails} from './civita-details.js?v=mayor424-canopy-chain';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor412-west-recovery';

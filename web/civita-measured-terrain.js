@@ -785,7 +785,7 @@ export async function loadCivitaMeasuredTerrain(THREE,parent,{streetY=-3,onStatu
    if(name==='inner')try{attachSlopeWoodland(THREE,layer,grid,texture,surfaceHeightAt,data,walkData);}catch{layer.userData.slopeWoodlandStatus='error';onStatus('مطالعهٔ پوشش دامنه بارگیری نشد');}
    if(name==='outer')try{attachOuterWoodland(THREE,layer,grid,inner.extent,texture,surfaceHeightAt,data,walkData,material);}catch{layer.userData.outerWoodlandStatus='error';onStatus('مطالعهٔ پوشش گیاهی پیرامون بارگذاری نشد');}
    if(name==='inner')try{attachWoodlandUnderstory(THREE,layer,grid,texture,surfaceHeightAt,data);}catch{layer.userData.understoryStatus='error';onStatus('مطالعهٔ پوشش گیاهی افزوده بارگذاری نشد');}
-   if(name==='inner')finishInner(['woodlandCoverStatus','slopeWoodlandStatus','understoryStatus'].every(k=>['ready','empty'].includes(layer.userData[k]))&&['candidate','empty'].includes(layer.userData.courtRootCoverDiagnostics?.reason));
+   if(name==='inner')finishInner(['woodlandCoverStatus','slopeWoodlandStatus','understoryStatus'].every(k=>['ready','empty'].includes(layer.userData[k]))&&['candidate','ready','empty'].includes(layer.userData.courtRootCoverDiagnostics?.reason));
   },undefined,()=>{if(name==='inner'){finishInner(false);layer.userData.woodlandCoverStatus='texture-error';layer.userData.understoryStatus='texture-error';layer.userData.slopeWoodlandStatus='texture-error';}if(name==='outer')layer.userData.outerWoodlandStatus='texture-error';onStatus('تصویر پوشش زمین بارگذاری نشد');});
  }
  if(seamPlan){const ig=layer.getObjectByName('civita-terrain-inner').geometry,og=layer.getObjectByName('civita-terrain-outer').geometry;layer.userData.demSeam.sharedNormals=blendStitchedBoundaryNormals(ig,og,inner,seamPlan);}
