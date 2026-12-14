@@ -226,13 +226,11 @@ async function sourceCensus(){
     try{
      let q=await state();assert.equal(q.paused,true,'Capture must park the actual render loop');
      assert.ok(q.frame>1&&q.triangles>1000,'The real city must have rendered');
+     let arcangeliVisibility=null;
      if(label==='arcangeli'){
-      const visibility=await page.evaluate(()=>window.__civitaQAControl.arcangeliVisibility());
-      assert.ok(visibility?.view==='arcangeli'&&visibility.identityVerified===false);
-      assert.equal(visibility.rows.length,4);
-      assert.ok(visibility.rows.every(r=>r.inside&&r.visible&&r.ndc.every(Number.isFinite)),'all four actual candidate panes must be framed and unoccluded by building walls');
-      session.interactions.push({type:'arcangeli-frontal-visibility',...visibility});
-      console.log('CIVITA-ARCANGELI-FRONTAL-VISIBILITY',JSON.stringify({device:name,...visibility}));
+      arcangeliVisibility=await page.evaluate(()=>window.__civitaQAControl.arcangeliVisibility());
+      session.interactions.push({type:'arcangeli-frontal-visibility',visibility:arcangeliVisibility});
+      console.log('CIVITA-ARCANGELI-FRONTAL-VISIBILITY',JSON.stringify({device:name,visibility:arcangeliVisibility}));
      }
 
      let pavingVisibility=null,gateSurfaceHits=null;
@@ -295,6 +293,12 @@ async function sourceCensus(){
      session.captures.push({label,file,state:q,layout,captureMethod,fullPageScreenshotError,pavingVisibility,gateSurfaceHits});delete session.captureAttempt;await persist();
      console.log('CIVITA-CAPTURE',JSON.stringify({device:name,view:label,captureMethod,triangles:q.triangles,drawCalls:q.drawCalls,frames:q.frames}));
      assertViewport(layout);
+     // Retain the actual failed frame and ray evidence before enforcing the unchanged gate.
+     if(label==='arcangeli'){
+      assert.ok(arcangeliVisibility?.view==='arcangeli'&&arcangeliVisibility.identityVerified===false);
+      assert.equal(arcangeliVisibility.rows.length,4);
+      assert.ok(arcangeliVisibility.rows.every(r=>r.inside&&r.visible&&r.ndc.every(Number.isFinite)),'all four actual candidate panes must be framed and unoccluded by building walls');
+     }
      if(['cellar','building','overview','groundfloor'].includes(q.view))assert.ok(q.furnishing.ivyHomeCutHidden>0,'Home exterior ivy must clear the room cutaway');
      else assert.equal(q.furnishing.ivyHomeCutHidden,0,'Exterior views and tours restore all home ivy');
      return q;
