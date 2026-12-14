@@ -140,7 +140,24 @@ export function woodlandCoverTint(x,z,depth){
  const amount=(.10+.90*d)*(.04+.06*(1-tone));
  return [1-amount,1-amount*.63,1-amount*.90];
 }
-export function woodlandCoverBlocks(plan,{maxRelief=1.15}={}){
+// MAYOR-431: bounded interior sampling on previously admitted cover only.
+// Preserve the original triangle perimeter, source class, and surveyed terrain.
+export function refineWoodlandTriangle(points,ground,depth,heightAt,weightAt,reliefAt,maxRelief=1.15){
+ const x=points.reduce((s,p)=>s+p[0],0)/3,z=points.reduce((s,p)=>s+p[2],0)/3;
+ const oldY=points.reduce((s,p)=>s+p[1],0)/3,groundY=ground.reduce((s,p)=>s+p,0)/3;
+ const weight=weightAt(x,z),y=heightAt(x,z);
+ if(!Number.isFinite(weight)||weight<.92)return {reason:'source'};
+ if(!Number.isFinite(y)||Math.abs(y-groundY)>.35)return {reason:'height'};
+ const lift=reliefAt(x,z,depth);
+ if(!Number.isFinite(lift)||lift<.035||!Number.isFinite(maxRelief)||maxRelief<.035)return {reason:'height'};
+ const center=[x,y+Math.min(maxRelief,lift),z],correction=center[1]-oldY;
+ if(Math.abs(correction)<.035)return {reason:'small'};
+ if(Math.abs(correction)>.35)return {reason:'height'};
+ const [a,b,c]=points,areaM2=Math.abs((b[0]-a[0])*(c[2]-a[2])-(b[2]-a[2])*(c[0]-a[0]))/2;
+ if(!(areaM2>0))return {reason:'height'};
+ return {reason:'refined',center,correction,areaM2};
+}
+export function woodlandCoverBlocks(plan,{maxRelief=1.15,refinement=null}={}){
  const accepted=new Set(plan.cells.map(c=>key(c.i,c.j))),has=(i,j)=>accepted.has(key(i,j)),blocks=new Map();
  const depths=woodlandCoverDepths(plan);
  const depth=(i,j)=>depths.get(key(i,j))??0;
@@ -152,10 +169,33 @@ export function woodlandCoverBlocks(plan,{maxRelief=1.15}={}){
   const d=depth(i,j),near=[Math.min(d,depth(i-1,j),depth(i,j-1),depth(i-1,j-1)),Math.min(d,depth(i-1,j)),Math.min(d,depth(i-1,j),depth(i,j+1),depth(i-1,j+1)),Math.min(d,depth(i,j+1)),Math.min(d,depth(i+1,j),depth(i,j+1),depth(i+1,j+1)),Math.min(d,depth(i+1,j)),Math.min(d,depth(i+1,j),depth(i,j-1),depth(i+1,j-1)),Math.min(d,depth(i,j-1)),d];
   const v=samples.map((q,k)=>[q.x,q.y+(interior[k]?Math.min(maxRelief,woodlandCoverRelief(q.x,q.z,near[k])):.035),q.z]),k0=key(Math.floor(cell.x/48),Math.floor(cell.z/48));
   if(!blocks.has(k0))blocks.set(k0,{positions:[],colors:[]});const block=blocks.get(k0);
-  for(let k=0;k<8;k++)for(const idx of [8,k,(k+1)%8]){
-   const q=samples[idx];block.positions.push(...v[idx]);
-   // Preserve exactly neutral edges and shared-node continuity.
-   block.colors.push(...(interior[idx]?woodlandCoverTint(q.x,q.z,near[idx]):[1,1,1]));
+  const tint=samples.map((q,k)=>interior[k]?woodlandCoverTint(q.x,q.z,near[k]):[1,1,1]);
+  const sector=(cell.z+1<0?'north':'south')+'-'+(cell.x+1<0?'west':'east');
+  for(let k=0;k<8;k++){
+   const ids=[8,k,(k+1)%8],p=ids.map(idx=>v[idx]),c=ids.map(idx=>tint[idx]);
+   let q=null;
+   // Only complete interior triangles; no changes to holes or boundary vertices.
+   if(refinement&&ids.every(idx=>interior[idx])&&d>0){
+    const stats=refinement.stats;
+    if((stats.bySector[sector]||0)<2000){
+     stats.checked++;
+     q=refineWoodlandTriangle(p,ids.map(idx=>samples[idx].y),ids.reduce((sum,idx)=>sum+near[idx],0)/3,refinement.heightAt,refinement.weightAt,woodlandCoverRelief,maxRelief);
+     if(q.reason==='refined'){
+      stats.refined++;stats.bySector[sector]=(stats.bySector[sector]||0)+1;
+      stats.refinedAreaM2+=q.areaM2;stats.maxCorrectionM=Math.max(stats.maxCorrectionM,Math.abs(q.correction));
+     }else stats.rejected[q.reason]=(stats.rejected[q.reason]||0)+1;
+    }else stats.budgetSkipped++;
+   }
+   if(q?.reason==='refined'){
+    const centerTint=[0,1,2].map(j=>(c[0][j]+c[1][j]+c[2][j])/3);
+    for(let j=0;j<3;j++){
+     const next=(j+1)%3;
+     block.positions.push(...p[j],...p[next],...q.center);
+     block.colors.push(...c[j],...c[next],...centerTint);
+    }
+   }else{
+    for(let j=0;j<3;j++){block.positions.push(...p[j]);block.colors.push(...c[j]);}
+   }
   }
  }
  return blocks;
@@ -193,13 +233,13 @@ export function woodlandCoverMaterial(THREE,texture,terrainMaterial){
  material.customProgramCacheKey=()=>terrainMaterial.customProgramCacheKey()+'|woodland-cover-tint-343';
  return material;
 }
-export function buildWoodlandCover(THREE,layer,plan,texture=null,extent=null,terrainMaterial=null,{name='civita-continuous-woodland-cover',maxRelief=1.15}={}){
+export function buildWoodlandCover(THREE,layer,plan,texture=null,extent=null,terrainMaterial=null,{name='civita-continuous-woodland-cover',maxRelief=1.15,refinement=null}={}){
  if(!plan.cells.length)return null;
  const group=new THREE.Group();group.name=name;
  group.userData={interpretive:true,source:'Regione Lazio DBGT 2014 BOSCO-derived colour drape proxy',cells:plan.cells.length,areaM2:plan.areaM2,bySector:plan.bySector,physicalCollider:false};
  // Reuse the terrain shader rather than exposing uncorrected dark drape colours.
  const material=woodlandCoverMaterial(THREE,texture,terrainMaterial);
- const blocks=woodlandCoverBlocks(plan,{maxRelief}),normals=woodlandCoverNormals(blocks);
+ const blocks=woodlandCoverBlocks(plan,{maxRelief,refinement}),normals=woodlandCoverNormals(blocks);
  for(const [k,block] of blocks){
   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(block.positions,3));geo.setAttribute('color',new THREE.Float32BufferAttribute(block.colors,3));geo.setAttribute('woodlandTint',new THREE.Float32BufferAttribute(block.colors,3));if(texture)geo.setAttribute('uv',new THREE.BufferAttribute(woodlandCoverUV(block.positions,extent),2));geo.setAttribute('normal',new THREE.BufferAttribute(normals.get(k),3));geo.computeBoundingSphere();
   const mesh=new THREE.Mesh(geo,material);mesh.name='woodland-cover-'+k;mesh.receiveShadow=true;group.add(mesh);
@@ -213,8 +253,10 @@ export function attachContinuousWoodland(THREE,layer,grid,texture,heightAt,data,
  if(!ctx){layer.userData.woodlandCoverStatus='no-sampler';return;}
  ctx.drawImage(image,0,0);const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data,e=grid.extent;
  const sample=(x,z)=>{const u=(x-e[0])/(e[2]-e[0]),v=(z-e[1])/(e[3]-e[1]);if(!Number.isFinite(u+v)||u<0||u>1||v<0||v>1)return 0;const i=4*(Math.min(canvas.height-1,Math.floor(v*canvas.height))*canvas.width+Math.min(canvas.width-1,Math.floor(u*canvas.width)));return coverWoodlandWeight(pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]);};
- const plan=planContinuousWoodland(e,sample,heightAt,data,walks),group=buildWoodlandCover(THREE,layer,plan,texture,e,terrainMaterial);
- layer.userData.woodlandCoverStatus=group?'ready':plan.reason;layer.userData.woodlandCoverDiagnostics={cells:plan.cells.length,areaM2:plan.areaM2,bySector:plan.bySector,...plan.diagnostics};
+ const plan=planContinuousWoodland(e,sample,heightAt,data,walks);
+ const refinement={heightAt,weightAt:sample,stats:{checked:0,refined:0,refinedAreaM2:0,maxCorrectionM:0,bySector:{},rejected:{},budgetSkipped:0}};
+ const group=buildWoodlandCover(THREE,layer,plan,texture,e,terrainMaterial,{refinement});
+ layer.userData.woodlandCoverStatus=group?'ready':plan.reason;layer.userData.woodlandCoverDiagnostics={cells:plan.cells.length,areaM2:plan.areaM2,bySector:plan.bySector,...plan.diagnostics,interiorRefinement:refinement.stats};
  // Boundary cells use exactly the same drape and actual terrain. Baseline remains intact.
  try{const infill=planWoodlandBoundaryInfill(e,sample,heightAt,data,walks,plan);const extra=buildWoodlandCover(THREE,layer,infill,texture,e,terrainMaterial,{name:'civita-continuous-woodland-boundary-infill',maxRelief:.28});let triangles=0;extra?.traverse(o=>{if(o.isMesh&&o.geometry?.attributes.position)triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;});layer.userData.woodlandCoverDiagnostics.boundaryInfill={cells:infill.cells.length,areaM2:infill.areaM2,bySector:infill.bySector,consideredParents:infill.consideredParents,omittedParents:infill.omittedParents,disconnected:infill.disconnected,rendered:!!extra,triangles,interpretive:true};}catch(error){layer.userData.woodlandCoverDiagnostics.boundaryInfill={cells:0,areaM2:0,rendered:false,reason:String(error.message).slice(0,120)};}
  try{attachCourtRootCover(THREE,layer,e,sample,heightAt,data,walks,plan.cells);}catch{layer.userData.courtRootCoverDiagnostics={reason:'error',areaM2:0,cells:0,rootIndices:[],interpretive:true};}
