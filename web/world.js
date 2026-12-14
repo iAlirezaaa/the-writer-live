@@ -1,4 +1,4 @@
-import {arcangeliViewPose} from './civita-arcangeli-view.mjs?v=mayor417';
+import {arcangeliViewPose,arcangeliSceneMeshes} from './civita-arcangeli-view.mjs?v=mayor418';
 import {cellarViewPose} from './civita-cellar-view.js?v=mayor320';
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -3073,12 +3073,13 @@ Object.defineProperty(window,"__civitaQAControl",{value:Object.freeze({
   arcangeliVisibility(){
     if(sceneSpace!=='arcangeli'||camMoving||!qaPaused)return null;
     const audit=town.group.userData.cityBuild.facadeRecesses?.arcangeli;
-    const panes=town.group.getObjectByName('civita-window-panes');
-    const walls=town.group.getObjectByName('civita-building-walls');
-    if(!audit||!panes?.isInstancedMesh||!walls)return null;
+    const meshes=arcangeliSceneMeshes(town.group);
+    if(!audit||!meshes)return null;
+    const {walls,panes}=meshes;
+    if(audit.rows.some(row=>!Number.isInteger(row.index)||row.index<0||row.index>=panes.count))return null;
     scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
     const ray=new THREE.Raycaster(),eye=camera.getWorldPosition(new THREE.Vector3());
-    return {view:sceneSpace,identityVerified:false,eye:eye.toArray(),target:controls.target.toArray(),fov:camera.fov,aspect:camera.aspect,rows:audit.rows.map(row=>{
+    return {view:sceneSpace,identityVerified:false,eye:eye.toArray(),target:controls.target.toArray(),fov:camera.fov,aspect:camera.aspect,paneLayer:panes.parent.name,paneCount:panes.count,rows:audit.rows.map(row=>{
       const centre=new THREE.Vector3(...row.center).applyMatrix4(panes.matrixWorld);
       const ndc=centre.clone().project(camera),distance=eye.distanceTo(centre);
       ray.set(eye,centre.clone().sub(eye).normalize());ray.near=0;ray.far=distance+.1;
