@@ -355,6 +355,15 @@ async function sourceCensus(){
     await page.waitForFunction(()=>['ready','blocked'].includes(window.__civitaQA?.().aerialCourt?.eastGroundState),{},{timeout:90000});
     await page.waitForFunction(()=>['ready','empty','error','texture-error','no-sampler'].includes(window.__civitaQA?.().woodlandLedge?.status),{},{timeout:90000});
     const initial=await state();
+    const arcangeli=initial.facadeRecesses?.arcangeli;
+    console.log('CIVITA-ARCANGELI-INSTALLED',JSON.stringify({device:name,...arcangeli}));
+    assert.ok(arcangeli&&arcangeli.sourceVolume==='VT334_0000036776-301');
+    assert.equal(arcangeli.identityVerified,false);
+    assert.equal(arcangeli.interpretive,true);
+    assert.equal(arcangeli.planned,4);assert.equal(arcangeli.installed,4);assert.equal(arcangeli.invalid,0);
+    assert.equal(new Set(arcangeli.rows.map(o=>o.index)).size,4);
+    assert.deepEqual(arcangeli.rows.map(o=>o.axis+':'+o.tier).sort(),['1:ground','1:principal','2:ground','2:principal']);
+    assert.ok(arcangeli.rows.every(o=>o.valid&&o.recessDepth===.22&&o.centerError<.0001&&o.sizeError<.0001));
     const ledge=initial.woodlandLedge;
     console.log('CIVITA-WOODLAND-LEDGE-MESH-ACTUAL',JSON.stringify({device:name,...ledge}));
     assert.equal(ledge.status,'ready');

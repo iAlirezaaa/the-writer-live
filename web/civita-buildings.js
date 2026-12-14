@@ -1390,6 +1390,25 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  return {windows,doors};
  };
  const {windows,doors}=dress(layer,openings,extras,trim);
+ // MAYOR-416: verify the installed unlit clear-window instance matrices.
+ // No new draw calls or change to the protected house.
+ const clearUnlit=windows.filter(o=>!o.closed&&!o.lit);
+ const paneMesh=layer.getObjectByName('civita-window-panes');
+ const arcangeli={sourceVolume:ARCANGELI_FRONT_STUDY.volumeId,identityVerified:false,interpretive:true,planned:0,installed:0,invalid:0,rows:[]};
+ const matrix=new THREE.Matrix4();
+ for(const [index,o] of clearUnlit.entries()){
+  if(o.facadeLandmark!=='palazzo-arcangeli-candidate')continue;
+  arcangeli.planned++;
+  if(!paneMesh?.isInstancedMesh||index>=paneMesh.count){arcangeli.invalid++;continue;}
+  paneMesh.getMatrixAt(index,matrix);
+  const e=matrix.elements,center=[e[12],e[13],e[14]],size=[Math.hypot(e[0],e[1],e[2]),Math.hypot(e[4],e[5],e[6]),Math.hypot(e[8],e[9],e[10])];
+  const expected=[o.x+Math.sin(o.yaw)*(-.205),o.y+o.h/2,o.z+Math.cos(o.yaw)*(-.205)];
+  const centerError=Math.hypot(...center.map((v,i)=>v-expected[i]));
+  const sizeError=Math.hypot(size[0]-o.w-.012,size[1]-o.h-.012,size[2]-.04);
+  const valid=o.recessDepth===.22&&Number.isFinite(centerError)&&Number.isFinite(sizeError)&&centerError<.0001&&sizeError<.0001;
+  arcangeli.rows.push({index,axis:o.facadeAxis,tier:o.facadeTier,center,size,centerError,sizeError,recessDepth:o.recessDepth??null,valid});
+  if(valid)arcangeli.installed++;else arcangeli.invalid++;
+ }
  if(centralArticulation.length){const m=instanced(THREE,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.96}),centralArticulation,'civita-central-articulation');m.castShadow=true;m.userData={interpretive:true,identityVerified:false,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',records:centralArticulation};layer.add(m);}
  if(northArticulation.length){const m=instanced(THREE,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xa7977b,roughness:.96}),northArticulation,'civita-north-articulation');m.castShadow=true;m.receiveShadow=true;m.userData={interpretive:true,identityVerified:false,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',records:northArticulation};layer.add(m);}
  if(climbers.length){const mesh=instanced(THREE,new THREE.IcosahedronGeometry(1,0),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),climbers,'civita-vescovile-climbers');mesh.userData={...VESCOVILE_COURTYARD_STUDY,volumeCount:new Set(climbers.map(i=>i.volumeId)).size,leafCount:climbers.length};layer.add(mesh);}
@@ -1419,7 +1438,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   for(const m of homeShells)m.castShadow=!active;
  };
  layer.userData={source:data.source.attribution,buildingCount:volumes.length,windows:windows.length,doors:doors.length,
-  heightsMeasured:true,roofsAndOpeningsInterpretive:true,roofConstructionStudy:{interpretive:true,edges:construction.records,vents:construction.ventRecords,volumeCount:new Set(construction.records.map(r=>r.volumeId)).size},ordinaryRoofClosureStudy:{interpretive:true,edges:construction.ordinaryRecords,volumeCount:new Set(construction.ordinaryRecords.map(r=>r.volumeId)).size,linearM:construction.ordinaryRecords.reduce((n,r)=>n+r.lengthM,0)},masonryStudy:{interpretive:true,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',records:masonryRecords,volumeCount:new Set(masonryRecords.map(r=>r.volumeId)).size},streetRowStudy:streetRows,streetMaterialStudy:{interpretive:true,stoneTexture:'procedural street tufa',timberColors:'stable position hash',protectedHomeUnchanged:true},facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true},physicalCollider:false,foundationSupport:support,
+  heightsMeasured:true,roofsAndOpeningsInterpretive:true,roofConstructionStudy:{interpretive:true,edges:construction.records,vents:construction.ventRecords,volumeCount:new Set(construction.records.map(r=>r.volumeId)).size},ordinaryRoofClosureStudy:{interpretive:true,edges:construction.ordinaryRecords,volumeCount:new Set(construction.ordinaryRecords.map(r=>r.volumeId)).size,linearM:construction.ordinaryRecords.reduce((n,r)=>n+r.lengthM,0)},masonryStudy:{interpretive:true,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',records:masonryRecords,volumeCount:new Set(masonryRecords.map(r=>r.volumeId)).size},streetRowStudy:streetRows,streetMaterialStudy:{interpretive:true,stoneTexture:'procedural street tufa',timberColors:'stable position hash',protectedHomeUnchanged:true},facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true,arcangeli},physicalCollider:false,foundationSupport:support,
   priestBatterStudy:{sourceUrl:PRIEST_FRONT_STUDY.sourceUrl,identityVerified:false,interpretive:true,segments:batterRecords,linearM:batterRecords.reduce((n,s)=>n+s.end-s.start,0)},priestFrontStudy:{...PRIEST_FRONT_STUDY,installed:windows.filter(o=>o.facadeStudy==='priest-house-candidate').length},landmarkFacades:palace?[{...ALEMANNI_FACADE_REFERENCE,windows:palace.openings.filter(o=>o.kind==='window').length,doors:2}]:[]};
  parent.add(layer);
  return {layer,homeLayer,litGlass,doors,windows,cutHome,wallMap:wallMat.map,counts:{volumes:volumes.length+(homeVolume?1:0),windows:windows.length+homeCounts.windows.length,doors:doors.length+homeCounts.doors.length,recessedFacades:facadeCounts.volumes,recessedWindows:facadeCounts.windows,recessedDoors:facadeCounts.doors}};

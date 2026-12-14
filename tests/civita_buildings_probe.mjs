@@ -667,3 +667,13 @@ await import('./civita_alemanni_probe.mjs');
  assert.ok(actual.every(o=>o.recessDepth===.22));
  console.log('CIVITA-ARCANGELI-FRONT-OK',JSON.stringify({sourceVolume:v.id,edge:study.edge,linearM:study.len,installedWindows:actual.length,interpretive:true}));
 }
+
+// MAYOR-416: installed pane matrices must agree with the intended openings.
+{
+ const audit=model.layer.userData.facadeRecesses.arcangeli;
+ assert.equal(audit.planned,4);assert.equal(audit.installed,4);assert.equal(audit.invalid,0);
+ assert.equal(audit.identityVerified,false);
+ assert.equal(new Set(audit.rows.map(o=>o.index)).size,4);
+ assert.deepEqual(audit.rows.map(o=>o.axis+':'+o.tier).sort(),['1:ground','1:principal','2:ground','2:principal']);
+ assert.ok(audit.rows.every(o=>o.valid&&o.centerError<.0001&&o.sizeError<.0001));
+}
