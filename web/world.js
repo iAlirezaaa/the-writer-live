@@ -3078,12 +3078,12 @@ Object.defineProperty(window,"__civitaQAControl",{value:Object.freeze({
     if(!audit||!panes?.isInstancedMesh||!walls)return null;
     scene.updateMatrixWorld(true);camera.updateMatrixWorld(true);
     const ray=new THREE.Raycaster(),eye=camera.getWorldPosition(new THREE.Vector3());
-    return {view:sceneSpace,identityVerified:false,rows:audit.rows.map(row=>{
+    return {view:sceneSpace,identityVerified:false,eye:eye.toArray(),target:controls.target.toArray(),fov:camera.fov,aspect:camera.aspect,rows:audit.rows.map(row=>{
       const centre=new THREE.Vector3(...row.center).applyMatrix4(panes.matrixWorld);
       const ndc=centre.clone().project(camera),distance=eye.distanceTo(centre);
       ray.set(eye,centre.clone().sub(eye).normalize());ray.near=0;ray.far=distance+.1;
       const hit=ray.intersectObject(panes,false)[0],wall=ray.intersectObject(walls,false)[0];
-      return {axis:row.axis,tier:row.tier,index:row.index,ndc:ndc.toArray(),inside:Math.abs(ndc.x)<.9&&Math.abs(ndc.y)<.9&&Math.abs(ndc.z)<1,visible:!!hit&&hit.instanceId===row.index&&Math.abs(hit.distance-distance)<.08&&(!wall||wall.distance>hit.distance-.005)};
+      return {axis:row.axis,tier:row.tier,index:row.index,centre:centre.toArray(),distance,paneHit:hit?{index:hit.instanceId??null,distance:hit.distance,point:hit.point.toArray()}:null,wallHit:wall?{distance:wall.distance,point:wall.point.toArray()}:null,ndc:ndc.toArray(),inside:Math.abs(ndc.x)<.9&&Math.abs(ndc.y)<.9&&Math.abs(ndc.z)<1,visible:!!hit&&hit.instanceId===row.index&&Math.abs(hit.distance-distance)<.08&&(!wall||wall.distance>hit.distance-.005)};
     })};
   },
 
