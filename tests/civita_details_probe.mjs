@@ -1044,7 +1044,7 @@ await import('./civita_regional_wall_partial_probe.mjs');
 // Check the whole entrypoint chain; root and pinned copies exist on the public export only.
 {
  const {existsSync}=await import('node:fs');
- const version='mayor429-east-cover';
+ const version='mayor431-woodland-support';
  for(const [path,target,count,expectedVersion=version] of [
   ['../web/index.html','world.js',1],
   ['../index.html','world.js',1],
@@ -1052,8 +1052,9 @@ await import('./civita_regional_wall_partial_probe.mjs');
   ['../web/town.js','town-civita.js',1],
   ['../.github/citizens-assets/town.js','town-civita.js',1],
   ['../web/town-civita.js','civita-details.js',2,'mayor424-canopy-chain'],
-  ['../web/town-civita.js','civita-aerial-court.mjs',1],
-  ['../web/town-civita.js','civita-measured-terrain.js',1]
+  ['../web/town-civita.js','civita-aerial-court.mjs',1,'mayor429-east-cover'],
+  ['../web/town-civita.js','civita-measured-terrain.js',1],
+  ['../web/civita-measured-terrain.js','civita-continuous-woodland.mjs',1]
  ]){
   const url=new URL(path,import.meta.url);
   if(!existsSync(url)){assert.ok(path==='../index.html'||path==='../.github/citizens-assets/town.js','missing required cache-chain file '+path);continue;}
