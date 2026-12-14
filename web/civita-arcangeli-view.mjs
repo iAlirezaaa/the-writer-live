@@ -1,0 +1,12 @@
+// MAYOR-417: diagnostic frontal view of the surveyed candidate edge, not a calibrated photograph.
+// DBGT VT334_0000036776-301 edge 5: endpoints [8.81,6.68], [2.21,8.57].
+// The facade identity, window measurements and camera elevation are interpretive.
+export function arcangeliViewPose(aspect,streetY=-3){
+ if(!Number.isFinite(aspect)||aspect<=0||!Number.isFinite(streetY))throw new RangeError('Invalid viewport or town elevation');
+ const a=[8.81,6.68],b=[2.21,8.57],dx=b[0]-a[0],dz=b[1]-a[1],width=Math.hypot(dx,dz),height=10.14-.74;
+ const target=[(a[0]+b[0])/2,(.74+10.14)/2+streetY,(a[1]+b[1])/2];
+ const fov=aspect<1?64:48,tan=Math.tan(fov*Math.PI/360);
+ const distance=Math.max(12,1.12*height/(2*tan),1.20*width/(2*tan*aspect));
+ const normal=[-dz/width,dx/width];
+ return {pos:[target[0]+normal[0]*distance,target[1],target[2]+normal[1]*distance],target,fov,distance,width,height,normal};
+}

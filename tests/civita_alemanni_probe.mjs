@@ -130,3 +130,25 @@ for(const o of wingOpenings){
  }
 }
 console.log('CIVITA-ARCANGELI-RAYS-OK',JSON.stringify({wingRays,legacyDigestRetained:true,identityVerified:false}));
+
+// MAYOR-417: frame the whole candidate edge and test actual pane/wall visibility.
+// Coordinates in this mesh probe are town-local (street offset 0).
+const {arcangeliViewPose}=await import('../web/civita-arcangeli-view.mjs');
+let framed=0,clear=0;
+for(const aspect of [16/10,1,390/844]){
+ const pose=arcangeliViewPose(aspect,0),cam=new THREE.PerspectiveCamera(pose.fov,aspect,.1,100);
+ cam.position.fromArray(pose.pos);cam.lookAt(new THREE.Vector3(...pose.target));cam.updateMatrixWorld(true);
+ for(const edge of [wingProfile.a,wingProfile.b])for(const y of [wing.base_y,wing.eave_y]){
+  const p=new THREE.Vector3(edge[0],y,edge[1]).project(cam);
+  assert.ok(Math.abs(p.x)<.91&&Math.abs(p.y)<.91&&Math.abs(p.z)<1,'entire surveyed edge inside frame');framed++;
+ }
+ for(const o of wingOpenings){
+  const nx=Math.sin(o.yaw),nz=Math.cos(o.yaw);
+  const p=new THREE.Vector3(o.x-nx*.205,o.y+o.h/2,o.z-nz*.205);
+  const length=cam.position.distanceTo(p);ray.set(cam.position,p.clone().sub(cam.position).normalize());ray.near=0;ray.far=length+.1;
+  const hit=ray.intersectObjects(leaves,false)[0],wall=ray.intersectObject(walls,false)[0];
+  assert.ok(hit&&Math.abs(hit.distance-length)<.08&&(!wall||wall.distance>hit.distance-.005),'frontal candidate pane is not hidden by a building wall');clear++;
+ }
+}
+assert.throws(()=>arcangeliViewPose(0),RangeError);
+console.log('CIVITA-ARCANGELI-FRAME-OK',JSON.stringify({framed,clear,identityVerified:false}));

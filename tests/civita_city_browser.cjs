@@ -13,7 +13,7 @@ const dir=path.resolve(process.env.CIVITA_QA_ARTIFACTS||path.join(root,'civita-b
 const smoke=process.env.CIVITA_QA_PROFILE==='smoke';
 const device=process.env.CIVITA_QA_DEVICE||'all';
 const shard=process.env.CIVITA_QA_SHARD||'full';
-const desktopViews={full:['piazza','palazzo','gate','bridge','southwest','east','home','north','vescovile','building','groundfloor','cellar','overview'],west:['piazza','palazzo','gate','bridge','southwest','cliffs'],east:['east','home','north','vescovile'],interior:['building','groundfloor','cellar','overview'],tours:[]};
+const desktopViews={full:['piazza','palazzo','arcangeli','gate','bridge','southwest','east','home','north','vescovile','building','groundfloor','cellar','overview'],west:['piazza','palazzo','arcangeli','gate','bridge','southwest','cliffs'],east:['east','home','north','vescovile'],interior:['building','groundfloor','cellar','overview'],tours:[]};
 assert.ok(Object.hasOwn(desktopViews,shard),'Unknown CIVITA_QA_SHARD');
 assert.ok(shard==='full'||device==='desktop','Shards apply only to desktop');
 assert.ok(['all','desktop','mobile'].includes(device),'Unknown CIVITA_QA_DEVICE');
@@ -226,6 +226,15 @@ async function sourceCensus(){
     try{
      let q=await state();assert.equal(q.paused,true,'Capture must park the actual render loop');
      assert.ok(q.frame>1&&q.triangles>1000,'The real city must have rendered');
+     if(label==='arcangeli'){
+      const visibility=await page.evaluate(()=>window.__civitaQAControl.arcangeliVisibility());
+      assert.ok(visibility?.view==='arcangeli'&&visibility.identityVerified===false);
+      assert.equal(visibility.rows.length,4);
+      assert.ok(visibility.rows.every(r=>r.inside&&r.visible&&r.ndc.every(Number.isFinite)),'all four actual candidate panes must be framed and unoccluded by building walls');
+      session.interactions.push({type:'arcangeli-frontal-visibility',...visibility});
+      console.log('CIVITA-ARCANGELI-FRONTAL-VISIBILITY',JSON.stringify({device:name,...visibility}));
+     }
+
      let pavingVisibility=null,gateSurfaceHits=null;
      if(label==='piazza'){
       pavingVisibility=await page.evaluate(()=>window.__civitaQAControl.pavingVisibility());
@@ -523,7 +532,7 @@ async function sourceCensus(){
      session.interactions.push({type:'startup-view-parity',cameraDistance:distance(first.camera,reselected.camera),targetDistance:distance(first.target,reselected.target)});
     });
     if(!smoke){
-     for(const view of name==='desktop'?desktopViews[shard]:['piazza','palazzo','bridge','southwest','east','home','north','vescovile','cellar','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
+     for(const view of name==='desktop'?desktopViews[shard]:['piazza','palazzo','arcangeli','bridge','southwest','east','home','north','vescovile','cellar','overview'])await attempt('view:'+view,async()=>{await selectView(view);await capture(view);});
      if(name==='desktop'&&(shard==='full'||shard==='tours')){
       for(const [i,id] of ['bridge','historic','north','east'].entries())await attempt('tour:'+id,()=>tourCheck(i,id,id==='historic'));
       await attempt('view:piazza-night',async()=>{

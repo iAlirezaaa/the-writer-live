@@ -32,6 +32,7 @@ const VIEW_CONTEXT=Object.freeze({
   cars:{panel:"p-town",title:"رفت‌وآمد شهر"},
   piazza:{panel:"p-town",title:"میدان سان دوناتو"},
   palazzo:{panel:"p-town",title:"کاخ آلمانی"},
+  arcangeli:{panel:"p-town",title:"نمای آرکانجلی — مطالعه"},
   north:{panel:"p-town",title:"شمال شهر"},
   vescovile:{panel:"p-town",title:"محدودهٔ کاخ اسقفی"},
   gate:{panel:"p-town",title:"دروازهٔ شهر"},
@@ -52,7 +53,7 @@ const VIEW_CONTEXT=Object.freeze({
   library:{panel:"p-books",title:"کتابخانه"}
 });
 const SCENE_GROUPS=[
-  {name:"شهر",ids:["town","civita","piazza","palazzo","north","vescovile","gate","bridge","southwest","cliffs","east"]},
+  {name:"شهر",ids:["town","civita","piazza","palazzo","arcangeli","north","vescovile","gate","bridge","southwest","cliffs","east"]},
   {name:"خانهٔ نویسنده",ids:["home","building","groundfloor","cellar","overview","desk","library","window","follow"]},
   {name:"جاهای دیگر",ids:["publisher","bookstore"]}
 ];
