@@ -378,14 +378,44 @@ float courtNoise(vec2 p){
  return material;
 }
 
+// MAYOR-409: conform triangle interiors to the rendered survey surface only.
+// All original edges, endpoints and alpha values remain unchanged, including
+// coarse/fine seams. A centroid split cannot introduce a hanging edge vertex.
+// The lift is interpolated from the existing interpretive cover; not new terrain.
+export function conformCourtTriangleInteriors(vertices,rgba,heightAt){
+ if(!Array.isArray(vertices)||!Array.isArray(rgba)||vertices.length%9||rgba.length!==vertices.length/3*4||typeof heightAt!=='function')throw new RangeError('Court interior conformance topology mismatch');
+ const stats={inputTriangles:vertices.length/9,outputTriangles:0,correctedTriangles:0,unsafeTriangles:0,correctedAreaM2:0,maxCorrectionM:0};
+ const position=[],color=[];
+ const emit=(p,c)=>{position.push(...p);color.push(...c);};
+ for(let i=0;i<vertices.length;i+=9){
+  const p=[0,1,2].map(j=>vertices.slice(i+j*3,i+j*3+3));
+  const c=[0,1,2].map(j=>rgba.slice((i/3+j)*4,(i/3+j+1)*4));
+  if(![...p.flat(),...c.flat()].every(Number.isFinite))throw new RangeError('Nonfinite court vertex');
+  const x=(p[0][0]+p[1][0]+p[2][0])/3,z=(p[0][2]+p[1][2]+p[2][2])/3;
+  const h=p.map(v=>heightAt(v[0],v[2])),g=heightAt(x,z);
+  const lift=p.map((v,j)=>v[1]-h[j]),delta=g-(h[0]+h[1]+h[2])/3;
+  const area=Math.abs((p[1][0]-p[0][0])*(p[2][2]-p[0][2])-(p[1][2]-p[0][2])*(p[2][0]-p[0][0]))/2;
+  const safe=area>1e-10&&[...h,g,delta].every(Number.isFinite)&&lift.every(v=>v>=.0449&&v<=.4651)&&Math.abs(delta)<=.25;
+  if(!safe)stats.unsafeTriangles++;
+  if(!safe||Math.abs(delta)<=.005){p.forEach((v,j)=>emit(v,c[j]));continue;}
+  const centre=[x,g+(lift[0]+lift[1]+lift[2])/3,z],rgbaCentre=c[0].map((_,j)=>(c[0][j]+c[1][j]+c[2][j])/3);
+  for(let j=0;j<3;j++){const k=(j+1)%3;emit(p[j],c[j]);emit(p[k],c[k]);emit(centre,rgbaCentre);}
+  stats.correctedTriangles++;stats.correctedAreaM2+=area;stats.maxCorrectionM=Math.max(stats.maxCorrectionM,Math.abs(delta));
+ }
+ stats.outputTriangles=position.length/9;
+ return {vertices:position,rgba:color,stats};
+}
+
 export function attachAerialCourts(THREE,layer,data,walks,heightAt,options={}){let plan=planAerialCourts(data,walks,heightAt,aerialCourtRegions(),options);if(options.exactSurface===true&&typeof options.eastOccupied==='function'){const occ=regionalCoverOccupancy(THREE,layer);if(occ&&occ.meshes>0)plan=extendRegionalSlopePlan(plan,data,walks,heightAt,occ.occupied);}if(options.requiredCells&&!aerialCourtPreservesBaseline(options.requiredCells,plan.cells))throw new Error('Aerial court baseline would be lost');const {vertices, ...relief}=aerialCourtReliefVertices(plan.cells);plan.relief=relief;layer.userData.aerialCourtStudy={...src,areaM2:plan.areaM2,byRegion:plan.byRegion,rejected:plan.rejected,rejectedByRegion:plan.rejectedByRegion,slopeSupport:plan.slopeSupport,relief,reason:plan.reason,interpretive:true};if(!plan.cells.length)return plan;
  const extra=options.exactSurface===true?planAerialCourtHalfInfill(plan,data,walks,heightAt):{cells:[],areaM2:0,byRegion:{},triangles:0};
- const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(vertices),3));g.setAttribute('color',new THREE.Float32BufferAttribute(aerialCourtMixedEdgeRGBA(plan.cells,extra.cells,vertices,aerialCourtColors(plan.cells,vertices),1),4));g.computeBoundingSphere();const mesh=new THREE.Mesh(g,finishAerialCourtMaterial(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,transparent:true,depthWrite:false,alphaTest:.02})));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);
+ const conformed=conformCourtTriangleInteriors(vertices,aerialCourtMixedEdgeRGBA(plan.cells,extra.cells,vertices,aerialCourtColors(plan.cells,vertices),1),heightAt);relief.interiorConformance=conformed.stats;
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(conformed.vertices,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(conformed.vertices),3));g.setAttribute('color',new THREE.Float32BufferAttribute(conformed.rgba,4));g.computeBoundingSphere();const mesh=new THREE.Mesh(g,finishAerialCourtMaterial(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,transparent:true,depthWrite:false,alphaTest:.02})));mesh.name='civita-aerial-north-court-cover-study';mesh.receiveShadow=true;mesh.userData={source:src.attribution,interpretive:true,physicalCollider:false,areaM2:plan.areaM2};layer.add(mesh);
  if(options.exactSurface===true){
   plan.halfInfill={areaM2:extra.areaM2,byRegion:extra.byRegion,triangles:extra.triangles};
   if(extra.cells.length){
    const v=aerialCourtVertices(extra.cells),rgb=aerialCourtColors(extra.cells,v);
-   const geom=new THREE.BufferGeometry();geom.setAttribute('position',new THREE.Float32BufferAttribute(v,3));geom.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(v),3));geom.setAttribute('color',new THREE.Float32BufferAttribute(aerialCourtMixedEdgeRGBA(plan.cells,extra.cells,v,rgb,.5),4));geom.computeBoundingSphere();
+   const fine=conformCourtTriangleInteriors(v,aerialCourtMixedEdgeRGBA(plan.cells,extra.cells,v,rgb,.5),heightAt);plan.halfInfill.interiorConformance=fine.stats;plan.halfInfill.triangles=fine.stats.outputTriangles;
+   const geom=new THREE.BufferGeometry();geom.setAttribute('position',new THREE.Float32BufferAttribute(fine.vertices,3));geom.setAttribute('normal',new THREE.Float32BufferAttribute(aerialCourtNormals(fine.vertices),3));geom.setAttribute('color',new THREE.Float32BufferAttribute(fine.rgba,4));geom.computeBoundingSphere();
    const cover=new THREE.Mesh(geom,mesh.material);cover.name='civita-aerial-court-half-infill';cover.receiveShadow=true;cover.userData={interpretive:true,physicalCollider:false,areaM2:extra.areaM2};mesh.add(cover);
   }
  }return plan;}
