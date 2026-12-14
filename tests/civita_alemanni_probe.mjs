@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {ALEMANNI_FACADE_REFERENCE,buildCivitaBuildings,planOpenings,planAlemanniFacade,planBellRoof,BELL_ROOF_ID} from '../web/civita-buildings.js';
+import {ALEMANNI_FACADE_REFERENCE,buildCivitaBuildings,planOpenings,planAlemanniFacade,planArcangeliFacade,ARCANGELI_FRONT_STUDY,planBellRoof,BELL_ROOF_ID} from '../web/civita-buildings.js';
 import {decodeDem,createHeightSampler,createTerrainSurfaceSampler} from '../web/civita-measured-terrain.js';
 
 const THREE=await import('data:text/javascript;base64,'+Buffer.from(readFileSync(new URL('../web/vendor/three.module.js',import.meta.url),'utf8')).toString('base64'));
@@ -20,9 +20,9 @@ const onFront=o=>Math.abs((o.x-a[0])*(b[1]-a[1])-(o.z-a[1])*(b[0]-a[0]))/len<1e-
 
 // This digest was captured before the palace change: neither a neighboring wing
 // nor another wall may shift when the random front is replaced.
-const unchangedOpenings=data.volumes.map(v=>[v.id,planOpenings(v,heightAt).filter(o=>v.id!==volume.id||!onFront(o))]);
-assert.equal(hash(JSON.stringify(unchangedOpenings)),'5aa2b4ae293f4a55a88e2e7399e0b81a75adeb4b1e820cf891f65a78754d3587','all unrelated openings, including the lower wing and protected house, remain identical');
-assert.equal(planAlemanniFacade(data.volumes.find(v=>v.id==='VT334_0000036776-301'),heightAt),null,'the neighboring lower volume is not relabeled or restyled');
+const unchangedOpenings=data.volumes.map(v=>[v.id,planOpenings(v,heightAt,{arcangeliStudy:false}).filter(o=>v.id!==volume.id||!onFront(o))]);
+assert.equal(hash(JSON.stringify(unchangedOpenings)),'5aa2b4ae293f4a55a88e2e7399e0b81a75adeb4b1e820cf891f65a78754d3587','legacy full-city digest remains identical when only the explicitly scoped new wing trial is disabled');
+assert.equal(planAlemanniFacade(data.volumes.find(v=>v.id==='VT334_0000036776-301'),heightAt),null,'the lower volume is not relabeled as the main palace');
 assert.deepEqual(planOpenings(volume,heightAt),planOpenings(volume,heightAt),'facade is deterministic');
 const measured=()=>JSON.stringify(data.volumes.map(v=>[v.id,v.ring,v.base_y,v.eave_y,v.height_m,v.roof,v.walls]));
 const measuredBefore=measured();
@@ -107,3 +107,26 @@ for(const c of profile.courses)for(const t of [.06,.24,.43,.64,.87]){
 }
 assert.equal(model.homeLayer.getObjectByName('civita-recessed-timber-frames').count,0,'protected writer-home facade keeps its separate contract');
 console.log('CIVITA-ALEMANNI-OK',JSON.stringify({volumeId:volume.id,tiers:3,principalWindows:principal.length,atticWindows:attic.length,groundWindows:6,doors:doors.length,apertureRays,leafRays,revealRays,courseRays,unchangedOtherOpenings:true,roofBaseline:'MAYOR-194',campanileOverrideOnly:true}));
+
+// MAYOR-416: retain the old full-city digest and prove the actual new delta is
+// confined to the candidate east wing's north edge. No digest rebasing.
+const wing=data.volumes.find(v=>v.id===ARCANGELI_FRONT_STUDY.volumeId),wingProfile=planArcangeliFacade(wing,heightAt);
+assert.ok(wingProfile);
+const onWing=o=>Math.abs((o.x-wingProfile.a[0])*(wingProfile.b[1]-wingProfile.a[1])-(o.z-wingProfile.a[1])*(wingProfile.b[0]-wingProfile.a[0]))/wingProfile.len<1e-6&&Math.cos(o.yaw-wingProfile.yaw)>.999;
+for(const v of data.volumes){
+ const previous=planOpenings(v,heightAt,{arcangeliStudy:false}),next=planOpenings(v,heightAt);
+ assert.deepEqual(v.id===wing.id?next.filter(o=>!onWing(o)):next,v.id===wing.id?previous.filter(o=>!onWing(o)):previous,'only the registered candidate edge may change: '+v.id);
+}
+const wingOpenings=model.windows.filter(o=>o.facadeLandmark==='palazzo-arcangeli-candidate');
+assert.equal(wingOpenings.length,4);
+let wingRays=0;
+for(const o of wingOpenings){
+ assert.ok(onWing(o)&&o.recessDepth===.22);
+ const nx=Math.sin(o.yaw),nz=Math.cos(o.yaw);
+ for(const level of [.2,.5,.8])for(const side of [-.3,0,.3]){
+  ray.set(new THREE.Vector3(o.x+nx*.65+nz*side*o.w,o.y+o.h*level,o.z+nz*.65-nx*side*o.w),new THREE.Vector3(-nx,0,-nz));ray.near=0;ray.far=1.1;
+  assert.equal(ray.intersectObject(walls,false).filter(q=>Math.abs(q.distance-.65)<.003).length,0,'wing aperture must cut the installed wall');
+  const leaf=ray.intersectObjects(leaves,false)[0];assert.ok(leaf&&Math.abs(leaf.distance-(.65+.22-.035))<.003,'wing inset pane must close the installed aperture');wingRays++;
+ }
+}
+console.log('CIVITA-ARCANGELI-RAYS-OK',JSON.stringify({wingRays,legacyDigestRetained:true,identityVerified:false}));

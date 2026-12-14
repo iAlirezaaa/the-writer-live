@@ -657,7 +657,7 @@ await import('./civita_alemanni_probe.mjs');
  assert.equal(planArcangeliFacade(v,()=>NaN),null);
  assert.equal(planFacadeRecesses(v,resolveRoof(v),study.openings,.22).length,4);
  const face=o=>Math.abs((o.x-study.a[0])*(study.b[1]-study.a[1])-(o.z-study.a[1])*(study.b[0]-study.a[0]))/study.len<=1e-6&&Math.cos(o.yaw-study.yaw)>=.999;
- const baseline=planOpenings({...v,id:'unregistered-arcangeli-test'},heightAt);
+ const baseline=planOpenings(v,heightAt,{arcangeliStudy:false});
  const after=planOpenings(v,heightAt);
  assert.deepEqual(after.filter(o=>!face(o)),baseline.filter(o=>!face(o)));
  assert.equal(after.filter(face).length,4);

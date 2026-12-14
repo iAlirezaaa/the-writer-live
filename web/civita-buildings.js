@@ -515,7 +515,7 @@ export function planArcangeliFacade(v,heightAt){
  return {edge,a,b,len,yaw,openings};
 }
 
-export function planOpenings(v,heightAt,{tagFloors=false}={}){
+export function planOpenings(v,heightAt,{tagFloors=false,arcangeliStudy=true}={}){
  if(v.height_m>20)return [];   // the bell tower gets its own openings in civita-details.js
  const random=rng(v.seed),out=[];
  const small=v.height_m<3.2||v.area_m2<14;
@@ -551,7 +551,7 @@ export function planOpenings(v,heightAt,{tagFloors=false}={}){
    }
   }
  }
- const palace=planAlemanniFacade(v,heightAt)||planArcangeliFacade(v,heightAt);
+ const palace=planAlemanniFacade(v,heightAt)||(arcangeliStudy?planArcangeliFacade(v,heightAt):null);
  if(!palace)return out;
  // Keep the original RNG consumption on the complete volume before substituting
  // this one elevation; every other wall and every other building stays identical.
