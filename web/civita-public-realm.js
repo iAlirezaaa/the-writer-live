@@ -346,19 +346,27 @@ export function planEasternServicePath(data,walks,heightAt,baseCells,fullGridOra
   {id:'centre',ids:['way/693822533','way/343173743'],bounds:[-22,-47,57,36]},
   {id:'northeast',ids:['way/59997269'],bounds:[10,-48,115,8]}
  ].map(o=>Object.freeze({...o,ids:Object.freeze(o.ids),bounds:Object.freeze(o.bounds)})));
+ // MAYOR-412: recover two previously omitted mapped west approach ways only after
+ // all released cells are reserved; source centreline and interpretive width unchanged.
+ const WEST_RECOVERY_STUDIES=Object.freeze([
+  {id:'southwest',ids:['way/464102252'],bounds:[-95,20,-60,42]},
+  {id:'northwest',ids:['way/1009889859'],bounds:[-95,-3,-49,22]}
+ ].map(o=>Object.freeze({...o,ids:Object.freeze(o.ids),bounds:Object.freeze(o.bounds)})));
  export const DISTRICT_SERVICE_STUDIES=Object.freeze(DISTRICT_SERVICE_BASE_STUDIES.map(d=>{
   const e=DISTRICT_SERVICE_EXTENSIONS.find(q=>q.id===d.id);
-  return Object.freeze({...d,ids:Object.freeze([...d.ids,...e.ids]),bounds:Object.freeze([Math.min(d.bounds[0],e.bounds[0]),Math.min(d.bounds[1],e.bounds[1]),Math.max(d.bounds[2],e.bounds[2]),Math.max(d.bounds[3],e.bounds[3])])});
+  const w=WEST_RECOVERY_STUDIES.find(q=>q.id===d.id);
+  const bounds=w?[Math.min(d.bounds[0],e.bounds[0],w.bounds[0]),Math.min(d.bounds[1],e.bounds[1],w.bounds[1]),Math.max(d.bounds[2],e.bounds[2],w.bounds[2]),Math.max(d.bounds[3],e.bounds[3],w.bounds[3])]:[Math.min(d.bounds[0],e.bounds[0]),Math.min(d.bounds[1],e.bounds[1]),Math.max(d.bounds[2],e.bounds[2]),Math.max(d.bounds[3],e.bounds[3])];
+  return Object.freeze({...d,ids:Object.freeze([...d.ids,...e.ids,...(w?.ids||[])]),bounds:Object.freeze(bounds)});
  }));
- export function planDistrictServiceSurfaces(data,walks,heightAt,baseCells,fullGridOracle=false,includeExtension=true){
-  const out={cells:[],sources:[],districts:[],components:0,connectedToPaving:0,blocked:0,steep:0,isolated:0,extraCells:0};
+ export function planDistrictServiceSurfaces(data,walks,heightAt,baseCells,fullGridOracle=false,includeExtension=true,includeWestRecovery=true){
+  const out={cells:[],sources:[],districts:[],components:0,connectedToPaving:0,blocked:0,steep:0,isolated:0,extraCells:0,westRecoveryCells:0};
   if(!Array.isArray(baseCells))return out;
   const used=baseCells.slice();
   for(const district of DISTRICT_SERVICE_BASE_STUDIES){
    const plan=planEasternGardenPath(data,walks,heightAt,used,{...district,radius:.8,kinds:['service'],strict:true,tagComponents:true},fullGridOracle);
    const cells=plan.cells.map(q=>({...q,district:district.id}));
    out.cells.push(...cells);used.push(...cells);
-   out.districts.push({id:district.id,cells:cells.length,areaM2:cells.length*.25,extraCells:0,sources:plan.sources,components:plan.components,connectedToPaving:plan.connectedToPaving,blocked:plan.blocked,steep:plan.steep,isolated:plan.isolated});
+   out.districts.push({id:district.id,cells:cells.length,areaM2:cells.length*.25,extraCells:0,westRecoveryCells:0,sources:plan.sources,components:plan.components,connectedToPaving:plan.connectedToPaving,blocked:plan.blocked,steep:plan.steep,isolated:plan.isolated});
    for(const k of ['components','connectedToPaving','blocked','steep','isolated'])out[k]+=plan[k];
   }
   if(includeExtension)for(const district of DISTRICT_SERVICE_EXTENSIONS){
@@ -369,6 +377,15 @@ export function planEasternServicePath(data,walks,heightAt,baseCells,fullGridOra
    out.cells.push(...cells);used.push(...cells);
    record.cells+=cells.length;record.areaM2=record.cells*.25;record.extraCells=cells.length;
    record.sources=[...new Set([...record.sources,...plan.sources])].sort();out.extraCells+=cells.length;
+   for(const k of ['components','connectedToPaving','blocked','steep','isolated']){record[k]+=plan[k];out[k]+=plan[k];}
+  }
+  if(includeExtension&&includeWestRecovery)for(const district of WEST_RECOVERY_STUDIES){
+   const record=out.districts.find(q=>q.id===district.id);
+   const plan=planEasternGardenPath(data,walks,heightAt,used,{...district,radius:.8,kinds:['service'],strict:true,tagComponents:true},fullGridOracle);
+   const cells=plan.cells.map(q=>({...q,district:district.id,component:q.component+record.components,sourceExtension:true,westRecovery:true}));
+   out.cells.push(...cells);used.push(...cells);
+   record.cells+=cells.length;record.areaM2=record.cells*.25;record.extraCells+=cells.length;record.westRecoveryCells=cells.length;
+   record.sources=[...new Set([...record.sources,...plan.sources])].sort();out.extraCells+=cells.length;out.westRecoveryCells+=cells.length;
    for(const k of ['components','connectedToPaving','blocked','steep','isolated']){record[k]+=plan[k];out[k]+=plan[k];}
   }
   out.sources=[...new Set(out.cells.map(q=>q.sourceId))].sort();
@@ -572,5 +589,5 @@ export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[
   for(const side of [-1,1]){const face=new THREE.Mesh(new THREE.PlaneGeometry(.57,.39),mat);face.rotation.y=side*Math.PI/2;face.position.set(side*.033,-.02,.44);g.add(face);}
   layer.add(g);
  }
- parent.add(layer);return {layer,counts:{districtServiceExtraCells:districtService.extraCells,districtServiceExtraM2:districtService.extraCells*.25,districtServiceCells:districtService.cells.length,districtServiceM2:districtService.cells.length*.25,districtServiceSources:districtService.sources,districtServiceDistricts:districtService.districts,districtServiceComponents:districtService.components,districtServiceAdjacentToExisting:districtService.connectedToPaving,easternServiceCells:easternService.cells.length,easternServiceM2:easternService.cells.length*.25,easternServiceSources:easternService.sources,easternServiceComponents:easternService.components,easternServiceAdjacentToExisting:easternService.connectedToPaving,easternServiceBlocked:easternService.blocked,easternServiceSteep:easternService.steep,easternMappedPathCells:easternPath.cells.length,easternMappedPathM2:easternPath.cells.length*.25,easternMappedPathSources:easternPath.sources,easternMappedPathComponents:easternPath.components,easternMappedPathConnected:easternPath.connectedToPaving,easternMappedPathBlocked:easternPath.blocked,easternMappedPathSteep:easternPath.steep,easternMappedPathIsolated:easternPath.isolated,approachAddedCells:plan.approachAddedCells,approachAddedM2:plan.approachAddedCells*CELL*CELL,approachFinishCells:plan.approachFinishCells,approachFinishM2:plan.approachFinishCells*CELL*CELL,approachSteep:plan.approachSteep,approachBlocked:plan.approachBlocked,approachUnconnected:plan.approachUnconnected,approachLengthM:plan.approachLengthM,gateSurfaceAddedCells:plan.gateSurfaceAddedCells,gateSurfaceAddedM2:plan.gateSurfaceAddedCells*CELL*CELL,gateSurfaceSteep:plan.gateSurfaceSteep,gateSurfaceBlocked:plan.gateSurfaceBlocked,gateSurfaceUnconnected:plan.gateSurfaceUnconnected,venueBladeSigns:bladeSigns.length,pavingCells:plan.cells.length,pavingM2:plan.cells.length*CELL*CELL,squareSources:plan.squareSources,gatePassageCells:plan.gatePassageCells,gatePassageM2:plan.gatePassageCells*CELL*CELL,sanDonatoGravelCells:plan.cells.filter(q=>q.finish==='san-donato-gravel').length,venuePlaques:plaques.length,streetExtensionCells:plan.streetExtensionCells,streetExtensionM2:plan.streetExtensionCells*CELL*CELL,streetExtensionSources:plan.streetExtensionSources,localLaneCells:plan.localLaneCells,localLaneM2:plan.localLaneCells*CELL*CELL,localLaneSources:plan.localLaneSources,rejectedPavingCells:plan.rejected},plan,easternPath,easternService,districtService,plaques,bladeSigns};
+ parent.add(layer);return {layer,counts:{districtWestRecoveryCells:districtService.westRecoveryCells,districtWestRecoveryM2:districtService.westRecoveryCells*.25,districtServiceExtraCells:districtService.extraCells,districtServiceExtraM2:districtService.extraCells*.25,districtServiceCells:districtService.cells.length,districtServiceM2:districtService.cells.length*.25,districtServiceSources:districtService.sources,districtServiceDistricts:districtService.districts,districtServiceComponents:districtService.components,districtServiceAdjacentToExisting:districtService.connectedToPaving,easternServiceCells:easternService.cells.length,easternServiceM2:easternService.cells.length*.25,easternServiceSources:easternService.sources,easternServiceComponents:easternService.components,easternServiceAdjacentToExisting:easternService.connectedToPaving,easternServiceBlocked:easternService.blocked,easternServiceSteep:easternService.steep,easternMappedPathCells:easternPath.cells.length,easternMappedPathM2:easternPath.cells.length*.25,easternMappedPathSources:easternPath.sources,easternMappedPathComponents:easternPath.components,easternMappedPathConnected:easternPath.connectedToPaving,easternMappedPathBlocked:easternPath.blocked,easternMappedPathSteep:easternPath.steep,easternMappedPathIsolated:easternPath.isolated,approachAddedCells:plan.approachAddedCells,approachAddedM2:plan.approachAddedCells*CELL*CELL,approachFinishCells:plan.approachFinishCells,approachFinishM2:plan.approachFinishCells*CELL*CELL,approachSteep:plan.approachSteep,approachBlocked:plan.approachBlocked,approachUnconnected:plan.approachUnconnected,approachLengthM:plan.approachLengthM,gateSurfaceAddedCells:plan.gateSurfaceAddedCells,gateSurfaceAddedM2:plan.gateSurfaceAddedCells*CELL*CELL,gateSurfaceSteep:plan.gateSurfaceSteep,gateSurfaceBlocked:plan.gateSurfaceBlocked,gateSurfaceUnconnected:plan.gateSurfaceUnconnected,venueBladeSigns:bladeSigns.length,pavingCells:plan.cells.length,pavingM2:plan.cells.length*CELL*CELL,squareSources:plan.squareSources,gatePassageCells:plan.gatePassageCells,gatePassageM2:plan.gatePassageCells*CELL*CELL,sanDonatoGravelCells:plan.cells.filter(q=>q.finish==='san-donato-gravel').length,venuePlaques:plaques.length,streetExtensionCells:plan.streetExtensionCells,streetExtensionM2:plan.streetExtensionCells*CELL*CELL,streetExtensionSources:plan.streetExtensionSources,localLaneCells:plan.localLaneCells,localLaneM2:plan.localLaneCells*CELL*CELL,localLaneSources:plan.localLaneSources,rejectedPavingCells:plan.rejected},plan,easternPath,easternService,districtService,plaques,bladeSigns};
 }

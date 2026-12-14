@@ -468,6 +468,11 @@ async function sourceCensus(){
     assert.ok(initial.paving.districtServiceCells-initial.paving.districtServiceExtraCells>=439,'Retain original admitted district coverage');
     assert.equal(districts.reduce((n,d)=>n+d.components,0),initial.paving.districtServiceComponents);
     assert.equal(districts.reduce((n,d)=>n+d.connectedToPaving,0),initial.paving.districtServiceAdjacentToExisting);
+    // MAYOR-412: new west coverage is an actual mesh census, not an access or similarity claim.
+    assert.ok(Number.isSafeInteger(initial.paving.districtWestRecoveryCells)&&initial.paving.districtWestRecoveryCells>0,'Require nonzero installed west recovery cells');
+    assert.equal(initial.paving.districtWestRecoveryM2,initial.paving.districtWestRecoveryCells*.25);
+    assert.equal(districts.reduce((n,d)=>n+d.westRecoveryCells,0),initial.paving.districtWestRecoveryCells);
+    console.log('CIVITA-WEST-RECOVERY-RUNTIME',JSON.stringify({device:name,cells:initial.paving.districtWestRecoveryCells,areaM2:initial.paving.districtWestRecoveryM2,districts:districts.map(d=>({id:d.id,westRecoveryCells:d.westRecoveryCells}))}));
     console.log('CIVITA-DISTRICT-RUNTIME-CENSUS',JSON.stringify({device:name,cells:initial.paving.districtServiceCells,areaM2:initial.paving.districtServiceM2,districts}));
     if(surveyOutageTarget){
      assert.equal(surveyOutage.injected,1,'One real intercepted mandatory source failure');
