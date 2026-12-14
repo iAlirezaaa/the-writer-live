@@ -13,7 +13,7 @@ const dir=path.resolve(process.env.CIVITA_QA_ARTIFACTS||path.join(root,'civita-b
 const smoke=process.env.CIVITA_QA_PROFILE==='smoke';
 const device=process.env.CIVITA_QA_DEVICE||'all';
 const shard=process.env.CIVITA_QA_SHARD||'full';
-const desktopViews={full:['piazza','palazzo','arcangeli','gate','bridge','southwest','east','home','north','vescovile','building','groundfloor','cellar','overview'],west:['piazza','palazzo','arcangeli','gate','bridge','southwest','cliffs'],east:['east','home','north','vescovile'],interior:['building','groundfloor','cellar','overview'],tours:[]};
+const desktopViews={full:['piazza','palazzo','arcangeli','gate','bridge','southwest','east','home','north','vescovile','building','groundfloor','cellar','overview'],west:['piazza','palazzo','arcangeli','gate'],'west-landscape':['bridge','southwest','cliffs'],'west-recovery':[],east:['east','home','north','vescovile'],interior:['building','groundfloor','cellar','overview'],tours:[]};
 assert.ok(Object.hasOwn(desktopViews,shard),'Unknown CIVITA_QA_SHARD');
 assert.ok(shard==='full'||device==='desktop','Shards apply only to desktop');
 assert.ok(['all','desktop','mobile'].includes(device),'Unknown CIVITA_QA_DEVICE');
@@ -550,7 +550,7 @@ async function sourceCensus(){
     }
     // On one shard only: use the actual production renderer and local survey,
     // but explicitly fault its architecture module and primary walks URL; recover the identical alternate asset.
-    if(name==='desktop'&&shard==='west'&&!smoke)await attempt('forced-architecture-failure',async()=>{
+    if(name==='desktop'&&shard==='west-recovery'&&!smoke)await attempt('forced-architecture-failure',async()=>{
      injectArchitectureFailure=true;
      await page.reload({waitUntil:'domcontentloaded',timeout:120000});
      await page.waitForFunction(()=>{const q=window.__civitaQA?.();return q?.writerPlacementReady&&q.fallbackMassingCount>450&&q.details?.trees>0&&q.details?.columns>0&&q.paving?.pavingCells>0&&q.gardens?.gardenSources>0&&q.frame>2&&!q.moving;},{},{timeout:180000});
