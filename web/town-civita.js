@@ -27,6 +27,12 @@ import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor4
 // MAYOR-157/282: source envelopes; roof-point-supported interpretive profiles only.
  // No invented doors, no roofs without admissible source relief, never a collider. Exclude known passage volumes
  // and the protected authored house rather than visually sealing their openings.
+// MAYOR-440: optional source failures must not discard a valid measured city.
+export async function settleOptionalCitySource(load,onFailure=()=>{}){
+ try{return (await load())??null;}
+ catch(error){onFailure({attempt:0,reason:'unexpected: '+String(error?.message||error).slice(0,100),retrying:false});return null;}
+}
+
 export function buildSurveyMassingFallback(THREE,data,heightAt,passages=[],home=null){
  const layer=new THREE.Group();layer.name='civita-survey-massing-fallback';
  // The source-backed gate passage must remain clear even if the walks JSON failed.
@@ -219,13 +225,13 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    }catch(error){group.userData.cityBuild.publicRealmStatus='failed: '+String(error.message)+(publicRealm?'; retained previous public realm':'');}
    try{
      const previous=gardens;
-     if(gardenSource){
+     if(gardenSource&&walks){
        gardens=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaGardens(THREE,staging,gardenSource,measuredWorld.data,furnishingWalks?.network||walks,measuredWorld.surfaceHeightAt||measuredWorld.heightAt),n=>n.counts.gardenSources>0);
        if(previous){previous.layer.removeFromParent();previous.dispose();}
      }
      if(gardens?.plan?.ring){try{const mesh=measuredLayer.getObjectByName('civita-terrain-inner');if(mesh)gardens.counts.terrainEvidence={...auditGardenSurface(mesh.geometry,gardens.plan.ring),sourceLines:auditGardenSourceLines(measuredWorld.data,gardens.plan.ring)};}catch(error){gardens.counts.terrainEvidence={error:String(error.message)};}}
       group.userData.cityBuild.gardenCounts=gardens?.counts??null;
-     group.userData.cityBuild.gardenStatus=gardenSource&&gardens?'ready':gardens?'source unavailable; retained previous garden':'source unavailable';
+     group.userData.cityBuild.gardenStatus=gardenSource&&walks&&gardens?'ready':gardens?'source unavailable; retained previous garden':gardenSource?'waiting for validated walk alignment':'source unavailable';
    }catch(error){group.userData.cityBuild.gardenStatus='failed: '+String(error.message)+(gardens?'; retained previous garden':'');}
    try{populate();group.userData.cityBuild.populationStatus=ambientPedestrians?'ready':'waiting';}catch(error){group.userData.cityBuild.populationStatus='failed: '+String(error.message);}
  };
@@ -334,8 +340,9 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      });
    };
    measuredLayer=new THREE.Group();measuredLayer.name='civita-measured-world';group.add(measuredLayer);
-   const walksReady=loadCivitaWalkSource(globalThis.fetch.bind(globalThis),status=>{group.userData.cityBuild.walkLoad=status;});
-   const gardensReady=loadCivitaGardens(globalThis.fetch.bind(globalThis),status=>{group.userData.cityBuild.gardenLoad=status;});
+   const walkStatus=status=>{group.userData.cityBuild.walkLoad=status;},gardenStatus=status=>{group.userData.cityBuild.gardenLoad=status;};
+   const walksReady=settleOptionalCitySource(()=>loadCivitaWalkSource(globalThis.fetch.bind(globalThis),walkStatus),walkStatus);
+   const gardensReady=settleOptionalCitySource(()=>loadCivitaGardens(globalThis.fetch.bind(globalThis),gardenStatus),gardenStatus);
    void Promise.all([loadCivitaMeasuredTerrain(THREE,measuredLayer,{streetY,walksReady,onStatus:message=>{group.userData.cityBuild.terrainStatus=message;}}),walksReady,gardensReady]).then(([result,walkData,gardenData])=>{
      walks=walkData;measuredWorld=result;gardenSource=gardenData;
      // Keep the working flat cover immediately; lower east cover waits for existing vegetation geometry.
@@ -362,8 +369,13 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      groundSourceGeometry();
      resolveSurvey(result);
    }).catch(error=>{
+     if(measuredWorld){
+       // A failure after terrain admission is not a source failure. Keep every admitted layer.
+       group.userData.cityBuild.terrainStatus='survey retained; scene setup incomplete: '+String(error?.message||error).slice(0,80);
+       resolveSurvey(measuredWorld);return;
+     }
      resolveSurvey(null);
-     group.userData.cityBuild.terrainStatus='survey unavailable, using raster map: '+String(error.message).slice(0,80);
+     group.userData.cityBuild.terrainStatus='survey unavailable, using raster map: '+String(error?.message||error).slice(0,80);
      useRasterFallback();
    });
    // The actual viaduct is a separately provenance-gated, 14-span geometric

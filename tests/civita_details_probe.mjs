@@ -1044,7 +1044,7 @@ await import('./civita_regional_wall_partial_probe.mjs');
 // Check the whole entrypoint chain; root and pinned copies exist on the public export only.
 {
  const {existsSync}=await import('node:fs');
- const version='mayor439-realm-continuity';
+ const version='mayor440-source-isolation';
  for(const [path,target,count,expectedVersion=version] of [
   ['../web/index.html','world.js',1],
   ['../index.html','world.js',1],
@@ -1055,7 +1055,7 @@ await import('./civita_regional_wall_partial_probe.mjs');
   ['../web/civita-details.js','civita-surface-finish.js',1,'mayor436-canopy-finish'],
   ['../web/town-civita.js','civita-buildings.js',1,'mayor437-town-relief'],
   ['../web/town-civita.js','civita-gardens.js',1,'mayor438-canopy-silhouette'],
-  ['../web/town-civita.js','civita-public-realm.js',1],
+  ['../web/town-civita.js','civita-public-realm.js',1,'mayor439-realm-continuity'],
   ['../web/civita-details.js','civita-buildings.js',1,'mayor437-town-relief'],
   ['../web/town-civita.js','civita-aerial-court.mjs',1,'mayor429-east-cover'],
   ['../web/town-civita.js','civita-measured-terrain.js',1,'mayor436-canopy-finish'],
