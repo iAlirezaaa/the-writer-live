@@ -1044,17 +1044,18 @@ await import('./civita_regional_wall_partial_probe.mjs');
 // Check the whole entrypoint chain; root and pinned copies exist on the public export only.
 {
  const {existsSync}=await import('node:fs');
- const version='mayor435-cliff-relief';
+ const version='mayor436-canopy-finish';
  for(const [path,target,count,expectedVersion=version] of [
   ['../web/index.html','world.js',1],
   ['../index.html','world.js',1],
   ['../web/world.js','town.js',1],
   ['../web/town.js','town-civita.js',1],
   ['../.github/citizens-assets/town.js','town-civita.js',1],
-  ['../web/town-civita.js','civita-details.js',2,'mayor424-canopy-chain'],
+  ['../web/town-civita.js','civita-details.js',2],
+  ['../web/civita-details.js','civita-surface-finish.js',1],
   ['../web/town-civita.js','civita-aerial-court.mjs',1,'mayor429-east-cover'],
   ['../web/town-civita.js','civita-measured-terrain.js',1],
-  ['../web/civita-measured-terrain.js','civita-continuous-woodland.mjs',1]
+  ['../web/civita-measured-terrain.js','civita-continuous-woodland.mjs',1,'mayor435-cliff-relief']
  ]){
   const url=new URL(path,import.meta.url);
   if(!existsSync(url)){assert.ok(path==='../index.html'||path==='../.github/citizens-assets/town.js','missing required cache-chain file '+path);continue;}
@@ -1062,4 +1063,16 @@ await import('./civita_regional_wall_partial_probe.mjs');
   const versions=[...source.matchAll(new RegExp(target.replaceAll('.','\\.')+'\\?v=([a-zA-Z0-9_-]+)','g'))].map(m=>m[1]);
   assert.deepEqual(versions,Array(count).fill(expectedVersion),'stale module chain '+path);
  }
+}
+
+// MAYOR-436: shader uses existing per-instance centre, both frequency bands are filtered; roof unchanged.
+{
+ const {finishCitySurface}=await import('../web/civita-surface-finish.js');
+ const compile=kind=>{const m=finishCitySurface(new THREE.MeshStandardMaterial(),kind);const s={vertexShader:'#include <common>\n#include <begin_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>'};m.onBeforeCompile(s);return {m,s};};
+ const {m,s}=compile('canopy'),roof=compile('roof');
+ for(const marker of ['#ifdef USE_INSTANCING','instanceMatrix*cfCentre','modelMatrix*cfCentre','vCityFinish=position','vCityFinishPhase=fract'])assert.ok(s.vertexShader.includes(marker),marker);
+ for(const marker of ['varying vec2 vCityFinishPhase','q*5.0+vCityFinishPhase','q*19.0+vCityFinishPhase*3.1','smoothstep(.10,.40,footprint)','smoothstep(.025,.12,footprint)'])assert.ok(s.fragmentShader.includes(marker),marker);
+ assert.ok(!roof.s.vertexShader.includes('vCityFinishPhase')&&!roof.s.fragmentShader.includes('vCityFinishPhase'));
+ assert.equal(roof.m.customProgramCacheKey(),'civita-finish-248-roof');assert.notEqual(m.customProgramCacheKey(),roof.m.customProgramCacheKey());m.dispose();roof.m.dispose();
+ console.log('CIVITA-CANOPY-PHASE-FILTER-OK');
 }

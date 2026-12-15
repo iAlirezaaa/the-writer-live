@@ -136,11 +136,11 @@ export function cliffSectorStudy(x,z){
 }
  // MAYOR-435: qualitative sector-dependent mineral relief, not surveyed fractures.
  const CLIFF_RELIEF_NORTH=[.65,1.35,.65],CLIFF_RELIEF_SOUTH=[1.42,.52,1.42];
- export function cliffReliefStretch(x,z,h,faceUp){
-  if(![x,z,h,faceUp].every(Number.isFinite))return [1,1,1];
+ export function cliffReliefStretch(x,z,h,faceUp,footprint=0){
+  if(![x,z,h,faceUp,footprint].every(Number.isFinite)||footprint<0)return [1,1,1];
   const s=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t);};
   const {weight,capDepth,layered}=cliffSectorStudy(x,z);
-  const t=weight*s(-capDepth-3.5,-capDepth+3.5,h)*(1-s(.35,.65,Math.abs(faceUp)));
+  const t=weight*s(-capDepth-3.5,-capDepth+3.5,h)*(1-s(.35,.65,Math.abs(faceUp)))*(1-s(1,3,footprint));
   return CLIFF_RELIEF_SOUTH.map((v,i)=>1+t*(v+(CLIFF_RELIEF_NORTH[i]-v)*layered-1));
  }
 
@@ -499,11 +499,11 @@ float civitaRockPlanes(vec3 p,vec3 n){
  float rCap=mix(3.0,24.5,smoothstep(-78.0,65.0,rXZ.x));
  float rLayered=1.0-smoothstep(-22.0,22.0,rXZ.y);
  float rWeight=rSector*smoothstep(-rCap-3.5,-rCap+3.5,h)*(1.0-smoothstep(.35,.65,faceUpN));
- vec3 rStretch=mix(vec3(1.0),mix(vec3(${CLIFF_RELIEF_SOUTH.map(x=>x.toFixed(2)).join(',')}),vec3(${CLIFF_RELIEF_NORTH.map(x=>x.toFixed(2)).join(',')}),rLayered),rWeight);
+ float rFilteredWeight=rWeight*(1.0-smoothstep(1.0,3.0,normalFootprint));
+ vec3 rStretch=mix(vec3(1.0),mix(vec3(${CLIFF_RELIEF_SOUTH.map(x=>x.toFixed(2)).join(',')}),vec3(${CLIFF_RELIEF_NORTH.map(x=>x.toFixed(2)).join(',')}),rLayered),rFilteredWeight);
  // Chain rule for the anisotropic sample. Keep the original number of noise
- // evaluations, and bound the directional contribution on distant pixels.
+ // evaluations. At distance return to the original isotropic sampling, not zero relief.
  vec3 coarseGradient=civitaNoiseGradient(cliffP*.48*rStretch).xyz*rStretch;
- coarseGradient*=mix(1.0,1.0-smoothstep(1.0,3.0,normalFootprint),rWeight);
  vec3 fineGradient=civitaNoiseGradient(cliffP*1.35).xyz;
  vec3 slope=mat3(viewMatrix)*(coarseGradient*.21+fineGradient*.09*normalFineFade);
  // MAYOR-303: retain actual-face slope gates but do not force flat-face lighting.
