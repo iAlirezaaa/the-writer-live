@@ -1076,3 +1076,21 @@ await import('./civita_scarp_multipoint_probe.mjs');
   assert.equal(planWoodlandGapFill(extent,()=>0,()=>0,data,walks,base,actual,4).gapFill.addedCells,0);
   console.log('CIVITA-WOODLAND-DISTRICT-BUDGET-OK',JSON.stringify(out.gapFill));
  }
+
+ // MAYOR-435: directional tuff relief is bounded, smoothly sector-limited,
+ // neutral outside the cap and on flat terrain, and present in actual shader injection.
+ {
+  const {cliffReliefStretch,terrainMaterial}=await import('../web/civita-measured-terrain.js');
+  const n=cliffReliefStretch(0,-40,0,0),s=cliffReliefStretch(0,40,0,0);
+  assert.ok(n[1]>n[0]&&s[0]>s[1]);assert.equal(n[0],n[2]);assert.equal(s[0],s[2]);
+  for(const v of [[300,0,0,0],[0,300,0,0],[0,0,-100,0],[0,0,0,1],[NaN,0,0,0]])assert.deepEqual(cliffReliefStretch(...v),[1,1,1]);
+  for(let x=-180;x<=180;x+=10)for(let z=-130;z<=130;z+=10)for(const h of [-80,-15,0])for(const up of [0,.5,1]){
+   const a=cliffReliefStretch(x,z,h,up);assert.ok(a.every(v=>Number.isFinite(v)&&v>=.52-1e-9&&v<=1.42+1e-9));
+   assert.ok(a.every((v,i)=>Math.abs(v-cliffReliefStretch(x+.001,z,h,up)[i])<.001));
+  }
+  const m=terrainMaterial(THREE,-3),sh={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>'};
+  m.onBeforeCompile(sh);
+  assert.ok(sh.fragmentShader.includes('vec3(1.42,0.52,1.42)')&&sh.fragmentShader.includes('vec3(0.65,1.35,0.65)'));
+  assert.ok(sh.fragmentShader.includes('cliffP*.48*rStretch).xyz*rStretch')&&sh.fragmentShader.includes('normalFootprint),rWeight)'));
+  console.log('CIVITA-DIRECTIONAL-CLIFF-RELIEF-OK',n,s);
+ }
