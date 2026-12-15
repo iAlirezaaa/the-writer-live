@@ -187,6 +187,18 @@ async function sourceCensus(){
     let body;
     try{body=await fs.readFile(file);}
     catch(e){session.missingAssets.push(rel);return route.fulfill({status:404,body:'not found'});}
+    // MAYOR-441: retain the real validated garden payload until the measured city and home are ready.
+    if(!smoke&&!injectArchitectureFailure&&name==='desktop'&&shard==='west-recovery'&&rel==='web/civita-gardens.js'){
+     const source=body.toString('utf8'),marker="onStatus({attempt,reason:'ready',retrying:false});return source;";
+     if(source.split(marker).length!==2)throw Error('Garden defer injection marker drift');
+     body=Buffer.from(source.replace(marker,`onStatus({attempt,reason:'ready',retrying:false});
+       await new Promise((resolve,reject)=>{const started=performance.now(),timer=setInterval(()=>{
+        const q=window.__civitaQA?.();
+        if(q?.writerPlacementReady&&q.buildings>450&&q.paving?.pavingCells>0&&q.details?.trees>0){
+         clearInterval(timer);window.__civitaDeferredGardenEvidence={buildings:q.buildings,trees:q.details.trees,pavingCells:q.paving.pavingCells,writerPlacementReady:q.writerPlacementReady,gardenStatus:q.gardenStatus,gardenSources:q.gardens?.gardenSources??0};resolve();
+        }else if(performance.now()-started>120000){clearInterval(timer);reject(Error('Measured city blocked by deferred garden'));}
+       },100);});return source;`));
+    }
     if(injectArchitectureFailure&&rel==='web/civita-buildings.js'){
      const source=body.toString('utf8');
      // Match the exported declaration, not its evolving options list.
@@ -361,6 +373,14 @@ async function sourceCensus(){
     const started=Date.now();await page.goto(origin+prefix+'?day=1&cityqa=1',{waitUntil:'domcontentloaded',timeout:120000});
     await page.waitForFunction(()=>window.__civitaQA?.().ready&&window.__civitaQA().frame>1&&!window.__civitaQA().moving,{},{timeout:180000});
     session.readyAfterMs=Date.now()-started;
+    await page.waitForFunction(()=>window.__civitaQA?.().gardenStatus==='ready',{},{timeout:150000});
+    if(!smoke&&name==='desktop'&&shard==='west-recovery'){
+     const evidence=await page.evaluate(()=>window.__civitaDeferredGardenEvidence);
+     assert.ok(evidence?.writerPlacementReady&&evidence.buildings>450&&evidence.trees>0&&evidence.pavingCells>0,'Actual city and home must be ready before delayed garden is admitted');
+     assert.equal(evidence.gardenSources,0);assert.equal(evidence.gardenStatus,'loading');
+     session.interactions.push({type:'independent-garden-admission',...evidence});
+     console.log('CIVITA-INDEPENDENT-GARDEN-ACTUAL',JSON.stringify(evidence));
+    }
     assert.equal(await page.evaluate(()=>typeof window.__civitaQAControl?.pause==='function'&&typeof window.__civitaQAControl?.resume==='function'),true,'Opt-in real-render capture controls');
     await page.waitForFunction(()=>['ready','empty','error','texture-error','no-image','no-sampler'].includes(window.__civitaQA?.().outerWoodland?.status),{},{timeout:90000});
     await page.waitForFunction(()=>['ready','empty','error','texture-error','no-image','no-sampler','missing-routes'].includes(window.__civitaQA?.().slopeWoodland?.status),{},{timeout:90000});

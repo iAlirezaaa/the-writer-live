@@ -1,3 +1,4 @@
+import {coordinateSurveyLayers} from './civita-layer-coordination.mjs';
 import {routeAroundMeasuredRoot} from './civita-tree-route-detour.mjs?v=mayor399';
 import {auditGardenSurface,auditGardenSourceLines} from './civita-garden-evidence.mjs?v=mayor394';
 import {sampleRenderedContact} from './civita-dem-seam.mjs?v=mayor353';
@@ -145,7 +146,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
  };
  let fallbackMassing=null;
  let furnishing=null,walks=null,populationFurnishing=null,furnishingWalks=null,publicRealm=null;
- let gardenSource=null,gardens=null;
+ let gardenSource=null,gardens=null,gardenSettled=false;
  const releaseGeometry=layer=>{
    const geometries=new Set();
    layer.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.isInstancedMesh)o.dispose();});
@@ -182,6 +183,19 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    const busy=lanes.filter(l=>data.paths.find(p=>p.id===l.id)?.kind==='pedestrian');
    ambientPedestrians=createCivitaPedestrians(THREE,status,[...lanes,...busy,...busy,...busy,...busy,deck,deck],{maxPeople:90,heightAt,seated});
    group.userData.cityBuild.ambientPedestrianCount=ambientPedestrians.count;
+ };
+ // Garden-only rebuild; never re-stage architecture for a delayed garden response.
+ const renderSurveyGarden=()=>{
+   try{
+     const previous=gardens;
+     if(gardenSource&&walks){
+       gardens=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaGardens(THREE,staging,gardenSource,measuredWorld.data,furnishingWalks?.network||walks,measuredWorld.surfaceHeightAt||measuredWorld.heightAt),n=>n.counts.gardenSources>0);
+       if(previous){previous.layer.removeFromParent();previous.dispose();}
+     }
+     if(gardens?.plan?.ring){try{const mesh=measuredLayer.getObjectByName('civita-terrain-inner');if(mesh)gardens.counts.terrainEvidence={...auditGardenSurface(mesh.geometry,gardens.plan.ring),sourceLines:auditGardenSourceLines(measuredWorld.data,gardens.plan.ring)};}catch(error){gardens.counts.terrainEvidence={error:String(error.message)};}}
+      group.userData.cityBuild.gardenCounts=gardens?.counts??null;
+     group.userData.cityBuild.gardenStatus=gardenSource&&walks&&gardens?'ready':gardens?'source unavailable; retained previous garden':gardenSource?'waiting for validated walk alignment':gardenSettled?'source unavailable':'loading';
+   }catch(error){group.userData.cityBuild.gardenStatus='failed: '+String(error.message)+(gardens?'; retained previous garden':'');}
  };
  const renderMeasuredBuildings=()=>{
    if(!measuredWorld)return;
@@ -223,16 +237,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      group.userData.cityBuild.publicRealmCounts=publicRealm.counts;
      group.userData.cityBuild.publicRealmStatus='ready';
    }catch(error){group.userData.cityBuild.publicRealmStatus='failed: '+String(error.message)+(publicRealm?'; retained previous public realm':'');}
-   try{
-     const previous=gardens;
-     if(gardenSource&&walks){
-       gardens=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaGardens(THREE,staging,gardenSource,measuredWorld.data,furnishingWalks?.network||walks,measuredWorld.surfaceHeightAt||measuredWorld.heightAt),n=>n.counts.gardenSources>0);
-       if(previous){previous.layer.removeFromParent();previous.dispose();}
-     }
-     if(gardens?.plan?.ring){try{const mesh=measuredLayer.getObjectByName('civita-terrain-inner');if(mesh)gardens.counts.terrainEvidence={...auditGardenSurface(mesh.geometry,gardens.plan.ring),sourceLines:auditGardenSourceLines(measuredWorld.data,gardens.plan.ring)};}catch(error){gardens.counts.terrainEvidence={error:String(error.message)};}}
-      group.userData.cityBuild.gardenCounts=gardens?.counts??null;
-     group.userData.cityBuild.gardenStatus=gardenSource&&walks&&gardens?'ready':gardens?'source unavailable; retained previous garden':gardenSource?'waiting for validated walk alignment':'source unavailable';
-   }catch(error){group.userData.cityBuild.gardenStatus='failed: '+String(error.message)+(gardens?'; retained previous garden':'');}
+   renderSurveyGarden();
    try{populate();group.userData.cityBuild.populationStatus=ambientPedestrians?'ready':'waiting';}catch(error){group.userData.cityBuild.populationStatus='failed: '+String(error.message);}
  };
  // Preserve independent city layers even when detailed architecture fails. No door-derived
@@ -343,8 +348,9 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    const walkStatus=status=>{group.userData.cityBuild.walkLoad=status;},gardenStatus=status=>{group.userData.cityBuild.gardenLoad=status;};
    const walksReady=settleOptionalCitySource(()=>loadCivitaWalkSource(globalThis.fetch.bind(globalThis),walkStatus),walkStatus);
    const gardensReady=settleOptionalCitySource(()=>loadCivitaGardens(globalThis.fetch.bind(globalThis),gardenStatus),gardenStatus);
-   void Promise.all([loadCivitaMeasuredTerrain(THREE,measuredLayer,{streetY,walksReady,onStatus:message=>{group.userData.cityBuild.terrainStatus=message;}}),walksReady,gardensReady]).then(([result,walkData,gardenData])=>{
-     walks=walkData;measuredWorld=result;gardenSource=gardenData;
+   group.userData.cityBuild.gardenStatus='loading';
+   const layers=coordinateSurveyLayers(loadCivitaMeasuredTerrain(THREE,measuredLayer,{streetY,walksReady,onStatus:message=>{group.userData.cityBuild.terrainStatus=message;}}),walksReady,gardensReady,([result,walkData])=>{
+     walks=walkData;measuredWorld=result;
      // Keep the working flat cover immediately; lower east cover waits for existing vegetation geometry.
      const recordCourt=(study,phase,occupancy)=>{group.userData.cityBuild.aerialCourtStudy={areaM2:study.areaM2,byRegion:study.byRegion,rejected:study.rejected,rejectedByRegion:study.rejectedByRegion,slopeSupport:study.slopeSupport,relief:study.relief,halfInfill:study.halfInfill??null,reason:study.reason,eastGroundState:phase,eastOccupancy:occupancy??null};};
      try{
@@ -368,7 +374,13 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      if(buildingModel||fallbackMassing?.children.length){survey.visible=false;marker.visible=false;}
      groundSourceGeometry();
      resolveSurvey(result);
-   }).catch(error=>{
+   },gardenData=>{
+     gardenSource=gardenData;gardenSettled=true;
+     if(!measuredWorld){group.userData.cityBuild.gardenStatus='survey unavailable';return;}
+     if(buildingModel)renderSurveyGarden();
+     else if(fallbackMassing?.children.length&&walks&&gardenSource)recoverSurveyDistricts();
+     else group.userData.cityBuild.gardenStatus=gardenSource?'waiting for validated walk alignment or architecture':'source unavailable';
+   },error=>{
      if(measuredWorld){
        // A failure after terrain admission is not a source failure. Keep every admitted layer.
        group.userData.cityBuild.terrainStatus='survey retained; scene setup incomplete: '+String(error?.message||error).slice(0,80);
@@ -378,6 +390,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
      group.userData.cityBuild.terrainStatus='survey unavailable, using raster map: '+String(error?.message||error).slice(0,80);
      useRasterFallback();
    });
+   void layers.garden.catch(error=>{group.userData.cityBuild.gardenStatus='failed: '+String(error?.message||error).slice(0,100);});
    // The actual viaduct is a separately provenance-gated, 14-span geometric
    // model. If the documented OSM centerline is missing, never draw a fake bridge.
    void attachCivitaBridge(THREE,bridgeLayer,{onStatus:message=>{

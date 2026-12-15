@@ -314,3 +314,23 @@ console.log('CIVITA-GARDENS-OK',JSON.stringify({...built.counts,supportRaycasts,
  assert.ok(actual.rows.every(x=>x.insideLengthM<1e-7));
  console.log('CIVITA-GARDEN-ADJACENT-WALL-CONTEXT',JSON.stringify(actual));
 }
+
+ // MAYOR-441: production coordination, including both source completion orders.
+{
+ const {coordinateSurveyLayers}=await import('../web/civita-layer-coordination.mjs');
+ const deferred=()=>{let resolve;const promise=new Promise(r=>{resolve=r;});return {promise,resolve};};
+ const garden=deferred(),events=[];
+ const a=coordinateSurveyLayers(Promise.resolve('survey'),Promise.resolve('walks'),garden.promise,([t,w])=>events.push(t+'+'+w),s=>events.push(s),e=>{throw e;});
+ await a.base;assert.deepEqual(events,['survey+walks']);
+ garden.resolve('garden');await a.garden;assert.deepEqual(events,['survey+walks','garden']);
+ const terrain=deferred(),early=[];
+ const b=coordinateSurveyLayers(terrain.promise,Promise.resolve('walks'),Promise.resolve('garden'),([t])=>early.push(t),s=>early.push(s),e=>{throw e;});
+ await Promise.resolve();assert.deepEqual(early,[]);terrain.resolve('survey');await b.garden;assert.deepEqual(early,['survey','garden']);
+ const fallback=[];
+ const c=coordinateSurveyLayers(Promise.reject(Error('survey outage')),Promise.resolve(null),Promise.resolve(null),()=>assert.fail('unexpected survey'),s=>fallback.push(s),e=>fallback.push(e.message));
+ await c.garden;assert.deepEqual(fallback,['survey outage',null]);
+ const optional=[];
+ const d=coordinateSurveyLayers(Promise.resolve('survey'),Promise.resolve('walks'),Promise.reject(Error('garden outage')),()=>optional.push('base'),()=>optional.push('garden'),e=>{throw e;});
+ const rejection=assert.rejects(d.garden,/garden outage/);await d.base;await rejection;assert.deepEqual(optional,['base']);
+ console.log('CIVITA-INDEPENDENT-GARDEN-COORDINATION-OK');
+}
