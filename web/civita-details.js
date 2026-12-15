@@ -158,14 +158,19 @@ export function treeTrunkGeometry(THREE){
  g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
  g.userData={interpretive:true,sourceRootUnchanged:true};return g;
 }
+// MAYOR-438: retain the four major lobes and add recessed secondary scallops.
+const crownAxes=[[.10,.98,.10],[-.87,.22,.42],[.80,.36,-.46],[.30,-.22,.93]].map(v=>{const n=Math.hypot(...v);return v.map(x=>x/n);});
+export function treeCanopyRadius(x,y,z){
+ const l=Math.hypot(x,y,z)||1;x/=l;y/=l;z/=l;
+ let peak=0;for(const v of crownAxes)peak=Math.max(peak,Math.max(0,x*v[0]+y*v[1]+z*v[2])**3);
+ const baseline=Math.max(.66,Math.min(.99,.69+.29*peak+.017*Math.sin(7*x+3*y)*Math.cos(5*z-2*y)+.022*Math.cos(5*x-6*z+2*y)));
+ // Inward only: preserve the old directional envelope and major crown tips.
+ const scallop=(.5+.5*Math.sin(11*x+5*y-3*z)*Math.cos(9*z-4*y+2*x))**2;
+ return Math.max(.66,baseline-.065*(1-peak)*scallop);
+}
 export function treeCanopyGeometry(THREE){
  const g=new THREE.IcosahedronGeometry(1,1),p=g.attributes.position;
- const lobes=[[.10,.98,.10],[-.87,.22,.42],[.80,.36,-.46],[.30,-.22,.93]].map(v=>new THREE.Vector3(...v).normalize());
- const radial=(x,y,z)=>{
-  const l=Math.hypot(x,y,z)||1;x/=l;y/=l;z/=l;
-  let peak=0;for(const v of lobes)peak=Math.max(peak,Math.max(0,x*v.x+y*v.y+z*v.z)**3);
-  return Math.max(.66,Math.min(.99,.69+.29*peak+.017*Math.sin(7*x+3*y)*Math.cos(5*z-2*y)+.022*Math.cos(5*x-6*z+2*y)));
- };
+ const radial=treeCanopyRadius;
  const normals=[],colours=[],d=new THREE.Vector3(),grad=new THREE.Vector3(),n=new THREE.Vector3(),eps=.001;
  for(let i=0;i<p.count;i++){
   d.fromBufferAttribute(p,i).normalize();const {x,y,z}=d,r=radial(x,y,z);
@@ -176,7 +181,7 @@ export function treeCanopyGeometry(THREE){
  }
  g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
  g.setAttribute('color',new THREE.Float32BufferAttribute(colours,3));
- g.userData={crownLobes:lobes.length,connectedCrown:true,interpretive:true};
+ g.userData={crownLobes:crownAxes.length,secondaryScallops:true,connectedCrown:true,interpretive:true};
  g.computeBoundingBox();g.computeBoundingSphere();return g;
 }
 // Preserve surveyed horizontal tree locations; render roots on the actual triangulated terrain.

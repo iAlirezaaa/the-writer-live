@@ -263,6 +263,18 @@ export function planCivitaGardens(source,data,walks,heightAt,cover=gardenSourceC
  return {ring,bounds,plants:retainedPlants,tufts:retainedTufts,infill:retainedInfill,rejectedPlants,areaM2:area(ring),center:{x:center[0],z:center[1],y:heightAt(...center)},sourceId:'way/'+source.feature.source_id,sourceVersion:source.feature.version,interpretivePlanting:true,coverScreen};
 }
 // Multi-lobed interpretive foliage in the original support envelope; no species claim.
+// The normal of r(d)*d is proportional to d - grad_tangent(r)/r.
+export function gardenLobeNormal(x,y,z,i){
+ const len=Math.hypot(x,y,z)||1;x/=len;y/=len;z/=len;
+ const a=7*x+3*z+i,b=5*y-2*z,c=6*z+2*x+i;
+ const r=.88+.07*Math.sin(a)*Math.cos(b)+.04*Math.cos(c);
+ const gx=.49*Math.cos(a)*Math.cos(b)-.08*Math.sin(c);
+ const gy=-.35*Math.sin(a)*Math.sin(b);
+ const gz=.21*Math.cos(a)*Math.cos(b)+.14*Math.sin(a)*Math.sin(b)-.24*Math.sin(c);
+ const dot=gx*x+gy*y+gz*z;
+ const nx=x-(gx-dot*x)/r,ny=y-(gy-dot*y)/r,nz=z-(gz-dot*z)/r;
+ const n=Math.hypot(nx,ny,nz)||1;return [nx/n,ny/n,nz/n];
+}
 export function gardenCrownGeometry(THREE){
  const positions=[],normals=[],colours=[];
  const lobes=[[0,.02,0,.58,.70,.58],[-.40,-.10,.05,.50,.51,.46],[.40,-.03,-.09,.50,.60,.48],[.03,.39,.05,.46,.55,.44],[-.05,-.16,.43,.48,.47,.48],[.10,.04,-.42,.47,.50,.48]];
@@ -275,8 +287,8 @@ export function gardenCrownGeometry(THREE){
    const a=unit.getX(j),b=unit.getY(j),c=unit.getZ(j);
    const k=.88+.07*Math.sin(7*a+3*c+i)*Math.cos(5*b-2*c)+.04*Math.cos(6*c+2*a+i);
    unit.setXYZ(j,a*k,b*k,c*k);
-   // Shared radial normals for the connected lobe surface; folded leaves keep their own normals.
-   const len=Math.hypot(a,b,c)||1;smooth.setXYZ(j,a/len,b/len,c/len);
+   // Shade the actual radial relief; folded leaves keep their own face normals.
+   smooth.setXYZ(j,...gardenLobeNormal(a,b,c,i));
   }
   g.scale(rx,ry,rz);g.translate(x,y,z);
   const p=g.attributes.position,n=g.attributes.normal;
