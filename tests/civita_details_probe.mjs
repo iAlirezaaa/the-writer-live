@@ -1044,7 +1044,7 @@ await import('./civita_regional_wall_partial_probe.mjs');
 // Check the whole entrypoint chain; root and pinned copies exist on the public export only.
 {
  const {existsSync}=await import('node:fs');
- const version='mayor437-town-relief';
+ const version='mayor438-canopy-silhouette';
  for(const [path,target,count,expectedVersion=version] of [
   ['../web/index.html','world.js',1],
   ['../index.html','world.js',1],
@@ -1053,8 +1053,9 @@ await import('./civita_regional_wall_partial_probe.mjs');
   ['../.github/citizens-assets/town.js','town-civita.js',1],
   ['../web/town-civita.js','civita-details.js',2],
   ['../web/civita-details.js','civita-surface-finish.js',1,'mayor436-canopy-finish'],
-  ['../web/town-civita.js','civita-buildings.js',1],
-  ['../web/civita-details.js','civita-buildings.js',1],
+  ['../web/town-civita.js','civita-buildings.js',1,'mayor437-town-relief'],
+  ['../web/town-civita.js','civita-gardens.js',1],
+  ['../web/civita-details.js','civita-buildings.js',1,'mayor437-town-relief'],
   ['../web/town-civita.js','civita-aerial-court.mjs',1,'mayor429-east-cover'],
   ['../web/town-civita.js','civita-measured-terrain.js',1,'mayor436-canopy-finish'],
   ['../web/civita-measured-terrain.js','civita-continuous-woodland.mjs',1,'mayor435-cliff-relief']
@@ -1091,4 +1092,25 @@ await import('./civita_regional_wall_partial_probe.mjs');
  assert.ok(text.includes('const exteriorRoofMat=roofMat.clone()')&&text.includes('exteriorRoofMat.bumpMap=tileRelief'));
  assert.ok(!text.includes('roofMat.bumpMap=')&&!text.includes('wallMat.bumpMap='));
  console.log('CIVITA-TOWN-SURFACE-RELIEF-OK',wall.moves.length,roof.rects.length);
+}
+
+// MAYOR-438: no expanded canopy envelope; actual garden relief normals.
+{
+ const {treeCanopyRadius}=await import('../web/civita-details.js');
+ const {gardenLobeNormal}=await import('../web/civita-gardens.js');
+ let recessed=0,tilted=0;
+ for(let j=0;j<4096;j++){
+  const y=1-2*(j+.5)/4096,a=j*2.399963229728653,h=Math.sqrt(1-y*y),x=h*Math.cos(a),z=h*Math.sin(a);
+  const axes=[[.10,.98,.10],[-.87,.22,.42],[.80,.36,-.46],[.30,-.22,.93]];
+  let peak=0;for(const v of axes)peak=Math.max(peak,Math.max(0,(x*v[0]+y*v[1]+z*v[2])/Math.hypot(...v))**3);
+  const prev=Math.max(.66,Math.min(.99,.69+.29*peak+.017*Math.sin(7*x+3*y)*Math.cos(5*z-2*y)+.022*Math.cos(5*x-6*z+2*y)));
+  const r=treeCanopyRadius(x,y,z);assert.ok(r>=.66&&r<=prev+1e-9);if(prev-r>.01)recessed++;
+  for(let i=0;i<6;i++){
+   const n=gardenLobeNormal(x,y,z,i),dot=n[0]*x+n[1]*y+n[2]*z;
+   assert.ok(n.every(Number.isFinite)&&Math.abs(Math.hypot(...n)-1)<1e-10&&dot>0);
+   if(dot<.99)tilted++;
+  }
+ }
+ assert.ok(recessed>100&&tilted>100);
+ console.log('CIVITA-CANOPY-GARDEN-RELIEF-OK',{recessed,tilted});
 }

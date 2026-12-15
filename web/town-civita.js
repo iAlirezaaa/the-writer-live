@@ -15,14 +15,14 @@ import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor104';
 import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor208-vegetation';
 import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-furnishing.js?v=mayor186-support';
-import {bridgeEdges} from './civita-details.js?v=mayor437-town-relief';
+import {bridgeEdges} from './civita-details.js?v=mayor438-canopy-silhouette';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor436-canopy-finish';
 import {buildCivitaBuildings,overlapsSite} from './civita-buildings.js?v=mayor437-town-relief';
-import {buildCivitaDetails} from './civita-details.js?v=mayor437-town-relief';
+import {buildCivitaDetails} from './civita-details.js?v=mayor438-canopy-silhouette';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor412-west-recovery';
-import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor378-crown-support';
+import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor438-canopy-silhouette';
 
 // MAYOR-157/282: source envelopes; roof-point-supported interpretive profiles only.
  // No invented doors, no roofs without admissible source relief, never a collider. Exclude known passage volumes
