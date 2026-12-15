@@ -1,7 +1,7 @@
 import {planRegionalRetainingWalls,planRegionalBoundaryWalls,REGIONAL_WALL_ENVELOPE} from './civita-regional-walls.mjs?v=mayor410';
 import {buildCrownClearance} from './civita-tree-clearance.mjs?v=mayor268-regional-clearance';
 import {applyNearCrownDetail} from './civita-crown-relief.js?v=mayor423-center-allocation';
-import {finishCitySurface} from './civita-surface-finish.js?v=mayor248';
+import {finishCitySurface} from './civita-surface-finish.js?v=mayor436-canopy-finish';
 import {gateOgivalHeight} from './civita-buildings.js?v=mayor187-ogival';
 import {partitionStaticInstances} from './civita-spatial-instances.js?v=mayor240';
 /* MAYOR-082 — what makes Civita more than boxes on a hill.
