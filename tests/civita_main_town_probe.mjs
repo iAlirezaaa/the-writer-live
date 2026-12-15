@@ -58,3 +58,15 @@ assert.match(world,/writerInteriorWorldRoot\.add\(baseWriterRoomShell\)/);
 const pubPin=resolve(root,'.github/citizens-assets/town.js');
 if(existsSync(pubPin))assert.equal(readFileSync(pubPin,'utf8'),read('web/town.js'),'public Pages town pin drift');
 console.log('CIVITA-MAIN-TOWN-OK: sourced map is the default; protected room remains separately owned; no retired-city geometry attached');
+
+// MAYOR-440: exercise exact production optional-source recovery without inventing map data.
+{
+ const {settleOptionalCitySource}=modules.get(resolve(root,'web/town-civita.js')).namespace;
+ const events=[],report=x=>events.push(x),terrain={source:'survey'},walk={osm_offset:[-3.5,-1]};
+ const [a,b,c]=await Promise.all([Promise.resolve(terrain),settleOptionalCitySource(()=>Promise.resolve(walk),report),settleOptionalCitySource(()=>Promise.reject(Error('garden loader failure')),report)]);
+ assert.equal(a,terrain);assert.equal(b,walk);assert.equal(c,null);assert.equal(events[0].retrying,false);assert.match(events[0].reason,/garden loader failure/);
+ assert.equal(await settleOptionalCitySource(()=>{throw Error('walk loader failure');},report),null);assert.match(events[1].reason,/walk loader failure/);
+ assert.equal(await settleOptionalCitySource(()=>null,report),null);assert.equal(events.length,2);
+ const source=read('web/town-civita.js');assert.match(source,/if\(gardenSource&&walks\)/);assert.match(source,/if\(measuredWorld\)\{\s*\/\/ A failure after terrain admission/);
+ console.log('CIVITA-OPTIONAL-SOURCE-ISOLATION-OK');
+}
