@@ -1055,3 +1055,24 @@ await import('./civita_scarp_multipoint_probe.mjs');
   assert.equal([...woodlandCoverBlocks(next,{maxRelief:.28}).values()].reduce((n,b)=>n+b.positions.length/9,0),8*next.cells.length);
   console.log('CIVITA-WOODLAND-GAP-FILL-OK',JSON.stringify(next.gapFill));
  }
+
+ // MAYOR-433: second batch retains first-pass selection, balances districts,
+ // never uses a newly admitted candidate as a seed, and remains source-gated.
+ {
+  const {woodlandDistrictGapCandidates,woodlandGapCandidates,planWoodlandGapFill,planContinuousWoodland}=await import('../web/civita-continuous-woodland.mjs');
+  const extent=[-8,-8,8,8],base={cells:[]},fine={cells:[]};
+  for(const [i,j] of [[1,1],[9,1],[1,9],[9,9]])for(const [dx,dz] of [[0,0],[2,0],[0,2],[2,2]])fine.cells.push({i:i+dx,j:j+dz});
+  const one=woodlandDistrictGapCandidates(extent,base,fine,4);
+  assert.deepEqual([...one.first],[...woodlandGapCandidates(base,fine,4)]);
+  assert.equal(one.extra.size,4);
+  assert.ok([...one.extra].every(k=>!one.first.has(k)));
+  assert.deepEqual([...woodlandDistrictGapCandidates(extent,base,{cells:[...fine.cells].reverse()},4).extra],[...one.extra]);
+  assert.equal(woodlandDistrictGapCandidates(extent,base,fine,0).extra.size,0);
+  const data={volumes:[{ring:[[-30,-30],[-29,-30],[-29,-29],[-30,-29]],base_y:30}]},walks={routes:[{points:[[-30,-30,1],[-29,-30,1]]}]};
+  const actual=planContinuousWoodland(extent,()=>1,()=>0,data,walks,{step:1,candidateCells:new Set(fine.cells.map(c=>c.i+','+c.j))});
+  const out=planWoodlandGapFill(extent,()=>1,()=>0,data,walks,base,actual,4);
+  assert.equal(out.gapFill.firstAccepted,4);assert.equal(out.gapFill.districtAccepted,4);assert.equal(out.areaM2,actual.cells.length+8);
+  assert.equal(new Set(out.cells.map(c=>c.i+','+c.j)).size,out.cells.length);
+  assert.equal(planWoodlandGapFill(extent,()=>0,()=>0,data,walks,base,actual,4).gapFill.addedCells,0);
+  console.log('CIVITA-WOODLAND-DISTRICT-BUDGET-OK',JSON.stringify(out.gapFill));
+ }
