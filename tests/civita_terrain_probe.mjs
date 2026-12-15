@@ -264,7 +264,7 @@ await import('./civita_gardens_probe.mjs');
  const m=terrainMaterial(THREE,-3);
  const shader={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>'};
  m.onBeforeCompile(shader);
- for(const marker of ['vec4 civitaNoiseGradient(vec3 p)','vec3 cliffP=vec3(vCivitaPos.x,h,vCivitaPos.z)','civitaNoiseGradient(cliffP*.48).xyz','civitaNoiseGradient(cliffP*1.35).xyz','fineGradient*.09*normalFineFade','mix(.9+grain*.2,1.0,steep)'])assert.ok(shader.fragmentShader.includes(marker),marker);
+ for(const marker of ['vec4 civitaNoiseGradient(vec3 p)','vec3 cliffP=vec3(vCivitaPos.x,h,vCivitaPos.z)','civitaNoiseGradient(cliffP*.48*rStretch).xyz*rStretch','civitaNoiseGradient(cliffP*1.35).xyz','fineGradient*.09*normalFineFade','mix(.9+grain*.2,1.0,steep)'])assert.ok(shader.fragmentShader.includes(marker),marker);
  assert.ok(shader.fragmentShader.indexOf('float normalFineFade=')<shader.fragmentShader.indexOf('vec3 fineGradient='));
  assert.ok(!shader.fragmentShader.includes('vec2 detailP=vCivitaPos.xz*1.25'));
  m.dispose();
@@ -1075,4 +1075,24 @@ await import('./civita_scarp_multipoint_probe.mjs');
   assert.equal(new Set(out.cells.map(c=>c.i+','+c.j)).size,out.cells.length);
   assert.equal(planWoodlandGapFill(extent,()=>0,()=>0,data,walks,base,actual,4).gapFill.addedCells,0);
   console.log('CIVITA-WOODLAND-DISTRICT-BUDGET-OK',JSON.stringify(out.gapFill));
+ }
+
+ // MAYOR-435: directional tuff relief is bounded, smoothly sector-limited,
+ // neutral outside the cap and on flat terrain, and present in actual shader injection.
+ {
+  const {cliffReliefStretch,terrainMaterial}=await import('../web/civita-measured-terrain.js');
+  const n=cliffReliefStretch(0,-40,0,0),s=cliffReliefStretch(0,40,0,0);
+  assert.ok(n[1]>n[0]&&s[0]>s[1]);assert.equal(n[0],n[2]);assert.equal(s[0],s[2]);
+  for(const v of [[300,0,0,0],[0,300,0,0],[0,0,-100,0],[0,0,0,1],[NaN,0,0,0]])assert.deepEqual(cliffReliefStretch(...v),[1,1,1]);
+  for(let x=-180;x<=180;x+=10)for(let z=-130;z<=130;z+=10)for(const h of [-80,-15,0])for(const up of [0,.5,1]){
+   const a=cliffReliefStretch(x,z,h,up);assert.ok(a.every(v=>Number.isFinite(v)&&v>=.52-1e-9&&v<=1.42+1e-9));
+   assert.ok(a.every((v,i)=>Math.abs(v-cliffReliefStretch(x+.001,z,h,up)[i])<.001));
+  }
+  const m=terrainMaterial(THREE,-3),sh={uniforms:{},vertexShader:'#include <common>\n#include <fog_vertex>',fragmentShader:'#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>'};
+  m.onBeforeCompile(sh);
+  assert.ok(sh.fragmentShader.includes('vec3(1.42,0.52,1.42)')&&sh.fragmentShader.includes('vec3(0.65,1.35,0.65)'));
+  assert.ok(sh.fragmentShader.includes('cliffP*.48*rStretch).xyz*rStretch')&&sh.fragmentShader.includes('normalFootprint),rWeight)'));
+  assert.ok(sh.fragmentShader.includes('civitaNoiseGradient(cliffP*.48*rStretch).xyz*rStretch'));
+  assert.ok(sh.fragmentShader.includes('civitaNoiseGradient(cliffP*1.35).xyz'));
+  console.log('CIVITA-DIRECTIONAL-CLIFF-RELIEF-OK',n,s);
  }
