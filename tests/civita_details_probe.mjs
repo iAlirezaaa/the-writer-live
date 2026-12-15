@@ -1044,7 +1044,7 @@ await import('./civita_regional_wall_partial_probe.mjs');
 // Check the whole entrypoint chain; root and pinned copies exist on the public export only.
 {
  const {existsSync}=await import('node:fs');
- const version='mayor436-canopy-finish';
+ const version='mayor437-town-relief';
  for(const [path,target,count,expectedVersion=version] of [
   ['../web/index.html','world.js',1],
   ['../index.html','world.js',1],
@@ -1052,9 +1052,11 @@ await import('./civita_regional_wall_partial_probe.mjs');
   ['../web/town.js','town-civita.js',1],
   ['../.github/citizens-assets/town.js','town-civita.js',1],
   ['../web/town-civita.js','civita-details.js',2],
-  ['../web/civita-details.js','civita-surface-finish.js',1],
+  ['../web/civita-details.js','civita-surface-finish.js',1,'mayor436-canopy-finish'],
+  ['../web/town-civita.js','civita-buildings.js',1],
+  ['../web/civita-details.js','civita-buildings.js',1],
   ['../web/town-civita.js','civita-aerial-court.mjs',1,'mayor429-east-cover'],
-  ['../web/town-civita.js','civita-measured-terrain.js',1],
+  ['../web/town-civita.js','civita-measured-terrain.js',1,'mayor436-canopy-finish'],
   ['../web/civita-measured-terrain.js','civita-continuous-woodland.mjs',1,'mayor435-cliff-relief']
  ]){
   const url=new URL(path,import.meta.url);
@@ -1075,4 +1077,18 @@ await import('./civita_regional_wall_partial_probe.mjs');
  assert.ok(!roof.s.vertexShader.includes('vCityFinishPhase')&&!roof.s.fragmentShader.includes('vCityFinishPhase'));
  assert.equal(roof.m.customProgramCacheKey(),'civita-finish-248-roof');assert.notEqual(m.customProgramCacheKey(),roof.m.customProgramCacheKey());m.dispose();roof.m.dispose();
  console.log('CIVITA-CANOPY-PHASE-FILTER-OK');
+}
+
+// MAYOR-437: relief has exactly the same stone outlines and tile footprint as the colour pass.
+{
+ const {drawStreetTufa,drawStreetTufaRelief,drawTiles,drawTileRelief}=await import('../web/civita-buildings.js');
+ const record=draw=>{const moves=[],rects=[];const g={beginPath(){},closePath(){},fill(){},stroke(){},ellipse(){},moveTo(...p){moves.push(p)},lineTo(...p){moves.push(p)},fillRect(...p){rects.push(p)},createLinearGradient(){return {addColorStop(){}}}};draw(g,1024,1024);return {moves,rects};};
+ const wall=record(drawStreetTufa),wallHeight=record(drawStreetTufaRelief),roof=record(drawTiles),roofHeight=record(drawTileRelief);
+ assert.ok(wall.moves.length>1000);assert.deepEqual(wall.moves,wallHeight.moves);
+ assert.ok(roof.rects.length>100);assert.deepEqual(roof.rects,roofHeight.rects);
+ const text=readFileSync(new URL('../web/civita-buildings.js',import.meta.url),'utf8');
+ assert.ok(text.includes('canvas.width=canvas.height=512')&&text.includes('t.colorSpace=THREE.NoColorSpace'));
+ assert.ok(text.includes('const exteriorRoofMat=roofMat.clone()')&&text.includes('exteriorRoofMat.bumpMap=tileRelief'));
+ assert.ok(!text.includes('roofMat.bumpMap=')&&!text.includes('wallMat.bumpMap='));
+ console.log('CIVITA-TOWN-SURFACE-RELIEF-OK',wall.moves.length,roof.rects.length);
 }
