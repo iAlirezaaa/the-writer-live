@@ -362,3 +362,24 @@ console.log('CIVITA-STREET-RELIEF-OK',JSON.stringify({stoneM2:(result.plan.cells
  assert.deepEqual(d,result.districtService);
  console.log('CIVITA-SOURCE-BAND-PARITY-OK',JSON.stringify({eastCells:e.cells.length,eastServiceCells:s.cells.length,districtCells:d.cells.length,oracleMs,boundedMs}));
 }
+
+// MAYOR-439: citywide surface shading and periodic fine-gravel edges.
+{
+ const {realmSurfaceNormals,wrappedGravelMarks}=await import('../web/civita-public-realm.js');
+ const near=new Float32Array([0,0,0,0,0,1,1,0,0, 1,0,0,0,0,1,1,.25,1]);
+ const n=realmSurfaceNormals(near);
+ assert.deepEqual([...n.slice(3,6)],[...n.slice(12,15)]);assert.ok(n[4]<1&&n[4]>.9);
+ const separate=realmSurfaceNormals(near,[{start:0,count:3},{start:3,count:3}]);assert.equal(separate[4],1);assert.ok(separate[13]<1);
+ const sharp=near.slice();sharp[16]=3;const crease=realmSurfaceNormals(sharp);assert.equal(crease[4],1);assert.ok(crease[13]<.6);
+ const wrap=[];wrappedGravelMarks(510,511,4,3,(...a)=>wrap.push(a));assert.equal(wrap.length,4);assert.ok(wrap.some(a=>a[0]===-2&&a[1]===-1));
+ const within=[];wrappedGravelMarks(20,20,2,3,(...a)=>within.push(a));assert.equal(within.length,1);
+ const meshes=['civita-paved-lanes-and-squares','civita-east-mapped-path-study','civita-east-service-surface-study','civita-district-service-surface-study'].map(name=>result.layer.getObjectByName(name)).filter(Boolean);
+ let changed=0,vertices=0;
+ for(const {geometry:g} of meshes){
+  const positions=g.attributes.position.array,actual=g.attributes.normal.array,expected=realmSurfaceNormals(positions,g.groups.length?g.groups:undefined);
+  assert.deepEqual(actual,expected);const original=g.clone();original.computeVertexNormals();const flat=original.attributes.normal.array;
+  for(let i=0;i<actual.length;i+=3){assert.ok(Number.isFinite(actual[i])&&Number.isFinite(actual[i+1])&&Number.isFinite(actual[i+2]));assert.ok(Math.abs(Math.hypot(actual[i],actual[i+1],actual[i+2])-1)<1e-5);if(Math.hypot(actual[i]-flat[i],actual[i+1]-flat[i+1],actual[i+2]-flat[i+2])>.01)changed++;vertices++;}
+  original.dispose();
+ }
+ assert.ok(changed>0,'Actual source geometry must contain smoothed normals');console.log('CIVITA-REALM-NORMAL-CONTINUITY-OK',JSON.stringify({meshes:meshes.length,vertices,changed}));
+}
