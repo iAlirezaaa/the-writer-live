@@ -15,12 +15,12 @@ import {createCivitaPedestrians} from './civita-pedestrians.js?v=mayor093-v1';
 import {createCivitaCrowd,routeAroundWriterStair} from './civita-crowd.js?v=mayor104';
 import {WRITER_STAIR_ENVELOPE} from './civita-writer-home.js?v=mayor208-vegetation';
 import {buildCivitaStreetFurnishing,routeClearanceIndex} from './civita-street-furnishing.js?v=mayor186-support';
-import {bridgeEdges} from './civita-details.js?v=mayor436-canopy-finish';
+import {bridgeEdges} from './civita-details.js?v=mayor437-town-relief';
 import {attachCivitaBridge} from './civita-bridge.js';
 import {loadCivitaTerrain} from './civita-terrain.js';
 import {loadCivitaMeasuredTerrain} from './civita-measured-terrain.js?v=mayor436-canopy-finish';
-import {buildCivitaBuildings,overlapsSite} from './civita-buildings.js?v=mayor415-arcangeli';
-import {buildCivitaDetails} from './civita-details.js?v=mayor436-canopy-finish';
+import {buildCivitaBuildings,overlapsSite} from './civita-buildings.js?v=mayor437-town-relief';
+import {buildCivitaDetails} from './civita-details.js?v=mayor437-town-relief';
 import {buildCivitaPublicRealm} from './civita-public-realm.js?v=mayor412-west-recovery';
 import {loadCivitaGardens,buildCivitaGardens} from './civita-gardens.js?v=mayor378-crown-support';
 
@@ -213,7 +213,7 @@ export function buildCivitaTown({THREE,scene,streetY=-3}){
    try{
      const previous=publicRealm;
      publicRealm=stageSurveyLayer(THREE,measuredLayer,staging=>buildCivitaPublicRealm(THREE,staging,measuredWorld.data,walks,measuredWorld.surfaceHeightAt||measuredWorld.heightAt,{doors:buildingModel.doors,windows:buildingModel.windows}),n=>n.counts.pavingCells>0);
-     if(previous){measuredLayer.remove(previous.layer);previous.layer.traverse(o=>{o.geometry?.dispose?.();o.material?.map?.dispose?.();o.material?.dispose?.();});}
+     if(previous){measuredLayer.remove(previous.layer);previous.layer.traverse(o=>{o.geometry?.dispose?.();o.material?.map?.dispose?.();o.material?.bumpMap?.dispose?.();o.material?.dispose?.();});}
      group.userData.cityBuild.publicRealmCounts=publicRealm.counts;
      group.userData.cityBuild.publicRealmStatus='ready';
    }catch(error){group.userData.cityBuild.publicRealmStatus='failed: '+String(error.message)+(publicRealm?'; retained previous public realm':'');}

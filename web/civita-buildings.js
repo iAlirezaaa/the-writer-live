@@ -711,11 +711,11 @@ function stoneCanvas(draw,w=1024,h=1024){
  const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);return c;
 }
 function seeded(seed){return rng(seed);}
-export function drawTufa(g,w,h,{street=false}={}){
+export function drawTufa(g,w,h,{street=false,relief=false}={}){
  const margin=street?160:90;
  const r=seeded(11),wrap=(x,y,draw)=>{for(const ox of [-w,0,w])for(const oy of [-h,0,h])if(x+ox>-margin&&x+ox<w+margin&&y+oy>-margin&&y+oy<h+margin)draw(x+ox,y+oy);};
  // Lime mortar shows between the stones, lighter than they are.
- g.fillStyle=street?'#c3b59d':'#b5a58a';g.fillRect(0,0,w,h);
+ g.fillStyle=relief?'#565656':street?'#c3b59d':'#b5a58a';g.fillRect(0,0,w,h);
  // Rough courses of tufa of very different sizes, with a few grey peperino pieces; no two alike.
  const rows=Math.max(1,Math.round(h/(street?49:30)));
  for(let row=0;row<rows;row++){
@@ -731,18 +731,20 @@ export function drawTufa(g,w,h,{street=false}={}){
    const yj=y0+(r()-.5)*5;
    const shade=(.06+r()*.1),spot=r()<.5;
    wrap(x,yj,(X,Y)=>{
-    g.fillStyle=`rgb(${R|0},${G|0},${B|0})`;g.beginPath();pts.forEach(([a,b],k)=>k?g.lineTo(X+a,Y+b):g.moveTo(X+a,Y+b));g.closePath();g.fill();
-    g.strokeStyle=street?'rgba(89,78,63,.24)':'rgba(70,58,44,.42)';g.lineWidth=street?1.65:1.3;g.stroke();
-    if(spot){g.fillStyle=`rgba(62,50,38,${shade})`;g.beginPath();g.ellipse(X+cx,Y+cy*1.2,cx*.7,cy*.5,0,0,7);g.fill();}
+    g.fillStyle=relief?'#b8b8b8':`rgb(${R|0},${G|0},${B|0})`;g.beginPath();pts.forEach(([a,b],k)=>k?g.lineTo(X+a,Y+b):g.moveTo(X+a,Y+b));g.closePath();g.fill();
+    g.strokeStyle=relief?'#777777':street?'rgba(89,78,63,.24)':'rgba(70,58,44,.42)';g.lineWidth=street?1.65:1.3;g.stroke();
+    if(spot){g.fillStyle=relief?`rgba(90,90,90,${shade})`:`rgba(62,50,38,${shade})`;g.beginPath();g.ellipse(X+cx,Y+cy*1.2,cx*.7,cy*.5,0,0,7);g.fill();}
    });
    x+=bw+1.5+r()*2;
   }
  }
+ if(relief)return; // pigment speckles and lichen are not measured height.
  for(let i=0;i<(street?15000:26000);i++){g.fillStyle=`rgba(${r()<.55?'44,34,24':'232,212,176'},${r()*.09})`;g.fillRect(r()*w,r()*h,1+r()*2.4,1+r()*2);}
  for(let i=0;i<260;i++){g.fillStyle=`rgba(${r()<.6?'104,110,72':'176,166,112'},${.05+r()*.1})`;g.beginPath();g.ellipse(r()*w,r()*h,2+r()*12,1+r()*7,r()*3,0,7);g.fill();}
 }
 // Reference-informed, original procedural material: no photograph pixels or surveyed stone size.
 export function drawStreetTufa(g,w,h){drawTufa(g,w,h,{street:true});}
+export function drawStreetTufaRelief(g,w,h){drawTufa(g,w,h,{street:true,relief:true});}
 
 const STREET_TIMBER={door:[0x684b36,0x775b42,0x514334,0x565b4a,0x76604e],shutter:[0x685641,0x4e5849,0x74604b,0x535b58,0x806b54]};
 export function streetTimberTint(opening,kind='door'){
@@ -759,22 +761,34 @@ export function agedRoofTileColor(t,fade){
  if(fade<.53)return [122+t*22,111+t*22,98+t*20];
  return [157+t*34,128+t*31,102+t*30];
 }
-export function drawTiles(g,w,h){
+export function drawTiles(g,w,h,{relief=false}={}){
  const r=seeded(23);
- g.fillStyle='#4e3a2c';g.fillRect(0,0,w,h);
+ g.fillStyle=relief?'#4e4e4e':'#4e3a2c';g.fillRect(0,0,w,h);
  // Coppi: overlapping half-round clay tiles, faded orange, grey and lichen-marked.
  const cols=12,cw=w/cols,rows=7,rh=h/rows;
  for(let y=-1;y<rows;y++)for(let x=0;x<cols;x++){
   const t=r(),px=x*cw,py=y*rh+(x%2?rh*.5:0),fade=r();
   const [R,G,B]=agedRoofTileColor(t,fade);
   const grad=g.createLinearGradient(px,0,px+cw,0);
-  grad.addColorStop(0,`rgb(${R-62|0},${G-46|0},${B-34|0})`);grad.addColorStop(.42,`rgb(${R+12|0},${G+10|0},${B+8|0})`);grad.addColorStop(1,`rgb(${R-70|0},${G-52|0},${B-38|0})`);
+  grad.addColorStop(0,relief?'#626262':`rgb(${R-62|0},${G-46|0},${B-34|0})`);grad.addColorStop(.42,relief?'#d0d0d0':`rgb(${R+12|0},${G+10|0},${B+8|0})`);grad.addColorStop(1,relief?'#565656':`rgb(${R-70|0},${G-52|0},${B-38|0})`);
   g.fillStyle=grad;g.fillRect(px+.6,py,cw-1.2,rh*1.12);
-  g.fillStyle='rgba(30,22,16,.45)';g.fillRect(px,py+rh*1.08,cw,2.4);
-  if(r()<.22){g.fillStyle=`rgba(${r()<.6?'196,186,150':'72,78,52'},${.16+r()*.24})`;g.beginPath();g.ellipse(px+cw/2,py+rh/2,cw*.42,rh*.34,0,0,7);g.fill();}
+  g.fillStyle=relief?'rgba(55,55,55,.65)':'rgba(30,22,16,.45)';g.fillRect(px,py+rh*1.08,cw,2.4);
+  if(r()<.22){const pigment=`rgba(${r()<.6?'196,186,150':'72,78,52'},${.16+r()*.24})`;if(!relief){g.fillStyle=pigment;g.beginPath();g.ellipse(px+cw/2,py+rh/2,cw*.42,rh*.34,0,0,7);g.fill();}}
  }
 }
 
+export function drawTileRelief(g,w,h){drawTiles(g,w,h,{relief:true});}
+// MAYOR-437: a bounded linear height texture paired to the existing illustrative
+// stone/tile layout. No photograph, displacement, or new surveyed dimensions.
+export function townReliefTexture(THREE,draw){
+ const original=stoneCanvas(draw);
+ if(!original)return null;
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=512;
+ const ctx=canvas.getContext('2d');if(!ctx)return null;
+ ctx.drawImage(original,0,0,512,512);
+ const t=new THREE.CanvasTexture(canvas);t.wrapS=t.wrapT=THREE.RepeatWrapping;
+ t.colorSpace=THREE.NoColorSpace;t.anisotropy=4;return t;
+}
 function instanced(THREE,geometry,material,items,name){
  const mesh=new THREE.InstancedMesh(geometry,material,Math.max(1,items.length));
  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),one=new THREE.Vector3(1,1,1),p=new THREE.Vector3();
@@ -1270,8 +1284,14 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
  const wallMat=weatheredWall(new THREE.MeshStandardMaterial({color:0xffffff,map:texture(stoneCanvas(drawTufa),1),roughness:.96,side:THREE.DoubleSide,vertexColors:true}));
  const roofMat=new THREE.MeshStandardMaterial({color:0xffffff,map:texture(stoneCanvas(drawTiles),1),roughness:.88,side:THREE.DoubleSide,vertexColors:true});
  const streetWallMat=weatheredWall(new THREE.MeshStandardMaterial({color:0xffffff,map:texture(stoneCanvas(drawStreetTufa),1),roughness:.96,side:THREE.DoubleSide,vertexColors:true}),{districtStudy:true});
+ // Only the shared town shell receives the interpretive height study. Home materials stay separate.
+ const wallRelief=townReliefTexture(THREE,drawStreetTufaRelief);
+ const tileRelief=townReliefTexture(THREE,drawTileRelief);
+ if(wallRelief){streetWallMat.bumpMap=wallRelief;streetWallMat.bumpScale=.025;}
+ const exteriorRoofMat=roofMat.clone();
+ if(tileRelief){exteriorRoofMat.bumpMap=tileRelief;exteriorRoofMat.bumpScale=.04;}
  const wallMesh=new THREE.Mesh(walls.geometry(THREE),streetWallMat);wallMesh.name='civita-building-walls';wallMesh.castShadow=true;wallMesh.receiveShadow=true;
- const roofMesh=new THREE.Mesh(roofs.geometry(THREE),finishCitySurface(roofMat.clone(),'roof'));roofMesh.name='civita-building-roofs';roofMesh.castShadow=true;roofMesh.receiveShadow=true;
+ const roofMesh=new THREE.Mesh(roofs.geometry(THREE),finishCitySurface(exteriorRoofMat,'roof'));roofMesh.name='civita-building-roofs';roofMesh.castShadow=true;roofMesh.receiveShadow=true;
  layer.add(wallMesh,roofMesh);
  if(construction.records.length){const edgeMesh=new THREE.Mesh(construction.batch.geometry(THREE),new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.91,side:THREE.DoubleSide}));edgeMesh.name='civita-roof-construction';edgeMesh.castShadow=edgeMesh.receiveShadow=true;edgeMesh.userData={interpretive:true,records:construction.records,sourceUrl:'https://www.civitainstitute.org/496/lo-studio.html'};layer.add(edgeMesh);}
  if(construction.ordinaryRecords.length){const m=new THREE.Mesh(construction.ordinaryBatch.geometry(THREE),new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.91,side:THREE.DoubleSide}));m.name='civita-ordinary-roof-closure';m.castShadow=m.receiveShadow=true;m.userData={interpretive:true,records:construction.ordinaryRecords,existingOverhangM:.42};layer.add(m);}
@@ -1438,7 +1458,7 @@ export function buildCivitaBuildings(THREE,parent,data,heightAt,{site=null,home=
   for(const m of homeShells)m.castShadow=!active;
  };
  layer.userData={source:data.source.attribution,buildingCount:volumes.length,windows:windows.length,doors:doors.length,
-  heightsMeasured:true,roofsAndOpeningsInterpretive:true,roofConstructionStudy:{interpretive:true,edges:construction.records,vents:construction.ventRecords,volumeCount:new Set(construction.records.map(r=>r.volumeId)).size},ordinaryRoofClosureStudy:{interpretive:true,edges:construction.ordinaryRecords,volumeCount:new Set(construction.ordinaryRecords.map(r=>r.volumeId)).size,linearM:construction.ordinaryRecords.reduce((n,r)=>n+r.lengthM,0)},masonryStudy:{interpretive:true,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',records:masonryRecords,volumeCount:new Set(masonryRecords.map(r=>r.volumeId)).size},streetRowStudy:streetRows,streetMaterialStudy:{interpretive:true,stoneTexture:'procedural street tufa',timberColors:'stable position hash',protectedHomeUnchanged:true},facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true,arcangeli},physicalCollider:false,foundationSupport:support,
+  heightsMeasured:true,roofsAndOpeningsInterpretive:true,roofConstructionStudy:{interpretive:true,edges:construction.records,vents:construction.ventRecords,volumeCount:new Set(construction.records.map(r=>r.volumeId)).size},ordinaryRoofClosureStudy:{interpretive:true,edges:construction.ordinaryRecords,volumeCount:new Set(construction.ordinaryRecords.map(r=>r.volumeId)).size,linearM:construction.ordinaryRecords.reduce((n,r)=>n+r.lengthM,0)},masonryStudy:{interpretive:true,sourceUrl:'https://www.civitainstitute.org/files/1157.pdf',records:masonryRecords,volumeCount:new Set(masonryRecords.map(r=>r.volumeId)).size},streetRowStudy:streetRows,streetMaterialStudy:{interpretive:true,stoneTexture:'procedural street tufa',surfaceRelief:{interpretive:true,wallTexture:!!wallRelief,roofTexture:!!tileRelief,textureSize:512,protectedHomeUnchanged:true},timberColors:'stable position hash',protectedHomeUnchanged:true},facadeRecesses:{...facadeCounts,depthM:.22,interpretive:true,arcangeli},physicalCollider:false,foundationSupport:support,
   priestBatterStudy:{sourceUrl:PRIEST_FRONT_STUDY.sourceUrl,identityVerified:false,interpretive:true,segments:batterRecords,linearM:batterRecords.reduce((n,s)=>n+s.end-s.start,0)},priestFrontStudy:{...PRIEST_FRONT_STUDY,installed:windows.filter(o=>o.facadeStudy==='priest-house-candidate').length},landmarkFacades:palace?[{...ALEMANNI_FACADE_REFERENCE,windows:palace.openings.filter(o=>o.kind==='window').length,doors:2}]:[]};
  parent.add(layer);
  return {layer,homeLayer,litGlass,doors,windows,cutHome,wallMap:wallMat.map,counts:{volumes:volumes.length+(homeVolume?1:0),windows:windows.length+homeCounts.windows.length,doors:doors.length+homeCounts.doors.length,recessedFacades:facadeCounts.volumes,recessedWindows:facadeCounts.windows,recessedDoors:facadeCounts.doors}};
