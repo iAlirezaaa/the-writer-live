@@ -461,6 +461,40 @@ export function streetPavingBlocks(){
  const out=[];for(let row=0;row<rows.length;row++){let x=row%2?32:0;for(let col=0;col<rows[row].length;col++){const w=rows[row][col];out.push({x,y:row*64,w,h:64,row,col});x+=w;}}
  return out;
 }
+// MAYOR-439: smooth only coincident rendered vertices of the same finish;
+// preserve steep grade breaks, all triangle winding, and source heights.
+export function realmSurfaceNormals(positions,groups=[{start:0,count:positions.length/3}],crease=Math.cos(Math.PI*35/180)){
+ const out=new Float32Array(positions.length);
+ for(const {start,count} of groups){
+  const faces=[],vertices=new Map(),keys=[];
+  for(let v=start;v<start+count;v+=3){
+   const i=v*3,ax=positions[i+3]-positions[i],ay=positions[i+4]-positions[i+1],az=positions[i+5]-positions[i+2],bx=positions[i+6]-positions[i],by=positions[i+7]-positions[i+1],bz=positions[i+8]-positions[i+2];
+   const cross=[ay*bz-az*by,az*bx-ax*bz,ax*by-ay*bx],len=Math.hypot(...cross),unit=len?cross.map(x=>x/len):[0,1,0];
+   const face={cross,unit,len};faces.push(face);
+   for(let j=0;j<3;j++){
+    const k=(v+j)*3,key=positions[k]+','+positions[k+1]+','+positions[k+2];
+    keys.push(key);if(!vertices.has(key))vertices.set(key,[]);vertices.get(key).push(face);
+   }
+  }
+  for(let v=start;v<start+count;v++){
+   const face=faces[Math.floor((v-start)/3)],sum=[0,0,0];
+   for(const other of vertices.get(keys[v-start])){
+    if(!other.len||face.unit.reduce((n,x,j)=>n+x*other.unit[j],0)<crease)continue;
+    for(let j=0;j<3;j++)sum[j]+=other.cross[j];
+   }
+   const len=Math.hypot(...sum);out.set(len?sum.map(x=>x/len):face.unit,v*3);
+  }
+ }
+ return out;
+}
+// Every procedural gravel mark is periodic, including fine grains.
+export function wrappedGravelMarks(x,y,w,h,draw,size=512){
+ for(const dx of [-size,0,size])for(const dy of [-size,0,size]){
+  const a=x+dx,b=y+dy;
+  if(a<size&&a+w>0&&b<size&&b+h>0)draw(a,b,w,h);
+ }
+}
+
 function pavingTexture(THREE){
  if(typeof document==='undefined')return null;
  const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d'),r=seeded(139);
@@ -494,16 +528,16 @@ function gravelTexture(THREE){
  for(let i=0;i<320;i++){
   const x=r()*512,y=r()*512,w=3+r()*10,h=2+r()*6,v=90+Math.floor(r()*68);
   g.fillStyle='rgba('+v+','+(v-11)+','+(v-24)+',.38)';
-  for(const dx of [-512,0,512])for(const dy of [-512,0,512])g.fillRect(x+dx,y+dy,w,h);
+  wrappedGravelMarks(x,y,w,h,(...a)=>g.fillRect(...a));
  }
  for(let i=0;i<2300;i++){
   const x=r()*512,y=r()*512,w=2+r()*7,h=1+r()*4,v=145+Math.floor(r()*75);
-  g.fillStyle='rgba('+v+','+(v-15)+','+(v-33)+',.26)';g.fillRect(x,y,w,h);
+  g.fillStyle='rgba('+v+','+(v-15)+','+(v-33)+',.26)';wrappedGravelMarks(x,y,w,h,(...a)=>g.fillRect(...a));
  }
  for(let i=0;i<1300;i++){
   const x=r()*512,y=r()*512,w=.7+r()*2.1,h=.6+r()*1.6;
   g.fillStyle=r()<.53?'rgba(85,68,49,.20)':'rgba(237,222,195,.40)';
-  g.fillRect(x,y,w,h);
+  wrappedGravelMarks(x,y,w,h,(...a)=>g.fillRect(...a));
  }
  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;
 }
@@ -548,7 +582,7 @@ export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[
   }
  }
  const count=positions.length/3-start;if(count)groups.push({start,count,materialIndex:finish==='stone'?0:1});}
- const geo=new THREE.BufferGeometry();for(const group of groups)geo.addGroup(group.start,group.count,group.materialIndex);geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
+ const geo=new THREE.BufferGeometry();for(const group of groups)geo.addGroup(group.start,group.count,group.materialIndex);geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.setAttribute('normal',new THREE.Float32BufferAttribute(realmSurfaceNormals(geo.attributes.position.array,groups),3));
  const map=pavingTexture(THREE),material=new THREE.MeshStandardMaterial({color:map?0xffffff:0x9b9080,map,vertexColors:true,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
  const gravel=gravelTexture(THREE),gravelMaterial=new THREE.MeshStandardMaterial({color:gravel?0xffffff:0xb6a18a,map:gravel,vertexColors:true,roughness:1,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
  // Bump uses the original procedural pattern in linear space, not photo pixels.
@@ -566,7 +600,7 @@ export function buildCivitaPublicRealm(THREE,parent,data,walks,heightAt,{doors=[
    const a=i*3+j,b=(i+1)*3+j,c=i*3+j+1,d=(i+1)*3+j+1;
    for(const k of [a,c,b,b,c,d]){const x=q.x+Math.floor(k/3)*.25,z=q.z+k%3*.25;xyz.push(x,q.heights[k],z);texcoords.push(x*.75,z*.75);const tone=.78+.14*sanDonatoGravelTone(x,z);tones.push(tone,tone,tone);}
   }
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(texcoords,2));g.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));g.computeVertexNormals();
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(texcoords,2));g.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(realmSurfaceNormals(g.attributes.position.array),3));
   const mat=gravelMaterial.clone();mat.color.setHex(gravel?0xc8b89e:0xa18d72);
   const m=new THREE.Mesh(g,mat);m.name=name;m.receiveShadow=true;m.userData={sourceIds:study.sources,widthInterpretive:true,materialInterpretive:true,accessVerified:false,physicalCollider:false,...(study.districts?{districts:study.districts}: {})};layer.add(m);
  }
